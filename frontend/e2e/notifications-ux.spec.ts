@@ -75,3 +75,35 @@ test('admin bell links to the administrative inbox', async ({ page }) => {
   const bell = page.locator('app-notification-bell > details > summary'); await bell.click();
   await expect(page.getByRole('region', { name: 'Останні сповіщення' }).getByRole('link', { name: 'Усі сповіщення' })).toHaveAttribute('href', '/admin/notifications');
 });
+
+test('outside clicks and mobile navigation close the bell without losing Escape or marking items read', async ({ page }) => {
+  const server = await setup(page, 'Admin'); await page.setViewportSize({ width: 375, height: 800 });
+  for (const path of ['/', '/account/notifications', '/admin/notifications']) {
+    await page.goto(path);
+    const bell = page.locator('app-notification-bell > details'); const summary = bell.locator(':scope > summary');
+    await expect(summary).toBeVisible(); await summary.click(); await expect(bell).toHaveAttribute('open', '');
+    await page.evaluate(() => { const button = document.createElement('button'); button.id = 'outside-test'; button.textContent = 'Outside'; button.style.cssText = 'position:fixed;left:0;top:0;z-index:1000'; document.body.append(button); });
+    const outside = page.locator('#outside-test'); await outside.click(); await expect(bell).not.toHaveAttribute('open', ''); await expect(outside).toBeFocused();
+    await outside.evaluate(element => element.remove());
+    await summary.click(); await expect(bell).toHaveAttribute('open', '');
+    await page.getByRole('button', { name: 'Відкрити меню' }).click(); await expect(bell).not.toHaveAttribute('open', '');
+    await expect(page.getByRole('dialog', { name: 'Меню' })).toBeVisible();
+    await page.getByRole('button', { name: 'Закрити меню' }).click();
+    await summary.focus(); await page.keyboard.press('Enter'); await expect(bell).toHaveAttribute('open', '');
+    await page.keyboard.press('Escape'); await expect(bell).not.toHaveAttribute('open', ''); await expect(summary).toBeFocused();
+    const all = page.getByRole('region', { name: 'Останні сповіщення' }).getByRole('link', { name: 'Усі сповіщення' });
+    await summary.click(); await expect(all).toBeVisible();
+  }
+  expect(server.reads).toEqual([]);
+});
+
+test('the bell and inbox distinguish equally timed notifications by the authorized vehicle context', async ({ page }) => {
+  const server = await setup(page);
+  Object.assign(server.items[0], { title: 'План ремонту змінено', createdAtUtc: '2030-01-06T10:00:00Z', appointmentLabel: 'Toyota Corolla · №aaaaaaaa' });
+  Object.assign(server.items[1], { title: 'План ремонту змінено', createdAtUtc: '2030-01-06T10:00:00Z', appointmentLabel: 'Toyota Corolla · №bbbbbbbb' });
+  await page.goto('/account/notifications');
+  await expect(page.locator('.inbox__item').filter({ hasText: 'Toyota Corolla · №aaaaaaaa' })).toBeVisible();
+  await expect(page.locator('.inbox__item').filter({ hasText: 'Toyota Corolla · №bbbbbbbb' })).toBeVisible();
+  await page.locator('app-notification-bell > details > summary').click();
+  await expect(page.locator('.bell__vehicle')).toHaveText(['Toyota Corolla · №aaaaaaaa', 'Toyota Corolla · №bbbbbbbb']);
+});

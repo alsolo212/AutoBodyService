@@ -25,11 +25,18 @@ public sealed class NotificationHistory(ApplicationDbContext db, TimeProvider cl
             join a in db.Appointments.AsNoTracking() on n.AppointmentId equals (Guid?)a.Id into appointments
             from a in appointments.DefaultIfEmpty()
             orderby n.CreatedAtUtc descending, n.Id descending
-            select new { n.Id, n.Type, n.Audience, n.Title, n.Message, n.CreatedAtUtc, n.ReadAtUtc, n.AppointmentId, OwnerId = a == null ? null : a.UserId })
+            select new { n.Id, n.Type, n.Audience, n.Title, n.Message, n.CreatedAtUtc, n.ReadAtUtc, n.AppointmentId,
+                OwnerId = a == null ? null : a.UserId, Make = a == null ? null : a.Make, Model = a == null ? null : a.Model })
             .ToListAsync(cancellationToken);
-        return items.Select(n => new NotificationItem(n.Id, n.Type, n.Title, n.Message, n.CreatedAtUtc, n.ReadAtUtc,
-            n.AppointmentId is null ? null : n.Audience != NotificationAudience.Personal
-                ? $"/admin/appointments/{n.AppointmentId}" : n.OwnerId == recipientId ? $"/account/appointments/{n.AppointmentId}" : null)).ToArray();
+        return items.Select(n =>
+        {
+            var allowed = n.AppointmentId is not null && n.Make is not null &&
+                (n.Audience != NotificationAudience.Personal || n.OwnerId == recipientId);
+            var link = !allowed ? null : n.Audience != NotificationAudience.Personal
+                ? $"/admin/appointments/{n.AppointmentId}" : $"/account/appointments/{n.AppointmentId}";
+            var label = allowed ? $"{n.Make} {n.Model} · №{n.AppointmentId!.Value.ToString("N")[..8]}" : null;
+            return new NotificationItem(n.Id, n.Type, n.Title, n.Message, n.CreatedAtUtc, n.ReadAtUtc, link, label);
+        }).ToArray();
     }
 
     public async Task<bool> MarkReadAsync(string recipientId, Guid id, CancellationToken cancellationToken)

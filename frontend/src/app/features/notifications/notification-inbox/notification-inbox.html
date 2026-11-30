@@ -17,7 +17,7 @@
       <li class="inbox__item" [class.inbox__item--unread]="!item.readAtUtc">
         <details (toggle)="opened($event, item)"><summary>
           <div class="inbox__meta"><span>{{ item.readAtUtc ? 'Прочитано' : 'Нове' }}</span><time [attr.datetime]="item.createdAtUtc">{{ format(item.createdAtUtc, true) }} · Київ</time></div>
-          <h2>{{ item.title }}</h2><span class="inbox__expand">Переглянути сповіщення</span>
+          <h2>{{ item.title }}</h2>@if (item.appointmentLabel) { <span>{{ item.appointmentLabel }}</span> }<span class="inbox__expand">Переглянути сповіщення</span>
         </summary><p>{{ item.message }}</p>
           <div class="inbox__actions">
             @if (safeLink(item.link); as link) { <a [routerLink]="link" (click)="openLink(item)" (auxclick)="openLink(item)">Відкрити замовлення →</a> }

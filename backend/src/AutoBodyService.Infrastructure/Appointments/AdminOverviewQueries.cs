@@ -92,6 +92,19 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
             var pending = await candidates.Where(t => t.Reason == reason).Take(20).ToListAsync(cancellationToken);
             tasks.AddRange(pending.Select(t => new AdminContactTask(t.Id, t.Customer, t.Make, t.Model, t.Reason, t.Trigger)));
         }
+        // Guest customers cannot receive an internal notification. Keep a call task
+        // after a date change in any active repair stage until contact is recorded.
+        var guestChanges = await (from x in rows
+            where x.Appointment.UserId == null && x.Appointment.Status != AppointmentStatus.Cancelled && x.Appointment.Status != AppointmentStatus.Completed
+            let trigger = db.Notifications.Where(n => n.AppointmentId == x.Appointment.Id && n.Type == "AdminContactPlanChanged")
+                .Max(n => (DateTimeOffset?)n.CreatedAtUtc)
+            where trigger != null && !db.ManualContactEvents.Any(c => c.AppointmentId == x.Appointment.Id &&
+                c.Reason == ManualContactReason.Agreement && c.RecordedAtUtc >= trigger)
+            orderby trigger descending, x.Appointment.Id
+            select new { x.Appointment.Id, x.Customer, x.Appointment.Make, x.Appointment.Model, Trigger = trigger }).Take(20).ToListAsync(cancellationToken);
+        foreach (var guest in guestChanges)
+            if (!tasks.Any(t => t.AppointmentId == guest.Id && t.Reason == ManualContactReason.Agreement))
+                tasks.Add(new AdminContactTask(guest.Id, guest.Customer, guest.Make, guest.Model, ManualContactReason.Agreement, guest.Trigger));
         // Keep historical calendar/conflict reads intact; terminal orders cannot have new contact tasks.
         var conflicts = (await calendar.GetCurrentConflictsAsync(cancellationToken))
             .Where(c => c.Status is not (AppointmentStatus.Completed or AppointmentStatus.Cancelled)).ToList();
@@ -120,7 +133,9 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         foreach (var conflict in repairConflicts)
             tasks.Add(new AdminContactTask(conflict.Id, conflict.CustomerName, conflict.Make, conflict.Model, ManualContactReason.RepairDateConflict, null));
         // Round-robin keeps each reason visible when another reason has a large backlog.
-        var queues = tasks.GroupBy(t => t.Reason).OrderBy(g => g.Key).Select(g => new Queue<AdminContactTask>(g)).ToArray();
+        var guestChangeIds = guestChanges.Select(g => g.Id).ToHashSet();
+        var queues = tasks.GroupBy(t => (t.Reason, GuestPlanChange: t.Reason == ManualContactReason.Agreement && guestChangeIds.Contains(t.AppointmentId)))
+            .OrderBy(g => g.Key.Reason).ThenByDescending(g => g.Key.GuestPlanChange).Select(g => new Queue<AdminContactTask>(g)).ToArray();
         var selected = new List<AdminContactTask>();
         while (selected.Count < 20 && queues.Any(q => q.Count != 0))
             foreach (var queue in queues)

@@ -7,6 +7,25 @@ public sealed record RepairLoad(Guid Id, AppointmentStatus Status, RepairPeriod 
 
 public static class RepairLoadPlanner
 {
+    /// <summary>Reflect actual early starts and repairs or pauses that overrun their planned dates.</summary>
+    public static RepairPeriod EffectivePeriod(AppointmentStatus status, RepairPeriod planned, DateOnly today, DateOnly? expectedReturn, bool workplaceReleased)
+    {
+        var start = planned.Start; var finish = planned.Finish;
+        if (status == AppointmentStatus.InProgress)
+        {
+            if (start > today) start = today;
+            if (finish < today) finish = today;
+        }
+        if (status == AppointmentStatus.Paused && expectedReturn is { } returning)
+        {
+            if (workplaceReleased) start = returning;
+            else if (start > today) start = today;
+            if (finish < returning) finish = returning;
+            if (finish < today) finish = today;
+        }
+        return new(start, finish);
+    }
+
     /// <summary>Actual and paused repairs take precedence; scheduled repairs keep chronological priority.</summary>
     public static IReadOnlySet<Guid> Conflicts(IReadOnlyCollection<RepairLoad> loads, int capacity)
     {

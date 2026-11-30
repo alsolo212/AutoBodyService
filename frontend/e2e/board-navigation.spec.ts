@@ -138,8 +138,8 @@ test('returning to the board restores independent pages of different columns', a
   await expect(page).toHaveURL(new RegExp(`/admin/appointments/${id}$`));
   await page.goBack();
   await expect(waiting.getByText('Стор. 2 / 3')).toBeVisible(); await expect(progress.getByText('Стор. 3 / 3')).toBeVisible();
-  expect(state.requests.slice(-6).find(item => item.status === 'AwaitingInspection')?.page).toBe('2');
-  expect(state.requests.slice(-6).find(item => item.status === 'InProgress')?.page).toBe('3');
+  expect(state.requests.slice(-7).find(item => item.status === 'AwaitingInspection')?.page).toBe('2');
+  expect(state.requests.slice(-7).find(item => item.status === 'InProgress')?.page).toBe('3');
 });
 
 test('breadcrumb returns to the saved search and a later dashboard link starts a fresh status view', async ({ page }) => {

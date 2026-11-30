@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import { AuthService } from '../../core/auth';
 import { NotificationRealtime } from '../../core/notification-realtime';
 import { NotificationBell, notificationLink } from './notification-bell';
+import { MobileNavigation } from '../mobile-navigation/mobile-navigation';
 
 describe('NotificationBell', () => {
   it('shows unread count, recent history and closes by Escape', () => {
@@ -24,6 +25,35 @@ describe('NotificationBell', () => {
     const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     expect(notificationLink(`/admin/appointments/${id}`)).toBe(`/admin/appointments/${id}`);
     expect(notificationLink('//example.invalid')).toBeNull(); expect(notificationLink(`/admin/appointments/${id}?token=x`)).toBeNull();
+  });
+  it('closes on an outside click and when the mobile menu opens without taking focus', () => {
+    const session = signal({ name: 'Test', phone: '+380000000001', roles: ['User'], mustChangePassword: false });
+    const history = signal([{ id: 'one', title: 'Подія', message: 'Текст', createdAtUtc: '2030-01-01T00:00:00Z', readAtUtc: null, link: null, type: 'Test' }]);
+    const api = { history, unreadCount: computed(() => 1), loading: signal(false), loaded: signal(true), error: signal(''), refresh: vi.fn(), markRead: vi.fn().mockReturnValue(of(void 0)) };
+    TestBed.configureTestingModule({ imports: [NotificationBell, MobileNavigation], providers: [provideRouter([]), { provide: AuthService, useValue: { session } }, { provide: NotificationRealtime, useValue: api }] });
+    const bell = TestBed.createComponent(NotificationBell); const menu = TestBed.createComponent(MobileNavigation);
+    bell.detectChanges(); menu.detectChanges();
+    const details = bell.nativeElement.querySelector('details.bell') as HTMLDetailsElement;
+    details.open = true;
+    bell.nativeElement.querySelector('.bell__panel').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(details.open).toBe(true);
+    const outside = document.createElement('button'); document.body.appendChild(outside); outside.focus(); outside.click();
+    expect(details.open).toBe(false); expect(document.activeElement).toBe(outside);
+    details.open = true; const dialog = menu.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    dialog.showModal = vi.fn(); menu.componentInstance.show();
+    expect(details.open).toBe(false); expect(dialog.showModal).toHaveBeenCalledOnce(); expect(document.activeElement).toBe(outside);
+    expect(api.markRead).not.toHaveBeenCalled(); outside.remove();
+  });
+  it('distinguishes equal-time notifications by their authorized vehicle labels', () => {
+    const session = signal({ name: 'Test', phone: '+380000000001', roles: ['User'], mustChangePassword: false });
+    const history = signal([
+      { id: 'one', title: 'План змінено', appointmentLabel: 'Toyota Corolla · №aaaaaaaa', message: 'Текст', createdAtUtc: '2030-01-01T00:00:00Z', readAtUtc: null, link: null, type: 'Test' },
+      { id: 'two', title: 'План змінено', appointmentLabel: 'Toyota Corolla · №bbbbbbbb', message: 'Текст', createdAtUtc: '2030-01-01T00:00:00Z', readAtUtc: null, link: null, type: 'Test' },
+    ]);
+    const api = { history, unreadCount: computed(() => 2), loading: signal(false), loaded: signal(true), error: signal(''), refresh: vi.fn() };
+    TestBed.configureTestingModule({ imports: [NotificationBell], providers: [provideRouter([]), { provide: AuthService, useValue: { session } }, { provide: NotificationRealtime, useValue: api }] });
+    const fixture = TestBed.createComponent(NotificationBell); fixture.detectChanges();
+    expect([...fixture.nativeElement.querySelectorAll('.bell__vehicle')].map((node: Element) => node.textContent)).toEqual(['Toyota Corolla · №aaaaaaaa', 'Toyota Corolla · №bbbbbbbb']);
   });
   it('places the all link above recent items and marks only an opened item, with retry after failure', () => {
     const session = signal({ name: 'Test', phone: '+380000000001', roles: ['User'], mustChangePassword: false });

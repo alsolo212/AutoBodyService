@@ -47,7 +47,9 @@ describe('InspectionCalendar', () => {
   });
   it('does not save to a date that has not been loaded', () => {
     const fixture = TestBed.createComponent(InspectionCalendar); load(); fixture.detectChanges();
-    const component = fixture.componentInstance; component.dateForm.controls.date.setValue('2026-11-30'); component.requestSave('weekly');
+    const component = fixture.componentInstance;
+    const loadedDate = component.dateForm.controls.date.value;
+    component.dateForm.controls.date.setValue(loadedDate === '2026-11-30' ? '2026-11-29' : '2026-11-30'); component.requestSave('weekly');
     expect(component.error()).toContain('Спочатку завантажте'); http.expectNone('/api/auth/antiforgery');
   });
 });

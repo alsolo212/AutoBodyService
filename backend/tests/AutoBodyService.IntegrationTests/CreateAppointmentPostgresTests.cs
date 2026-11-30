@@ -67,7 +67,8 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         foreach (var (id, owner) in created)
         {
-            Assert.Equal(owner, (await db.Appointments.SingleAsync(a => a.Id == id)).UserId);
+            var appointment = await db.Appointments.SingleAsync(a => a.Id == id);
+            Assert.Equal(owner, appointment.UserId);
             var history = await db.AppointmentStatusEvents.SingleAsync(e => e.AppointmentId == id);
             Assert.Equal(owner, history.ActorId);
             Assert.Null(history.FromStatus);
@@ -77,7 +78,9 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
             Assert.Contains(notifications, n => n.RecipientId == admin && n.Type == "AdminAppointmentCreated");
             Assert.Contains(notifications, n => n.RecipientId == super && n.Type == "AdminAppointmentCreated");
             Assert.All(notifications, n => Assert.Equal(n.Type == "AppointmentCreated" ? NotificationAudience.Personal : NotificationAudience.Administrator, n.Audience));
-            Assert.Equal(3, await db.ScheduledReminders.CountAsync(r => r.AppointmentId == id));
+            var leads = new[] { TimeSpan.FromHours(24), TimeSpan.FromHours(2), TimeSpan.FromMinutes(30) };
+            Assert.Equal(leads.Count(lead => appointment.InspectionStartUtc - lead > appointment.CreatedAtUtc),
+                await db.ScheduledReminders.CountAsync(r => r.AppointmentId == id));
         }
     }
 

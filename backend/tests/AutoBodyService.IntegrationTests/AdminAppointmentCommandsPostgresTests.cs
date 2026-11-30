@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AutoBodyService.Domain.Appointments;
+using AutoBodyService.Application.Appointments;
 using AutoBodyService.Application.InspectionSchedule;
 using AutoBodyService.Infrastructure.Identity;
 using AutoBodyService.Infrastructure.Notifications;
@@ -271,10 +272,11 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var item = await db.RepairCapacity.SingleAsync(); var previous = item.Workplaces;
         var local = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
         var start = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, local).DateTime).AddDays(100);
-        var plans = await db.Appointments.Where(a => (a.Status == AppointmentStatus.Scheduled || a.Status == AppointmentStatus.InProgress) && a.RepairPlan != null)
-            .Select(a => new { a.RepairPlan!.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc }).ToListAsync();
-        var concurrent = plans.Count(p => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(p.PlannedStartUtc, local).DateTime) <= start &&
-            DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(p.EstimatedFinishUtc, local).DateTime) >= start);
+        var workload = scope.ServiceProvider.GetRequiredService<IRepairCapacity>();
+        var firstDay = await workload.OverviewAsync(start, default);
+        var secondDay = await workload.OverviewAsync(start.AddDays(1), default);
+        var concurrent = Math.Max(firstDay.Days.Single(d => d.Date == start).Reserved,
+            secondDay.Days.Single(d => d.Date == start.AddDays(1)).Reserved);
         item.Workplaces = concurrent + 1; await db.SaveChangesAsync();
         try
         {
@@ -318,6 +320,27 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var initialStart = detail.GetProperty("repairPlan").GetProperty("plannedStartUtc").GetDateTimeOffset();
         var correction = new { version = detail.GetProperty("version").GetUInt32(), price = 10m, plannedStartUtc = initialStart.AddDays(2), estimatedFinishUtc = finish.AddDays(2), inspectionPerformed = true, customerAgreed = true };
         Assert.Equal(HttpStatusCode.BadRequest, (await actor.PutAsJsonAsync(Url(id) + "/repair-plan", correction)).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task EarlyActualStartAppearsInTodaysPlannedWorkloadWithoutChangingAgreement()
+    {
+        var owner = await User("User");
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var capacity = scope.ServiceProvider.GetRequiredService<IRepairCapacity>();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        var before = await capacity.OverviewAsync(today, default);
+        var id = await Add(owner.Id, AppointmentStatus.InProgress);
+        try
+        {
+            var after = await capacity.OverviewAsync(today, default);
+            Assert.Equal(before.Days.Single(d => d.Date == today).Reserved + 1, after.Days.Single(d => d.Date == today).Reserved);
+            Assert.Equal(before.InProgress + 1, after.InProgress);
+            var order = await db.Appointments.AsNoTracking().Include(a => a.RepairPlan).SingleAsync(a => a.Id == id);
+            Assert.Equal(PlanStart.ToUnixTimeMilliseconds(), order.RepairPlan!.PlannedStartUtc.ToUnixTimeMilliseconds());
+        }
+        finally { var order = await db.Appointments.SingleAsync(a => a.Id == id); order.FinishRepair(); await db.SaveChangesAsync(); }
     }
 
     [PostgresFact]
@@ -567,6 +590,62 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         Assert.Single(await db.AdminAuditEvents.Where(e => e.ObjectId == id.ToString() && e.Action == "RepairPlanChanged").ToListAsync());
         Assert.Single(await db.Notifications.Where(n => n.AppointmentId == id && n.RecipientId == owner.Id && n.Type == "RepairPlanChanged").ToListAsync());
         Assert.Single(await db.Notifications.Where(n => n.AppointmentId == id && n.RecipientId == admin.Id && n.Type == "AdminContactPlanChanged").ToListAsync());
+    }
+
+    [PostgresFact]
+    public async Task GuestDateChangesWhileWorkingOrPausedCreateManualContactTasksWithoutPersonalNotification()
+    {
+        var admin = await User("Admin"); using var actor = await Login(admin.Phone);
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces; capacity.Workplaces = 1000; await db.SaveChangesAsync();
+        var id = Guid.NewGuid(); var guest = Appointment.ForGuest(id, admin.Id, "Guest test", "+380000000001", PlanStart.AddDays(100), null, "Test", "Guest car", "Issue", DateTimeOffset.UtcNow.AddDays(-2));
+        guest.Schedule(new RepairPlan(id, 100m, PlanStart, PlanStart.AddDays(1), DateTimeOffset.UtcNow.AddDays(-1)), true); guest.StartRepair();
+        db.Appointments.Add(guest); await db.SaveChangesAsync();
+        try
+        {
+            var version = await Version(actor, id);
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PutAsJsonAsync(Url(id) + "/repair-plan", new { version, price = 100m, plannedStartUtc = PlanStart, estimatedFinishUtc = PlanStart.AddDays(2) })).StatusCode);
+            async Task<JsonElement> Dashboard() => await actor.GetFromJsonAsync<JsonElement>("/api/admin/dashboard");
+            Assert.Contains((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/manual-contact", new { version = await Version(actor, id), reason = "Agreement", customerName = "Guest test", customerPhone = "+380000000001" })).StatusCode);
+            Assert.DoesNotContain((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version = await Version(actor, id), reason = "Parts", durationDays = 3, workplaceReleased = false })).StatusCode);
+            var finish = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PlanStart.AddDays(3), TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+            var preview = await actor.GetFromJsonAsync<JsonElement>($"/api/admin/repair-planning/{id}/delay-preview?finish={finish:yyyy-MM-dd}");
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync($"/api/admin/repair-planning/{id}/delay", new { version = await Version(actor, id), finish, confirmationToken = preview.GetProperty("confirmationToken").GetString(), confirmed = true })).StatusCode);
+            Assert.Contains((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");
+            var notifications = await db.Notifications.AsNoTracking().Where(n => n.AppointmentId == id).ToListAsync();
+            Assert.DoesNotContain(notifications, n => n.Audience == NotificationAudience.Personal);
+            Assert.Contains(notifications, n => n.Type == "AdminContactPlanChanged" && n.Audience == NotificationAudience.Administrator);
+        }
+        finally
+        {
+            var detail = await Details(actor, id);
+            if (detail.GetProperty("status").GetString() is "InProgress" or "Paused")
+                await Cancel(actor, id, detail.GetProperty("version").GetUInt32());
+            capacity.Workplaces = previous; await db.SaveChangesAsync();
+        }
+    }
+
+    [PostgresFact]
+    public async Task ChangingOnlyRepairStartNotifiesOwnerAndDoesNotNotifyAnOutsider()
+    {
+        var owner = await User("User"); var outsider = await User("User"); var admin = await User("Admin");
+        var id = await Add(owner.Id, AppointmentStatus.Scheduled);
+        using var actor = await Login(admin.Phone); using var customer = await Login(owner.Phone); using var other = await Login(outsider.Phone);
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces; capacity.Workplaces = 1000; await db.SaveChangesAsync();
+        try
+        {
+            var version = await Version(actor, id);
+            var changed = new { version, price = 100m, plannedStartUtc = PlanStart.AddHours(1), estimatedFinishUtc = PlanStart.AddDays(1), customerAgreed = true };
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PutAsJsonAsync(Url(id) + "/repair-plan", changed)).StatusCode);
+            var ownerHistory = (await customer.GetFromJsonAsync<JsonElement[]>("/api/notifications"))!;
+            var item = Assert.Single(ownerHistory, n => n.GetProperty("type").GetString() == "RepairPlanChanged" && n.GetProperty("link").GetString() == $"/account/appointments/{id}");
+            Assert.Contains("Test Model", item.GetProperty("appointmentLabel").GetString());
+            Assert.DoesNotContain((await other.GetFromJsonAsync<JsonElement[]>("/api/notifications"))!, n => n.GetProperty("id").GetGuid() == item.GetProperty("id").GetGuid());
+        }
+        finally { capacity.Workplaces = previous; await db.SaveChangesAsync(); }
     }
 
     [PostgresFact]

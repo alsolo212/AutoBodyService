@@ -2,7 +2,7 @@ namespace AutoBodyService.Application.Notifications;
 
 /// <summary>A recipient's notification with an optional authorized appointment link.</summary>
 public sealed record NotificationItem(Guid Id, string Type, string Title, string Message,
-    DateTimeOffset CreatedAtUtc, DateTimeOffset? ReadAtUtc, string? Link);
+    DateTimeOffset CreatedAtUtc, DateTimeOffset? ReadAtUtc, string? Link, string? AppointmentLabel = null);
 
 public interface INotificationHistory
 {

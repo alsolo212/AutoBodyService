@@ -60,13 +60,12 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             if (appointment.Status is AppointmentStatus.Scheduled or AppointmentStatus.InProgress or AppointmentStatus.Paused)
             {
                 var plan = appointment.RepairPlan!; var today = RepairCapacityStore.LocalDate(clock.GetUtcNow());
-                var start = RepairCapacityStore.LocalDate(plan.PlannedStartUtc); var finish = RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc);
-                if (restoredPause is { WorkplaceReleased: true }) start = restoredPause.ExpectedReturn;
-                if (restoredPause is not null && finish < restoredPause.ExpectedReturn) finish = restoredPause.ExpectedReturn;
-                if (appointment.Status is AppointmentStatus.InProgress or AppointmentStatus.Paused && finish < today) finish = today;
+                var period = RepairLoadPlanner.EffectivePeriod(appointment.Status,
+                    new(RepairCapacityStore.LocalDate(plan.PlannedStartUtc), RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc)),
+                    today, restoredPause?.ExpectedReturn, restoredPause?.WorkplaceReleased ?? false);
                 var places = (await db.RepairCapacity.SingleAsync(cancellationToken)).Workplaces;
                 var reservations = await RepairCapacityStore.ReservationsAsync(db, id, today, cancellationToken);
-                if (places is null || !RepairAvailability.Fits(new(start, finish), reservations, places.Value)) return AdminAppointmentResult.Conflict;
+                if (places is null || !RepairAvailability.Fits(period, reservations, places.Value)) return AdminAppointmentResult.Conflict;
                 if (appointment.Status == AppointmentStatus.Paused && restoredPause is { WorkplaceReleased: false })
                 {
                     var actual = await RepairCapacityStore.ActualCountAsync(db, cancellationToken);
@@ -175,7 +174,8 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             var eventId = $"plan:{id}:{Guid.NewGuid()}";
             if (appointment.UserId is { } owner) NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "RepairPlanChanged", "План ремонту змінено",
                 "Вартість або терміни ремонту змінено. Перегляньте актуальний план замовлення.", now, $"{eventId}:customer:{appointment.UserId}");
-            if (appointment.Status == AppointmentStatus.Scheduled && oldStatus != AppointmentStatus.AwaitingInspection)
+            if (oldStatus != AppointmentStatus.AwaitingInspection &&
+                (appointment.Status == AppointmentStatus.Scheduled || (appointment.UserId is null && mutation.DatesChanged)))
                 await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", "Завдання зв’язатися з клієнтом",
                     "План ремонту змінено. За потреби зв’яжіться з клієнтом.", now, eventId, cancellationToken);
         }

@@ -17,6 +17,7 @@ export interface NotificationItem {
   createdAtUtc: string;
   readAtUtc: string | null;
   link: string | null;
+  appointmentLabel?: string | null;
 }
 
 export const NOTIFICATION_HUB_FACTORY = new InjectionToken<() => HubConnection>('notification hub factory', {

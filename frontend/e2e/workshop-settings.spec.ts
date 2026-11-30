@@ -46,6 +46,7 @@ test.describe('phone layout', () => {
     await page.goto('/'); await expect(page.locator('#contacts')).toContainText('+380000000002'); await expect(page.locator('#contacts')).toContainText('Нова тестова адреса');
     await page.goto('/account/book/success'); await expect(page.locator('main')).toContainText('+380000000002'); await expect(page.locator('main')).toContainText('Нова тестова адреса');
     await page.goto('/admin/appointments');
+    await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
     const select = page.locator('#filter-status'); await expect(select).toBeVisible();
     await select.selectOption('Scheduled'); await expect(select).toHaveValue('Scheduled');
     expect(await select.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);

@@ -1,9 +1,11 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import { NotificationItem, NotificationRealtime } from '../../core/notification-realtime';
 import { AuthService } from '../../core/auth';
 import { kyivTime } from '../time/kyiv-time';
+import { MobileMenuEvents } from '../mobile-navigation/mobile-menu-events';
 
 /** Only application routes for an appointment can be used as notification links. */
 export function notificationLink(link: string | null): string | null {
@@ -12,6 +14,9 @@ export function notificationLink(link: string | null): string | null {
 
 @Component({ selector: 'app-notification-bell', imports: [RouterLink], templateUrl: './notification-bell.html', styleUrl: './notification-bell.scss' })
 export class NotificationBell {
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly menuEvents = inject(MobileMenuEvents);
   readonly area = input<'account' | 'admin'>('account');
   readonly notifications = inject(NotificationRealtime);
   readonly auth = inject(AuthService);
@@ -21,6 +26,15 @@ export class NotificationBell {
   readonly readError = signal('');
   readonly failedId = signal<string | null>(null);
   private readonly pending = new Set<string>();
+  constructor() { this.menuEvents.opened.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.closePanel()); }
+  @HostListener('document:click', ['$event'])
+  outsideClick(event: MouseEvent) {
+    if (event.target instanceof Node && !this.host.nativeElement.contains(event.target)) this.closePanel();
+  }
+  private closePanel() {
+    const details = this.host.nativeElement.querySelector<HTMLDetailsElement>('details.bell');
+    if (details) details.open = false;
+  }
   opened(event: Event, item: NotificationItem) {
     if ((event.currentTarget as HTMLDetailsElement).open && !item.readAtUtc) this.read(item.id);
   }

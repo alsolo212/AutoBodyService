@@ -32,15 +32,9 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
         var rows = records.Select(r =>
         {
             var start = RepairCapacityStore.LocalDate(r.PlannedStartUtc); var finish = RepairCapacityStore.LocalDate(r.EstimatedFinishUtc);
-            var effectiveStart = start; var effectiveFinish = finish;
-            if (r.Status == AppointmentStatus.InProgress && effectiveFinish < today) effectiveFinish = today;
-            if (r.Status == AppointmentStatus.Paused && pauseByOrder.TryGetValue(r.Id, out var pause))
-            {
-                if (pause.WorkplaceReleased) effectiveStart = pause.ExpectedReturn;
-                if (effectiveFinish < pause.ExpectedReturn) effectiveFinish = pause.ExpectedReturn;
-                if (effectiveFinish < today) effectiveFinish = today;
-            }
-            return new Row(r.Id, r.Status, r.Version, r.CreatedAtUtc, r.Name, r.Phone, r.Make, r.Model, start, finish, new(effectiveStart, effectiveFinish));
+            pauseByOrder.TryGetValue(r.Id, out var pause);
+            var effective = RepairLoadPlanner.EffectivePeriod(r.Status, new(start, finish), today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
+            return new Row(r.Id, r.Status, r.Version, r.CreatedAtUtc, r.Name, r.Phone, r.Make, r.Model, start, finish, effective);
         }).ToArray();
         return new(today, capacity, actual, rows, pauses);
     }

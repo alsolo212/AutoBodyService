@@ -10,6 +10,22 @@ public sealed class RepairLoadPlannerTests
         new(new Guid(id, 0, 0, new byte[8]), status, new(Start.AddDays(start), Start.AddDays(finish)), DateTimeOffset.UnixEpoch.AddSeconds(id));
 
     [Fact]
+    public void EarlyActualStartAndOccupiedPauseReserveFromTodayWhileReleasedPauseWaitsForReturn()
+    {
+        var planned = new RepairPeriod(Start.AddDays(10), Start.AddDays(15));
+        var active = RepairLoadPlanner.EffectivePeriod(AppointmentStatus.InProgress, planned, Start, null, false);
+        Assert.Equal(new RepairPeriod(Start, Start.AddDays(15)), active);
+        var occupied = RepairLoadPlanner.EffectivePeriod(AppointmentStatus.Paused, planned, Start, Start.AddDays(4), false);
+        Assert.Equal(new RepairPeriod(Start, Start.AddDays(15)), occupied);
+        var released = RepairLoadPlanner.EffectivePeriod(AppointmentStatus.Paused, planned, Start, Start.AddDays(4), true);
+        Assert.Equal(new RepairPeriod(Start.AddDays(4), Start.AddDays(15)), released);
+        var booking = new RepairPeriod(Start.AddDays(2), Start.AddDays(3));
+        Assert.False(RepairAvailability.Fits(booking, [active], 1));
+        Assert.False(RepairAvailability.Fits(booking, [occupied], 1));
+        Assert.True(RepairAvailability.Fits(booking, [released], 1));
+    }
+
+    [Fact]
     public void DelayUsesAllWorkplacesAndFlagsOnlyDisplacedScheduledOrders()
     {
         var delayed = Load(1, AppointmentStatus.InProgress, 0, 6);

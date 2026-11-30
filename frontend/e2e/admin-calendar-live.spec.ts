@@ -10,10 +10,13 @@ test('calendar saves weekly hours and a date exception without removing a confli
   const label = execFileSync('docker', ['inspect', '-f', '{{ index .Config.Labels "autobody.auth-e2e.disposable" }}', container], { encoding: 'utf8' }).trim();
   if (label !== 'true') throw new Error('Database is not marked disposable');
   const sql = (query: string) => execFileSync('docker', ['exec', container, 'psql', '-U', 'auth_test', '-d', 'auth_test', '-v', 'ON_ERROR_STOP=1', '-At', '-c', query], { encoding: 'utf8' }).trim();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const nextThursday = new Date(`${today}T12:00:00Z`); do { nextThursday.setUTCDate(nextThursday.getUTCDate() + 1); } while (nextThursday.getUTCDay() !== 4);
+  const date = nextThursday.toISOString().slice(0, 10);
   await login(page, process.env['E2E_ADMIN_PHONE']!, process.env['E2E_ADMIN_PASSWORD']!);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto('/admin/inspection-calendar');
-  await page.getByLabel('Дата огляду').fill('2099-09-10');
+  await page.getByLabel('Дата огляду').fill(date);
   await page.getByRole('button', { name: 'Показати дату' }).click();
   await expect(page.getByRole('heading', { name: /Час для огляду/ })).toBeVisible();
   await page.getByRole('button', { name: 'Налаштування графіка' }).click();
@@ -29,14 +32,14 @@ test('calendar saves weekly hours and a date exception without removing a confli
   expect((await saved).status()).toBe(204);
   await expect(page.getByRole('status').filter({ hasText: 'Наявні записи збережено' })).toBeVisible();
   expect(sql(`SELECT count(*) FROM "InspectionWeeklyHours" WHERE "DayOfWeek" = 4 AND "Start" = '09:00' AND "End" = '11:00'`)).toBe('1');
-  const id = await page.evaluate(async () => {
-    const slots = await (await fetch('/api/inspection-slots?date=2099-09-10')).json();
+  const id = await page.evaluate(async day => {
+    const slots = await (await fetch(`/api/inspection-slots?date=${day}`)).json();
     await fetch('/api/auth/antiforgery');
     const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
     const response = await fetch('/api/appointments', { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ inspectionStartUtc: slots.slots[0].startUtc, vin: '1HGCM82633A123456', make: 'Календар', model: 'Тест', problemDescription: 'Пошкоджено бампер' }) });
     if (response.status !== 201) throw new Error(`Booking failed: ${response.status}`);
     return (await response.json()).id as string;
-  });
+  }, date);
   expect(id).toMatch(/^[a-f0-9-]{36}$/i);
   await page.getByRole('button', { name: 'Записи на огляд' }).click();
   await page.getByRole('button', { name: 'Показати дату' }).click();
@@ -64,7 +67,7 @@ test('calendar saves weekly hours and a date exception without removing a confli
   await page.getByRole('dialog').getByRole('button', { name: 'Зберегти' }).click();
   expect((await exception).status()).toBe(200);
   await expect(page.getByRole('status').filter({ hasText: 'Наявні записи збережено' })).toBeVisible();
-  expect(sql(`SELECT count(*) FROM "InspectionDateOverrides" o JOIN "InspectionDateInterval" i ON i."OverrideId" = o."Id" WHERE o."Date" = '2099-09-10' AND o."Mode" = 2 AND i."Start" = '09:00' AND i."End" = '10:00'`)).toBe('1');
+  expect(sql(`SELECT count(*) FROM "InspectionDateOverrides" o JOIN "InspectionDateInterval" i ON i."OverrideId" = o."Id" WHERE o."Date" = '${date}' AND o."Mode" = 2 AND i."Start" = '09:00' AND i."End" = '10:00'`)).toBe('1');
   await page.getByRole('button', { name: 'Записи на огляд' }).click();
   await expect(page.getByRole('list', { name: 'Записи на огляд' })).toContainText('Календар Тест');
   await expect(page.getByRole('list', { name: 'Вільний час' })).not.toContainText('09:00');

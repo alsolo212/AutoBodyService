@@ -15,7 +15,7 @@
         <li [class.bell__unread]="!item.readAtUtc">
           <details class="bell__item" (toggle)="opened($event, item)"><summary>
             @if (!item.readAtUtc) { <span class="bell__status">Нове</span> }
-            <strong>{{ item.title }}</strong><time [attr.datetime]="item.createdAtUtc">{{ format(item.createdAtUtc, true) }}</time>
+            <strong>{{ item.title }}</strong>@if (item.appointmentLabel) { <span class="bell__vehicle">{{ item.appointmentLabel }}</span> }<time [attr.datetime]="item.createdAtUtc">{{ format(item.createdAtUtc, true) }}</time>
           </summary><p>{{ item.message }}</p>@if (safeLink(item.link); as link) { <a [routerLink]="link" (click)="visit(item, $event)" (auxclick)="visit(item, $event)">Відкрити замовлення →</a> }</details>
         </li>
       }</ul>

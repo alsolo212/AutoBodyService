@@ -59,6 +59,33 @@ public sealed class NotificationHistoryPostgresTests(PostgresIdentityFixture fix
     };
 
     [PostgresFact]
+    public async Task VehicleContextIsUniqueAndNeverExposesAnotherOwnersPersonalOrder()
+    {
+        var owner = await User("User"); var outsider = await User("User"); var admin = await User("Admin");
+        var when = DateTimeOffset.UtcNow.AddDays(-2);
+        var one = new Appointment(Guid.NewGuid(), owner.Id, when.AddDays(5), null, "Toyota", "Corolla", "Issue", when);
+        var two = new Appointment(Guid.NewGuid(), owner.Id, when.AddDays(6), null, "Toyota", "Corolla", "Issue", when);
+        var ownOne = Item(owner.Id, "AppointmentScheduled", one.Id, when);
+        var ownTwo = Item(owner.Id, "AppointmentScheduled", two.Id, when);
+        var foreignPersonal = Item(outsider.Id, "AppointmentScheduled", one.Id, when);
+        var adminItem = Item(admin.Id, "AdminAppointmentCreated", one.Id, when, NotificationAudience.Administrator);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Appointments.AddRange(one, two); db.Notifications.AddRange(ownOne, ownTwo, foreignPersonal, adminItem); await db.SaveChangesAsync();
+        }
+        using var customer = await Login(owner.Phone); using var other = await Login(outsider.Phone); using var actor = await Login(admin.Phone);
+        var items = (await customer.GetFromJsonAsync<JsonElement[]>("/api/notifications"))!;
+        var first = Assert.Single(items, x => x.GetProperty("id").GetGuid() == ownOne.Id).GetProperty("appointmentLabel").GetString();
+        var second = Assert.Single(items, x => x.GetProperty("id").GetGuid() == ownTwo.Id).GetProperty("appointmentLabel").GetString();
+        Assert.Contains("Toyota Corolla", first); Assert.NotEqual(first, second);
+        var hidden = Assert.Single((await other.GetFromJsonAsync<JsonElement[]>("/api/notifications"))!, x => x.GetProperty("id").GetGuid() == foreignPersonal.Id);
+        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("appointmentLabel").ValueKind); Assert.Equal(JsonValueKind.Null, hidden.GetProperty("link").ValueKind);
+        var staff = Assert.Single((await actor.GetFromJsonAsync<JsonElement[]>("/api/notifications"))!, x => x.GetProperty("id").GetGuid() == adminItem.Id);
+        Assert.Equal(first, staff.GetProperty("appointmentLabel").GetString());
+    }
+
+    [PostgresFact]
     public async Task HistoryIsRecipientScopedForEveryRoleAndMutationsRequireCsrf()
     {
         var customer = await User("User"); var admin = await User("Admin"); var super = await User("SuperAdmin");
