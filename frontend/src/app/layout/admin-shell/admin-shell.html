@@ -1,14 +1,14 @@
 <app-skip-link targetId="workspace-main" />
 <div class="workspace">
   <header class="workspace-topbar">
-    <a class="brand brand--compact" routerLink="/" aria-label="AutoBodyService — головна"><span class="brand__name">AutoBody<span>Service</span><small>СЕРВІС КУЗОВНОГО РЕМОНТУ</small></span></a>
-    <span class="workspace-topbar__label">Панель керування</span>
+    <div class="workspace-topbar__identity"><a class="brand brand--compact" routerLink="/" aria-label="AutoBodyService — головна"><span class="brand__name">AutoBody<span>Service</span><small>СЕРВІС КУЗОВНОГО РЕМОНТУ</small></span></a>
+    <span class="workspace-topbar__label">Панель керування</span></div>
     <div class="workspace-topbar__actions">
-      <a class="workspace-home" routerLink="/">На головну</a>
+      <a class="workspace-book" routerLink="/admin/appointments/new" routerLinkActive="workspace-book--active" #bookingLink="routerLinkActive" [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page">Записати клієнта</a>
       <a class="workspace-switch" routerLink="/account/appointments">Особистий кабінет</a>
       <app-notification-bell area="admin" />
       <div class="desktop-logout"><app-logout-control /></div>
-      <app-mobile-navigation><ng-container [ngTemplateOutlet]="navigation" /><div class="mobile-extra"><a routerLink="/">На головну</a><a routerLink="/account/appointments">Особистий кабінет</a><app-logout-control /></div></app-mobile-navigation>
+      <app-mobile-navigation><div class="mobile-book"><a routerLink="/admin/appointments/new" routerLinkActive="mobile-book__active" [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page">Записати клієнта</a></div><ng-container [ngTemplateOutlet]="navigation" /><div class="mobile-extra"><a routerLink="/account/appointments">Особистий кабінет</a><app-logout-control /></div></app-mobile-navigation>
     </div>
   </header>
   <div class="workspace-layout">
@@ -20,7 +20,7 @@
   <nav class="admin-nav" aria-label="Навігація панелі керування">
     <p class="sidebar__label">ОСНОВНЕ</p><ul>
       <li><a class="sidebar__item" routerLink="/admin" routerLinkActive="sidebar__item--active" [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page">Огляд</a></li>
-      <li><a class="sidebar__item" routerLink="/admin/appointments" routerLinkActive="sidebar__item--active" ariaCurrentWhenActive="page">Замовлення</a></li>
+      <li><a class="sidebar__item" routerLink="/admin/appointments" routerLinkActive #ordersLink="routerLinkActive" [class.sidebar__item--active]="ordersLink.isActive && !bookingLink.isActive" [attr.aria-current]="ordersLink.isActive && !bookingLink.isActive ? 'page' : null">Замовлення</a></li>
       <li><a class="sidebar__item" routerLink="/admin/assignments" routerLinkActive="sidebar__item--active" ariaCurrentWhenActive="page">Розподіл робіт</a></li>
       <li><a class="sidebar__item" routerLink="/admin/inspection-calendar" routerLinkActive="sidebar__item--active" ariaCurrentWhenActive="page">Календар оглядів</a></li>
     </ul><p class="sidebar__label">КЕРУВАННЯ</p><ul>

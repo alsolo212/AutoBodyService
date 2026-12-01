@@ -1,4 +1,5 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
+import { NgTemplateOutlet, ViewportScroller } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService, destination } from '../../core/auth';
 import { RouterLink } from '@angular/router';
@@ -10,20 +11,25 @@ import { SkipLink } from '../../shared/skip-link/skip-link';
 
 @Component({
   selector: 'app-public-shell',
-  imports: [RouterLink, PublicContacts, PublicPrices, NotificationBell, MobileNavigation, SkipLink],
+  imports: [NgTemplateOutlet, RouterLink, PublicContacts, PublicPrices, NotificationBell, MobileNavigation, SkipLink],
   template: `
     <app-skip-link targetId="main" />
     <header class="site-header">
       <div class="site-header__inner container">
         <a class="brand" routerLink="/" aria-label="AutoBodyService — головна"><span class="brand__name">AutoBody<span>Service</span><small>СЕРВІС КУЗОВНОГО РЕМОНТУ</small></span></a>
         <nav class="public-nav" aria-label="Основна навігація">
-          <a href="#services">Послуги</a><a href="#process">Як це працює</a><a href="#prices">Ціни</a><a href="#contacts">Контакти</a>
+          <ng-container [ngTemplateOutlet]="sectionLinks" />
         </nav>
         @if (sessionLoading()) { <span class="header-action" role="status">Перевіряємо вхід…</span> } @else { <a class="button button--outline header-action" [routerLink]="sessionTarget()">{{ sessionLabel() }} <span aria-hidden="true">↗</span></a> }
         @if (auth.session() && !auth.session()?.mustChangePassword) { <app-notification-bell [area]="isStaff() ? 'admin' : 'account'" /> }
-        <app-mobile-navigation><nav class="public-drawer-nav" aria-label="Мобільна навігація"><a href="#services">Послуги</a><a href="#process">Як це працює</a><a href="#prices">Ціни</a><a href="#contacts">Контакти</a>@if (!sessionLoading()) { <a [routerLink]="sessionTarget()">{{ sessionLabel() }}</a> } @else { <span role="status">Перевіряємо вхід…</span> }</nav></app-mobile-navigation>
+        <app-mobile-navigation><nav class="public-drawer-nav" aria-label="Мобільна навігація"><ng-container [ngTemplateOutlet]="sectionLinks" />@if (!sessionLoading()) { <a [routerLink]="sessionTarget()">{{ sessionLabel() }}</a> } @else { <span role="status">Перевіряємо вхід…</span> }</nav></app-mobile-navigation>
       </div>
     </header>
+    <ng-template #sectionLinks>
+      @for (section of sections; track section.id) {
+        <a [href]="'#' + section.id" [class.public-nav__active]="activeSection() === section.id" [attr.aria-current]="activeSection() === section.id ? 'location' : null">{{ section.label }}</a>
+      }
+    </ng-template>
     <main id="main" tabindex="-1">
       <section class="hero">
         <div class="container hero__grid">
@@ -54,11 +60,35 @@ import { SkipLink } from '../../shared/skip-link/skip-link';
 export class PublicShell {
   readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly viewportScroller = inject(ViewportScroller);
   readonly isStaff = () => this.auth.session()?.roles.some(role => role === 'Admin' || role === 'SuperAdmin') ?? false;
+  readonly sections = [{ id: 'services', label: 'Послуги' }, { id: 'process', label: 'Як це працює' }, { id: 'prices', label: 'Ціни' }, { id: 'contacts', label: 'Контакти' }];
+  readonly activeSection = signal<string | null>(null);
   readonly sessionLoading = signal(true);
   readonly sessionTarget = signal('/login');
   readonly sessionLabel = signal('Увійти');
   constructor() {
+    this.viewportScroller.setOffset(() => [0, document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0]);
+    this.destroyRef.onDestroy(() => this.viewportScroller.setOffset([0, 0]));
+    afterNextRender(() => {
+      const updateSection = () => {
+        const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+        const current = this.sections.filter(section => {
+          const element = document.getElementById(section.id);
+          return element && element.getBoundingClientRect().top <= headerBottom + 2;
+        }).at(-1);
+        const contacts = document.getElementById('contacts');
+        const atBottom = window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+        this.activeSection.set(atBottom && contacts && contacts.getBoundingClientRect().top < window.innerHeight ? 'contacts' : current?.id ?? null);
+      };
+      window.addEventListener('scroll', updateSection, { passive: true });
+      window.addEventListener('resize', updateSection);
+      updateSection();
+      this.destroyRef.onDestroy(() => {
+        window.removeEventListener('scroll', updateSection);
+        window.removeEventListener('resize', updateSection);
+      });
+    });
     this.auth.getSession().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: session => {
         this.sessionTarget.set(session ? destination(session) : '/login');

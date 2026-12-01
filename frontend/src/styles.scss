@@ -166,3 +166,17 @@ h1, h2, h3, p { overflow-wrap: break-word; }
 .public-drawer-nav a { display: block; padding: .85rem .6rem; min-height: 2.75rem; font-size: .9rem; font-weight: 700; }
 @media (max-width: 800px) { .site-header__inner app-mobile-navigation { margin-left: auto; } }
 @media (max-width: 800px) { .profile-header__inner .account-mobile-nav { display: grid; margin: 0; } }
+
+/* Keep the public header visible and its section links clear of the header. */
+.site-header { position: sticky; top: 0; z-index: 20; }
+#services, #process, #prices, #contacts { scroll-margin-top: 82px; }
+.public-nav__active { color: #243c2c; text-decoration: underline; text-decoration-color: #7d9c65; text-decoration-thickness: 2px; text-underline-offset: .45rem; }
+.public-drawer-nav .public-nav__active { background: #e4eddb; border-radius: .4rem; text-decoration: none; }
+@media (max-width: 1200px) {
+  .site-header__inner { min-height: 72px; gap: .6rem; }
+  .site-header__inner .public-nav, .site-header__inner .header-action { display: none; }
+  .site-header__inner app-mobile-navigation { margin-left: auto; }
+  .site-header__inner app-notification-bell + app-mobile-navigation { margin-left: 0; }
+  .site-header__inner app-notification-bell { margin-left: auto; }
+  #services, #process, #prices, #contacts { scroll-margin-top: 72px; }
+}

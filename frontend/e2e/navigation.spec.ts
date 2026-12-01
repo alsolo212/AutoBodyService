@@ -127,7 +127,7 @@ test('an open mobile menu remains dismissible after resizing to desktop', async 
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto('/admin');
   await page.getByRole('button', { name: 'Відкрити меню' }).click();
-  await page.setViewportSize({ width: 1024, height: 740 });
+  await page.setViewportSize({ width: 1280, height: 740 });
   const menu = page.getByRole('dialog', { name: 'Меню' });
   await expect(menu).toBeVisible();
   await menu.getByRole('button', { name: 'Закрити меню' }).click();
@@ -213,4 +213,108 @@ test('logout requires confirmation and keeps the session when cancelled or the r
   await page.getByRole('button', { name: 'Вийти', exact: true }).click();
   await page.getByRole('dialog', { name: 'Вийти з облікового запису?' }).getByRole('button', { name: 'Вийти', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/); expect(state.attempts()).toBe(2);
+});
+
+test('booking navigation selects only the booking link and overview leads with it', async ({ page }) => {
+  await setup(page, 'Admin');
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: 'Огляд', exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('Огляд — AutoBodyService');
+  const quick = page.getByRole('navigation', { name: 'Швидкі переходи' });
+  await expect(quick.locator('a').first()).toHaveText(/Записати клієнта/);
+  await expect(quick.locator('a').first()).toHaveAttribute('href', '/admin/appointments/new');
+  expect(await quick.locator('a').first().evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(await quick.locator('a').nth(1).evaluate(element => getComputedStyle(element).backgroundColor));
+  await expect(page.locator('.workspace-topbar__label')).toHaveText('Панель керування');
+  await expect(page.locator('.workspace-topbar a[href="/"]')).toHaveCount(1);
+  await page.locator('.workspace-book').click();
+  await expect(page.locator('.workspace-book')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('aside.sidebar [aria-current="page"]')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.getByRole('button', { name: 'Відкрити меню' }).click();
+  const menu = page.getByRole('dialog', { name: 'Меню' });
+  await expect(menu.getByRole('link', { name: 'Записати клієнта' })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Замовлення' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'На головну' })).toHaveCount(0);
+});
+
+test('public header follows scroll and section links without obscuring headings', async ({ page }) => {
+  await setup(page, 'User');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const nav = page.locator('.public-nav');
+  await expect(nav.locator('[aria-current]')).toHaveCount(0);
+  await nav.getByRole('link', { name: 'Як це працює' }).click();
+  await expect(nav.getByRole('link', { name: 'Як це працює' })).toHaveAttribute('aria-current', 'location');
+  const bounds = await page.evaluate(() => ({ header: document.querySelector('.site-header')!.getBoundingClientRect().bottom, section: document.querySelector('#process')!.getBoundingClientRect().top }));
+  expect(bounds.section).toBeGreaterThanOrEqual(bounds.header - 1);
+  await page.evaluate(() => document.querySelector('#prices')!.scrollIntoView());
+  await expect(nav.getByRole('link', { name: 'Ціни' })).toHaveAttribute('aria-current', 'location');
+  expect((await page.locator('.site-header').boundingBox())!.y).toBe(0);
+  await nav.getByRole('link', { name: 'Контакти' }).click();
+  await expect(nav.getByRole('link', { name: 'Контакти' })).toHaveAttribute('aria-current', 'location');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(nav.locator('[aria-current]')).toHaveCount(0);
+});
+
+test('headers fit across roles and compact widths', async ({ page }) => {
+  for (const role of ['User', 'Admin', 'SuperAdmin'] as const) {
+    await setup(page, role);
+    for (const width of [320, 801, 900, 1024, 1200, 1201, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const path of role === 'User' ? ['/', '/account/appointments'] : ['/', '/account/appointments', '/admin']) {
+        await page.goto(path);
+        const header = page.locator('.site-header, .account-header, .workspace-topbar');
+        await expect(header).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        const layout = await header.evaluate(element => {
+          const rect = element.getBoundingClientRect();
+          const items = [...element.querySelectorAll<HTMLElement>('.brand, .account-nav, .account-desktop-logout, .workspace-topbar__actions, .public-nav, .header-action, app-notification-bell, app-mobile-navigation')]
+            .filter(item => item.getClientRects().length && getComputedStyle(item).visibility !== 'hidden')
+            .map(item => item.getBoundingClientRect());
+          return { height: rect.height, fits: items.every(item => item.left >= -1 && item.right <= innerWidth + 1 && item.bottom <= rect.bottom + 1) };
+        });
+        expect(layout.fits, `${role} ${path} ${width}`).toBe(true);
+        expect(layout.height, `${role} ${path} ${width}`).toBeLessThanOrEqual(84);
+        if (width <= 1200) await expect(page.getByRole('button', { name: 'Відкрити меню' })).toBeVisible();
+      }
+    }
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
+
+test('guest mobile navigation marks the visible section and keeps sign-in available', async ({ page }) => {
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/auth/session') return route.fulfill({ status: 401 });
+    if (path === '/api/prices') return route.fulfill({ json: [] });
+    return route.fulfill({ status: 503 });
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Відкрити меню' }).click();
+  let menu = page.getByRole('dialog', { name: 'Меню' });
+  await expect(menu.getByRole('link', { name: 'Увійти' })).toHaveAttribute('href', '/login');
+  await expect(menu.locator('[aria-current]')).toHaveCount(0);
+  await menu.getByRole('link', { name: 'Послуги' }).click();
+  await page.getByRole('button', { name: 'Відкрити меню' }).click();
+  menu = page.getByRole('dialog', { name: 'Меню' });
+  await expect(menu.getByRole('link', { name: 'Послуги' })).toHaveAttribute('aria-current', 'location');
+  await expect(menu.locator('[aria-current]')).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('an anchor opened from another page remains below the sticky header', async ({ page }) => {
+  await setup(page, 'User');
+  await page.setViewportSize({ width: 900, height: 740 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/account/book/success');
+  await page.getByRole('link', { name: 'Переглянути ціни' }).click();
+  await expect(page).toHaveURL(/#prices$/);
+  await expect.poll(() => page.evaluate(() => document.querySelector('#prices')!.getBoundingClientRect().top - document.querySelector('.site-header')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(-1);
+  await page.getByRole('button', { name: 'Відкрити меню' }).click();
+  await expect(page.getByRole('dialog', { name: 'Меню' }).getByRole('link', { name: 'Ціни' })).toHaveAttribute('aria-current', 'location');
 });

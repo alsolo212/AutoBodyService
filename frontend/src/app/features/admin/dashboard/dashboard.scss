@@ -1,6 +1,8 @@
 :host { display: block; }
 .quick-links { display: flex; flex-wrap: wrap; gap: .55rem; margin: 1.5rem 0 2rem; }
 .quick-links a { display: inline-flex; gap: .55rem; align-items: center; padding: .7rem .85rem; background: #fff; border: 1px solid var(--line); border-radius: .45rem; color: #345e40; font-size: .8rem; font-weight: 700; }
+.quick-links .quick-links__primary { background: var(--accent); border-color: var(--accent); color: var(--ink-deep); }
+.quick-links .quick-links__primary:hover { background: #c6e46c; color: var(--ink-deep); }
 .quick-links small { color: #718477; font-size: .65rem; font-weight: 500; }
 .quick-links a:hover, .entry a:hover { color: #698f27; }
 .dashboard-state { margin: 2rem 0; color: var(--muted); }
