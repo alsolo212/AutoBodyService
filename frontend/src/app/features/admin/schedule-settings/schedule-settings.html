@@ -1,0 +1,35 @@
+<section class="calendar-panel">
+      <form class="date-picker" [formGroup]="dateForm" (ngSubmit)="load()">
+        <div class="field"><label class="field__label" for="calendar-date">Дата огляду</label><input id="calendar-date" type="date" class="field__input" formControlName="date" [readOnly]="saving() || loading()" min="0002-01-01" max="9998-12-31" /></div>
+        <button class="button button--secondary" type="submit" [disabled]="loading() || saving() || dateForm.invalid">Показати дату</button>
+      </form>
+      @if (error()) { <div class="auth-alert" role="alert">{{ error() }} <button type="button" class="text-link" (click)="load()">Оновити дані</button></div> }
+      @if (message()) { <div class="profile-success" role="status">{{ message() }}</div> }
+      @if (loading()) { <p role="status">Завантажуємо календар…</p> }
+      @if (loaded()) {
+        <div class="section-title"><div><p class="panel-eyebrow">ЩОТИЖНЯ</p><h2>Робочі дні та години</h2></div></div>
+        <p class="calendar-help">День без інтервалів зачинений. Тривалість інтервалу — кратна 30 хвилинам; інтервали не можуть перетинатися.</p>
+        <form [formGroup]="weeklyForm" (ngSubmit)="requestSave('weekly')"><fieldset [disabled]="saving() || loading()"><div formArrayName="intervals">
+          @for (day of days; track day.value) {
+            <div class="day-row"><div class="day-label"><strong>{{ day.label }}</strong><button type="button" class="text-link" (click)="addWeekly(day.value)">+ Додати час</button></div>
+              <div>@for (row of weeklyIntervals.controls; track row; let i = $index) { @if (row.controls.dayOfWeek.value === day.value) { <div class="interval-row" [formGroupName]="i"><label>Від <input type="time" class="field__input" formControlName="start" [attr.aria-label]="day.label + ', початок'" /></label><label>До <input type="time" class="field__input" formControlName="end" [attr.aria-label]="day.label + ', кінець'" /></label><button type="button" class="text-link remove" (click)="removeWeekly(i)" [attr.aria-label]="'Видалити інтервал: ' + day.label">Видалити</button></div> } }</div>
+            </div>
+          }
+        </div><button type="submit" class="button button--primary" [disabled]="loading() || saving()">Зберегти тижневий графік</button></fieldset></form>
+        <div class="section-title section-title--border"><div><p class="panel-eyebrow">ОБРАНА ДАТА</p><h2>Виняток для дати · {{ displayedDate() }}</h2></div></div>
+        <form [formGroup]="exceptionForm" (ngSubmit)="requestSave('date')" class="exception-form"><fieldset [disabled]="saving() || loading()" class="exception-form">
+          <div class="field"><label class="field__label" for="date-mode">Правило дня</label><select id="date-mode" class="field__input" formControlName="mode"><option value="Weekly">За тижневим графіком</option><option value="Closed">Зачинено весь день</option><option value="Replace">Особливі години</option></select></div>
+          @if (exceptionForm.controls.mode.value === 'Replace') {
+            <div formArrayName="intervals"><h3>Години для цієї дати</h3>@for (row of dateIntervals.controls; track row; let i = $index) { <div class="interval-row" [formGroupName]="i"><label>Від <input type="time" class="field__input" formControlName="start" [attr.aria-label]="'Початок інтервалу ' + (i + 1)" /></label><label>До <input type="time" class="field__input" formControlName="end" [attr.aria-label]="'Кінець інтервалу ' + (i + 1)" /></label><button type="button" class="text-link remove" (click)="removeInterval(i)">Видалити</button></div> }<button type="button" class="text-link" (click)="addInterval()">+ Додати інтервал</button></div>
+          }
+          @if (exceptionForm.controls.mode.value !== 'Closed') {
+            <div formArrayName="slots"><h3>Окремі слоти</h3><p class="calendar-help">Кожне правило охоплює 30 хвилин від зазначеного часу.</p>@for (row of slotRules.controls; track row; let i = $index) { <div class="interval-row" [formGroupName]="i"><label>Початок <input type="time" class="field__input" formControlName="start" [attr.aria-label]="'Початок слота ' + (i + 1)" /></label><label>Дія <select class="field__input" formControlName="mode" [attr.aria-label]="'Дія для слота ' + (i + 1)"><option value="Closed">Закрити</option><option value="Open">Відкрити</option></select></label><button type="button" class="text-link remove" (click)="removeSlot(i)">Видалити</button></div> }<button type="button" class="text-link" (click)="addSlot()">+ Додати слот</button></div>
+          }
+          <div class="field"><label class="field__label" for="date-reason">Причина (необов’язково)</label><input id="date-reason" class="field__input" formControlName="reason" maxlength="500" /></div>
+          <div class="actions"><button class="button button--primary" type="submit" [disabled]="loading() || saving()">Зберегти виняток</button><button class="button button--secondary" type="button" [disabled]="loading() || saving()" (click)="requestSave('reset')">Прибрати виняток</button></div>
+        </fieldset></form>
+      }
+</section>
+  <app-confirm-dialog dialogId="confirm-schedule" title="Змінити графік?" description="Наявні записи не скасовуються. Перевірте зачеплені записи перед збереженням." confirmLabel="Зберегти" (confirmed)="save()">
+    @if (preview(); as result) { @if (result.conflicts.length) { <p><strong>Зміна вплине на такі записи:</strong></p><ul>@for (item of result.conflicts; track item.id) { <li>{{ formatDate(item.inspectionStartUtc) }} · {{ item.make }} {{ item.model }} · {{ item.customerName }} · {{ statusLabel(item.status) }} <a [routerLink]="['/admin/appointments', item.id]">Відкрити</a></li> }</ul> } @else { <p>Зачеплених майбутніх записів немає.</p> } }
+  </app-confirm-dialog>

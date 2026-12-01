@@ -6,8 +6,7 @@ test('workplaces and one-step repair planning work on mobile and desktop', async
   await page.setViewportSize({ width: 320, height: 800 });
   await login(page, process.env['E2E_ADMIN_PHONE']!, process.env['E2E_ADMIN_PASSWORD']!);
   await expect(page).toHaveURL(/\/admin$/);
-  await page.goto('/admin/inspection-calendar');
-  await page.getByRole('button', { name: 'Налаштування графіка' }).click();
+  await page.goto('/admin/prices?tab=workplaces');
   await expect(page.getByLabel('Кількість робочих місць')).toBeVisible();
   await page.getByLabel('Кількість робочих місць').fill('2');
   await page.getByRole('button', { name: 'Зберегти кількість місць' }).click();
@@ -40,8 +39,10 @@ test('workplaces and one-step repair planning work on mobile and desktop', async
   await expect(page.getByText('Ремонт заплановано.')).toBeVisible();
   await expect(page.getByText('Заплановано', { exact: true }).first()).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/admin/inspection-calendar');
-  await page.getByRole('button', { name: 'Налаштування графіка' }).click();
+  await page.goto('/admin');
+  await expect(page.locator('.capacity-card')).toContainText('Зайнято 0 із 2');
+  await expect(page.locator('.capacity-card')).toContainText('Вільних місць: 2');
+  await page.locator('.capacity-card').getByRole('link').click();
   await expect(page.getByText(/Фактично зайнято:/)).toBeVisible();
   await page.getByText('Показати планову зайнятість за днями').click();
   await expect(page.getByText(/: 1 \/ 2/).first()).toBeVisible();

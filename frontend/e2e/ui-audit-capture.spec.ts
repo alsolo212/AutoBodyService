@@ -125,8 +125,8 @@ test('capture real route states at desktop, tablet and mobile widths', async ({ 
   ] as const) await visit(page, path, name);
   expect(await contrast(page, '.panel-eyebrow', '.workspace-panel')).toBeGreaterThanOrEqual(4.5);
   await page.getByRole('tab', { name: 'Журнал адміністративних дій' }).click(); await page.waitForLoadState('networkidle'); await capture(page, 'admin-audit');
-  await page.goto('/admin/inspection-calendar'); await page.getByRole('button', { name: 'Налаштування графіка' }).click(); await capture(page, 'admin-calendar-settings');
-  for (const name of ['Записи на огляд', 'Налаштування графіка']) {
+  await page.goto('/admin/prices?tab=schedule'); await capture(page, 'admin-calendar-settings');
+  for (const name of ['Контакти', 'Послуги та ціни', 'Робочі місця', 'Графік оглядів']) {
     const tab = page.getByRole('button', { name, exact: true });
     const box = await tab.boundingBox();
     expect(box).not.toBeNull();
@@ -162,7 +162,7 @@ test('capture real route states at desktop, tablet and mobile widths', async ({ 
   await visit(page, `/admin/appointments/${id}`, 'admin-detail-populated');
   await visit(customer.page, detail, 'account-detail-populated');
   await expect(customer.page.getByText(/1\s?234,56\s?₴/)).toBeVisible();
-  await page.goto('/admin/prices');
+  await page.goto('/admin/prices?tab=prices');
   await page.getByLabel('Назва послуги').fill('Тестовий кузовний ремонт');
   await page.getByLabel('Короткий опис').fill('Орієнтовна вартість робіт');
   await page.getByLabel('Ціна, грн').fill('1250,35');

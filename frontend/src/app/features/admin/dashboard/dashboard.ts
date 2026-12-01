@@ -8,6 +8,7 @@ import { AdminAppointmentApi, AdminDashboard, ContactReason, ContactTask } from 
 import { kyivWithOffset } from '../appointment-details/kyiv-date';
 import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
 import { RepairOffer } from '../repair-offer/repair-offer';
+import { RepairCapacityApi, RepairCapacityOverview } from '../repair-capacity-api';
 
 const reasons: Record<ContactReason, string> = {
   NewAppointment: 'Нова заявка', ScheduleConflictOrReschedule: 'Конфлікт або перенесення огляду',
@@ -18,17 +19,30 @@ const reasons: Record<ContactReason, string> = {
 @Component({ selector: 'app-admin-dashboard', imports: [RouterLink, ManualContactDialog, RepairOffer], templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
 export class Dashboard {
   private readonly api = inject(AdminAppointmentApi);
+  private readonly capacityApi = inject(RepairCapacityApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly contactDialog = viewChild.required(ManualContactDialog);
   readonly data = signal<AdminDashboard | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  readonly capacity = signal<RepairCapacityOverview | null>(null);
+  readonly capacityLoading = signal(false);
+  readonly capacityError = signal('');
   readonly format = kyivWithOffset;
   readonly statusLabel = statusLabel;
   reason(reason: ContactReason) { return reasons[reason] ?? 'Ручний контакт'; }
 
-  constructor() { this.reload(); }
+  constructor() { this.reload(); this.loadCapacity(); }
+  loadCapacity() {
+    if (this.capacityLoading()) return;
+    this.capacityLoading.set(true); this.capacityError.set('');
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    this.capacityApi.overview(today).pipe(finalize(() => this.capacityLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: result => this.capacity.set(result),
+      error: () => { this.capacity.set(null); this.capacityError.set('Не вдалося завантажити зайнятість робочих місць.'); },
+    });
+  }
   reload() {
     if (this.loading()) return;
     this.loading.set(true); this.error.set('');

@@ -18,7 +18,7 @@ test('admin editor publishes exact prices and leaves the customer agreed price i
     await page.getByLabel('Номер телефону').fill(process.env['E2E_ADMIN_PHONE']!);
     await page.getByLabel('Пароль', { exact: true }).fill(process.env['E2E_ADMIN_PASSWORD']!);
     await page.getByRole('button', { name: 'Увійти' }).click(); await expect(page).toHaveURL(/\/admin$/);
-    await page.goto('/admin/prices');
+    await page.goto('/admin/prices?tab=prices');
     await page.getByLabel('Назва послуги').fill('Кузовний ремонт');
     await page.getByLabel('Короткий опис').fill('Опис ремонту');
     await page.getByLabel('Ціна, грн').fill('12345678901234567890,12345678');
@@ -58,13 +58,13 @@ test('admin editor publishes exact prices and leaves the customer agreed price i
     await page.goto(`/account/appointments/${id}`);
     const plan = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Узгоджені вартість і терміни' }) });
     await expect(plan).toContainText('1 250,35');
-    await page.goto('/admin/prices'); await page.getByRole('button', { name: 'Редагувати: Кузовний ремонт' }).click();
+    await page.goto('/admin/prices?tab=prices'); await page.getByRole('button', { name: 'Редагувати: Кузовний ремонт' }).click();
     await page.getByLabel('Ціна, грн').fill('9999,99'); await page.getByLabel('Опубліковано').uncheck(); await page.getByLabel('В архіві').check();
     await page.getByRole('button', { name: 'Зберегти зміни' }).click(); await expect(page.getByText('Зміни збережено.')).toBeVisible();
     await expect(page.locator('.price-card').filter({ hasText: 'Кузовний ремонт' })).toContainText('В архіві');
     await visitor.reload(); await expect(visitor.locator('#prices')).not.toContainText('Кузовний ремонт');
     await page.goto(`/account/appointments/${id}`); await expect(plan).toContainText('1 250,35');
-    await page.goto('/admin/prices');
+    await page.goto('/admin/prices?tab=prices');
     for (const width of [320, 768, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

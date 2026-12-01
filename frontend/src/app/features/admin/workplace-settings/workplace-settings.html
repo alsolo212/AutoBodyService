@@ -1,0 +1,18 @@
+<section class="workspace-panel" aria-labelledby="workplaces-heading">
+  <div class="panel-heading"><div><p class="panel-eyebrow">РЕМОНТИ</p><h2 id="workplaces-heading">Робочі місця і завантаження</h2></div></div>
+  <form class="month-picker" [formGroup]="monthForm" (ngSubmit)="load()">
+    <div class="field"><label class="field__label" for="capacity-month">Місяць планової зайнятості</label><input id="capacity-month" class="field__input" type="month" min="0002-01" max="9998-12" formControlName="month" [readOnly]="loading() || saving()" /></div>
+    <button class="button button--secondary" type="submit" [disabled]="loading() || saving() || monthForm.invalid">Показати місяць</button>
+  </form>
+  @if (loading()) { <p role="status">Завантажуємо робочі місця…</p> }
+  @if (error()) { <p class="field__error" role="alert">{{ error() }} @if (!capacity()) { <button class="text-link" type="button" (click)="load()" [disabled]="loading() || saving()">Спробувати ще раз</button> }</p> }
+  @if (message()) { <p class="profile-success" role="status">{{ message() }}</p> }
+  @if (capacity(); as load) {
+    @if (load.workplaces === null) { <p><strong>Кількість місць не налаштовано.</strong> Фактично зайнято: {{ load.inProgress }}.</p> }
+    @else { <p>Фактично зайнято: <strong>{{ load.inProgress }}</strong> із {{ load.workplaces }} місць. Вільних місць: <strong>{{ load.inProgress > load.workplaces ? 0 : load.workplaces - load.inProgress }}</strong>.</p> }
+    <p>Фактична зайнятість включає паузи без звільнення місця.</p>
+    @if (load.workplaces !== null && load.inProgress > load.workplaces) { <p role="alert">Фактична зайнятість перевищує кількість місць.</p> }
+    <details><summary>Показати планову зайнятість за днями · {{ displayedMonth() }}</summary><p>Планова зайнятість за датами відрізняється від фактичної зараз.</p><ul>@for (day of load.days; track day.date) { <li>{{ day.date }}: {{ day.reserved }} / {{ load.workplaces ?? '—' }} @if (load.workplaces !== null && day.reserved > load.workplaces) { <strong>Перевантаження</strong> }</li> }</ul></details>
+    <form class="profile-form" [formGroup]="capacityForm" (ngSubmit)="save()"><div class="field"><label class="field__label" for="workplaces">Кількість робочих місць</label><input id="workplaces" class="field__input" type="number" min="1" step="1" formControlName="workplaces" [readOnly]="saving()" /></div><button class="button button--primary" type="submit" [disabled]="loading() || saving() || capacityForm.invalid">Зберегти кількість місць</button></form>
+  }
+</section>

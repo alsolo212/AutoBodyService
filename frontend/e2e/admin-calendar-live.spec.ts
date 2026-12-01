@@ -19,7 +19,7 @@ test('calendar saves weekly hours and a date exception without removing a confli
   await page.getByLabel('Дата огляду').fill(date);
   await page.getByRole('button', { name: 'Показати дату' }).click();
   await expect(page.getByRole('heading', { name: /Час для огляду/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Налаштування графіка' }).click();
+  await page.getByRole('link', { name: 'Налаштувати графік оглядів' }).click();
   await expect(page.getByRole('heading', { name: 'Робочі дні та години' })).toBeVisible();
   await page.locator('.day-row').filter({ hasText: 'Четвер' }).getByRole('button', { name: '+ Додати час' }).click();
   await page.getByLabel('Четвер, початок').fill('09:00');
@@ -41,10 +41,11 @@ test('calendar saves weekly hours and a date exception without removing a confli
     return (await response.json()).id as string;
   }, date);
   expect(id).toMatch(/^[a-f0-9-]{36}$/i);
-  await page.getByRole('button', { name: 'Записи на огляд' }).click();
+  await page.goto('/admin/inspection-calendar');
+  await page.getByLabel('Дата огляду').fill(date);
   await page.getByRole('button', { name: 'Показати дату' }).click();
   await expect(page.getByRole('list', { name: 'Записи на огляд' })).toContainText('Календар Тест');
-  await page.getByRole('button', { name: 'Налаштування графіка' }).click();
+  await page.getByRole('link', { name: 'Налаштувати графік оглядів' }).click();
   await page.getByLabel('Четвер, початок').fill('10:00');
   await page.getByRole('button', { name: 'Зберегти тижневий графік' }).click();
   dialog = page.getByRole('dialog');
@@ -60,6 +61,9 @@ test('calendar saves weekly hours and a date exception without removing a confli
   await page.getByRole('button', { name: '+ Додати інтервал' }).click();
   await page.getByLabel('Початок інтервалу 1').fill('09:00');
   await page.getByLabel('Кінець інтервалу 1').fill('10:00');
+  await page.getByRole('button', { name: '+ Додати слот' }).click();
+  await page.getByLabel('Початок слота 1').fill('09:30');
+  await page.getByLabel('Дія для слота 1').selectOption('Closed');
   await page.getByLabel('Причина (необов’язково)').fill('Тестовий графік');
   await page.getByRole('button', { name: 'Зберегти виняток' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -68,9 +72,12 @@ test('calendar saves weekly hours and a date exception without removing a confli
   expect((await exception).status()).toBe(200);
   await expect(page.getByRole('status').filter({ hasText: 'Наявні записи збережено' })).toBeVisible();
   expect(sql(`SELECT count(*) FROM "InspectionDateOverrides" o JOIN "InspectionDateInterval" i ON i."OverrideId" = o."Id" WHERE o."Date" = '${date}' AND o."Mode" = 2 AND i."Start" = '09:00' AND i."End" = '10:00'`)).toBe('1');
-  await page.getByRole('button', { name: 'Записи на огляд' }).click();
+  expect(sql(`SELECT count(*) FROM "InspectionDateOverrides" o JOIN "InspectionSlotOverride" s ON s."OverrideId" = o."Id" WHERE o."Date" = '${date}' AND s."Start" = '09:30'`)).toBe('1');
+  await page.goto('/admin/inspection-calendar');
+  await page.getByLabel('Дата огляду').fill(date);
+  await page.getByRole('button', { name: 'Показати дату' }).click();
   await expect(page.getByRole('list', { name: 'Записи на огляд' })).toContainText('Календар Тест');
-  await expect(page.getByRole('list', { name: 'Вільний час' })).not.toContainText('09:00');
+  await expect(page.getByText('На цю дату немає доступних майбутніх інтервалів.')).toBeVisible();
   const currentVersion = await page.evaluate(async () => (await (await fetch('/api/admin/inspection-schedule')).json()).version as string);
   const user = await register(browser, 'Клієнт календаря', '0000000079');
   try {

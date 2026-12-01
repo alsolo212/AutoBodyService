@@ -78,14 +78,15 @@ test('booking uses the real API, preserves details on conflict and confirms anot
   await page.getByLabel('Дата огляду').fill(adminDate); await page.getByRole('button', { name: 'Показати дату' }).click();
   await expect(page.getByText('E2E test').first()).toBeVisible();
   await expect(page.getByText(/Зайнято/).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Налаштування графіка' }).click();
+  await page.getByRole('link', { name: 'Налаштувати графік оглядів' }).click();
   await page.getByLabel('Правило дня').selectOption('Closed');
   await page.getByRole('button', { name: 'Зберегти виняток' }).click();
   await expect(page.getByRole('dialog')).toContainText('Зміна вплине на такі записи');
   await expect(page.getByRole('dialog')).toContainText('E2E test');
   await page.getByRole('dialog').getByRole('button', { name: 'Зберегти' }).click();
   await expect(page.getByText('Зміни збережено. Наявні записи збережено.')).toBeVisible();
-  await page.getByRole('button', { name: 'Записи на огляд' }).click();
+  await page.goto('/admin/inspection-calendar');
+  await page.getByLabel('Дата огляду').fill(adminDate); await page.getByRole('button', { name: 'Показати дату' }).click();
   await expect(page.getByText('E2E test').first()).toBeVisible();
   await page.getByRole('link', { name: 'Відкрити замовлення' }).first().click();
   await expect(page.getByRole('heading', { name: 'Огляд і клієнт' })).toBeVisible();
@@ -201,7 +202,7 @@ test('administrator creates a guest booking through the real API without adding 
     const intervals = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(dayOfWeek => ({ dayOfWeek, start: '09:00', end: '10:00' }));
     return (await fetch('/api/admin/inspection-schedule', { method: 'PUT', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ version: schedule.version, intervals }) })).status;
   });
-  expect(status).toBe(204); await page.getByRole('link', { name: 'Записати клієнта' }).click();
+  expect(status).toBe(204); await page.getByRole('navigation', { name: 'Швидкі переходи' }).getByRole('link', { name: 'Записати клієнта' }).click();
   const phone = '000' + String(randomInt(10_000_000)).padStart(7, '0');
   await page.getByLabel('Ім’я клієнта').fill('Тестовий клієнт'); await page.getByLabel('Телефон клієнта').fill(phone);
   await page.getByLabel('Дата', { exact: true }).fill(date); await page.getByLabel('09:00', { exact: true }).check();

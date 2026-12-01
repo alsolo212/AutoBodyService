@@ -5,7 +5,7 @@
 .calendar-tabs { display: flex; gap: .5rem; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .calendar-tabs button { border: 0; background: transparent; padding: 1rem 1.2rem; font-weight: 700; color: var(--muted); white-space: nowrap; border-bottom: 3px solid transparent; }
 .calendar-tabs button.active { color: var(--ink); border-color: #799e44; }
-.calendar-panel { background: white; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 .6rem .6rem; padding: clamp(1.2rem, 3vw, 2rem); }
+.calendar-panel { background: white; border: 1px solid var(--line); border-radius: .6rem; padding: clamp(1.2rem, 3vw, 2rem); }
 .date-picker { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; padding-bottom: 1rem; }.date-picker .field { min-width: 14rem; }
 .calendar-warning { background: #fff8e8; border: 1px solid #ead6a5; color: #634c1d; padding: 1rem; border-radius: var(--radius); font-size: .86rem; line-height: 1.5; margin: 1rem 0; }.calendar-warning p { margin: .3rem 0 0; }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 2rem 0 1rem; }.section-title h2 { margin: 0; font-size: 1.3rem; }.section-title--border { border-top: 1px solid var(--line); padding-top: 2rem; }.calendar-zone { font-size: .65rem; letter-spacing: .1em; color: var(--muted); font-weight: 700; }

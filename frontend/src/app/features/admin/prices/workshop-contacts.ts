@@ -17,8 +17,8 @@ interface Contacts { phone: string | null; address: string | null; version: numb
       @if (notice()) { <p class="profile-success" role="status">{{ notice() }}</p> }
       @if (version() !== null) {
         <form [formGroup]="form" (ngSubmit)="save()" novalidate>
-          <div class="field"><label class="field__label" for="workshop-phone">Телефон майстерні</label><input id="workshop-phone" class="field__input" type="tel" autocomplete="tel" maxlength="32" formControlName="phone" [readOnly]="saving()" [attr.aria-invalid]="form.controls.phone.touched && form.controls.phone.invalid" aria-describedby="workshop-phone-hint" /><p class="hint" id="workshop-phone-hint">Український номер, наприклад +380XXXXXXXXX.</p>@if (form.controls.phone.touched && form.controls.phone.invalid) { <p class="field__error">Вкажіть коректний номер телефону.</p> }</div>
-          <div class="field"><label class="field__label" for="workshop-address">Адреса майстерні</label><input id="workshop-address" class="field__input" autocomplete="street-address" maxlength="200" formControlName="address" [readOnly]="saving()" [attr.aria-invalid]="form.controls.address.touched && form.controls.address.invalid" />@if (form.controls.address.touched && form.controls.address.invalid) { <p class="field__error">Вкажіть адресу до 200 символів без керівних символів.</p> }</div>
+          <div class="field"><label class="field__label" for="workshop-phone">Телефон майстерні</label><input id="workshop-phone" class="field__input" type="tel" autocomplete="tel" maxlength="32" formControlName="phone" [readOnly]="saving() || loading()" [attr.aria-invalid]="form.controls.phone.touched && form.controls.phone.invalid" aria-describedby="workshop-phone-hint" /><p class="hint" id="workshop-phone-hint">Український номер, наприклад +380XXXXXXXXX.</p>@if (form.controls.phone.touched && form.controls.phone.invalid) { <p class="field__error">Вкажіть коректний номер телефону.</p> }</div>
+          <div class="field"><label class="field__label" for="workshop-address">Адреса майстерні</label><input id="workshop-address" class="field__input" autocomplete="street-address" maxlength="200" formControlName="address" [readOnly]="saving() || loading()" [attr.aria-invalid]="form.controls.address.touched && form.controls.address.invalid" />@if (form.controls.address.touched && form.controls.address.invalid) { <p class="field__error">Вкажіть адресу до 200 символів без керівних символів.</p> }</div>
           <button type="submit" class="button button--primary" [disabled]="saving() || loading() || conflict()">{{ saving() ? 'Зберігаємо…' : 'Зберегти контакти' }}</button>
         </form>
       }
@@ -44,6 +44,7 @@ export class WorkshopContacts {
   constructor() { this.load(); }
   load() {
     if (this.loading() || this.saving()) return;
+    if (this.form.dirty && !window.confirm('Незбережені контакти буде втрачено. Оновити дані?')) return;
     this.loading.set(true); this.error.set(''); this.notice.set('');
     this.http.get<Contacts>('/api/admin/workshop-contacts').pipe(finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: value => { this.version.set(value.version); this.form.reset({ phone: value.phone ?? '', address: value.address ?? '' }); this.conflict.set(false); },

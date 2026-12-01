@@ -21,7 +21,8 @@ describe('Dashboard', () => {
   function create(data = dashboard) {
     const fixture = TestBed.createComponent(Dashboard); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Завантажуємо огляд');
-    http.expectOne('/api/admin/dashboard').flush(data); fixture.detectChanges();
+    http.expectOne('/api/admin/dashboard').flush(data);
+    http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: 3, inProgress: 1, days: [] }); fixture.detectChanges();
     http.expectOne('/api/admin/repair-planning').flush({ conflicts: [], earlyOpportunity: null }); fixture.detectChanges();
     const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
     dialog.showModal = vi.fn(); dialog.close = vi.fn();
@@ -43,6 +44,31 @@ describe('Dashboard', () => {
   it('renders truthful empty states for every event list', () => {
     const fixture = create({ ...dashboard, upcomingInspections: [], newAppointments: [], cancellations: [], contactTasks: [] });
     for (const text of ['Майбутніх оглядів немає', 'Нових записів немає', 'Скасувань немає', 'Наразі немає завдань']) expect(fixture.nativeElement.textContent).toContain(text);
+  });
+  it('shows actual and free workplaces separately from planned load', () => {
+    const fixture = create(); const card = fixture.nativeElement.querySelector('.capacity-card') as HTMLElement;
+    expect(card.textContent).toContain('Зайнято 1 із 3');
+    expect(card.textContent).toContain('Вільних місць: 2');
+    expect(card.textContent).toContain('паузи без звільнення місця');
+    expect(card.textContent).toContain('Планова зайнятість');
+    expect(card.querySelector('a')?.getAttribute('href')).toBe('/admin/prices?tab=workplaces');
+  });
+  it('shows unconfigured capacity and reports overcapacity without negative free places', () => {
+    const fixture = create(); const component = fixture.componentInstance;
+    component.loadCapacity(); http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: null, inProgress: 2, days: [] }); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.capacity-card').textContent).toContain('Кількість місць не налаштовано');
+    expect(fixture.nativeElement.querySelector('.capacity-card').textContent).toContain('фактично зайнято: 2');
+    component.loadCapacity(); http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: 1, inProgress: 3, days: [] }); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.capacity-card [role="alert"]').textContent).toContain('зайнято 3 із 1');
+    expect(fixture.nativeElement.querySelector('.capacity-card').textContent).toContain('Вільних місць: 0');
+  });
+  it('reports capacity errors independently of the overview and retries', () => {
+    const fixture = create(); const component = fixture.componentInstance;
+    component.loadCapacity(); http.expectOne(r => r.url === '/api/admin/repair-capacity').flush(null, { status: 500, statusText: 'Error' }); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.capacity-card [role="alert"]').textContent).toContain('Не вдалося завантажити');
+    expect(fixture.nativeElement.textContent).toContain('Найближчі огляди');
+    component.loadCapacity(); http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: 2, inProgress: 0, days: [] }); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.capacity-card').textContent).toContain('Вільних місць: 2');
   });
   it('records the selected manual contact once and reloads authoritative tasks after success', () => {
     const fixture = create(); const component = fixture.componentInstance;

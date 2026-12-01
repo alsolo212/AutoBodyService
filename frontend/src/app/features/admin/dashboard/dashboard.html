@@ -7,6 +7,17 @@
   <a routerLink="/admin/employees">Працівники <span aria-hidden="true">↗</span></a>
   <a routerLink="/admin/prices">Налаштування майстерні <span aria-hidden="true">↗</span></a>
 </nav>
+<section class="capacity-card" aria-labelledby="capacity-title" [attr.aria-busy]="capacityLoading()">
+  <div class="capacity-card__heading"><div><p class="panel-eyebrow">ЗАРАЗ У МАЙСТЕРНІ</p><h2 id="capacity-title">Робочі місця</h2></div><a routerLink="/admin/prices" [queryParams]="{ tab: 'workplaces' }">Налаштувати та переглянути план →</a></div>
+  @if (capacityLoading()) { <p role="status">Завантажуємо зайнятість…</p> }
+  @else if (capacityError()) { <p role="alert">{{ capacityError() }} <button type="button" class="retry" (click)="loadCapacity()">Спробувати ще раз</button></p> }
+  @else if (capacity(); as load) {
+    @if (load.workplaces === null) { <p><strong>Кількість місць не налаштовано.</strong> Зараз фактично зайнято: {{ load.inProgress }}.</p> }
+    @else if (load.inProgress > load.workplaces) { <p role="alert"><strong>Перевищено місткість:</strong> зайнято {{ load.inProgress }} із {{ load.workplaces }} місць. Вільних місць: 0.</p> }
+    @else { <p><strong>Зайнято {{ load.inProgress }} із {{ load.workplaces }}</strong> · Вільних місць: <strong>{{ load.workplaces - load.inProgress }}</strong></p> }
+    <p class="hint">Фактична зайнятість включає паузи без звільнення місця. Планова зайнятість за датами показана в налаштуваннях.</p>
+  }
+</section>
 @if (loading()) { <p class="dashboard-state" role="status">Завантажуємо огляд…</p> }
 @if (error()) { <div class="auth-alert" role="alert">{{ error() }} <button type="button" class="retry" (click)="reload()">Спробувати ще раз</button></div> }
 @if (notice()) { <p class="auth-success" role="status">{{ notice() }}</p> }

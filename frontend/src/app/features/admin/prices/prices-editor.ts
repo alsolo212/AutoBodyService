@@ -3,7 +3,6 @@ import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@a
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { finalize, switchMap } from 'rxjs';
-import { WorkshopContacts } from './workshop-contacts';
 
 interface PriceItem { id: string; name: string; description: string; priceExact: string; isFrom: boolean; sortOrder: number; isPublished: boolean; isArchived: boolean; version: number; }
 
@@ -21,7 +20,7 @@ const orderValidator: ValidatorFn = control => {
   return Number.isInteger(value) && value >= -2147483648 && value <= 2147483647 ? null : { invalidOrder: true };
 };
 
-@Component({ selector: 'app-prices-editor', imports: [ReactiveFormsModule, WorkshopContacts], templateUrl: './prices-editor.html', styleUrl: './prices-editor.scss' })
+@Component({ selector: 'app-prices-editor', imports: [ReactiveFormsModule], templateUrl: './prices-editor.html', styleUrl: './prices-editor.scss' })
 export class PricesEditor {
   private readonly http = inject(HttpClient);
   private readonly fb = inject(NonNullableFormBuilder);
@@ -53,11 +52,13 @@ export class PricesEditor {
   }
   edit(item: PriceItem) {
     if (this.saving()) return;
+    if (this.form.dirty && !window.confirm('Незбережені зміни послуги буде втрачено. Продовжити?')) return;
     this.editing.set(item); this.actionError.set(''); this.notice.set('');
     this.form.reset({ name: item.name, description: item.description, price: item.priceExact.replace('.', ','), sortOrder: item.sortOrder, isFrom: item.isFrom, isPublished: item.isPublished, isArchived: item.isArchived });
     this.nameInput().nativeElement.focus();
   }
-  cancel() {
+  cancel(saved = false) {
+    if (!saved && this.form.dirty && !window.confirm('Незбережені зміни послуги буде втрачено. Скасувати редагування?')) return;
     this.editing.set(null); this.form.reset({ name: '', description: '', price: '', sortOrder: 0, isFrom: false, isPublished: false, isArchived: false }); this.actionError.set('');
   }
   save() {
@@ -80,7 +81,7 @@ export class PricesEditor {
       finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: item => {
         this.items.update(items => [...items.filter(old => old.id !== item.id), item].sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)));
-        this.cancel(); this.notice.set(current ? 'Зміни збережено.' : 'Послугу додано.');
+        this.cancel(true); this.notice.set(current ? 'Зміни збережено.' : 'Послугу додано.');
       },
       error: error => this.actionError.set(this.message(error, 'Не вдалося зберегти послугу.')),
     });

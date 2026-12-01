@@ -1,0 +1,5 @@
+.settings-tabs { display: flex; gap: .5rem; border-bottom: 1px solid var(--line); overflow-x: auto; margin-top: 2rem; }
+.settings-tabs button { border: 0; background: transparent; padding: 1rem 1.2rem; font-weight: 700; color: var(--muted); white-space: nowrap; border-bottom: 3px solid transparent; }
+.settings-tabs button.active { color: var(--ink); border-color: #799e44; }
+.settings-tabs button:disabled { opacity: .5; cursor: wait; }
+@media (max-width: 600px) { .settings-tabs { flex-wrap: wrap; overflow-x: visible; } .settings-tabs button { white-space: normal; text-align: left; } }

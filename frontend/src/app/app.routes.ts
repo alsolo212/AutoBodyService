@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { PublicShell } from './layout/public-shell/public-shell';
 import { authGuard, guestGuard, temporaryPasswordGuard } from './core/auth-guards';
+import type { WorkspaceShell } from './layout/workspace-shell/workspace-shell';
 export const routes: Routes = [
   { path: '', component: PublicShell, title: 'AutoBodyService' },
   { path: 'login', loadComponent: () => import('./features/auth/login').then(m => m.Login), canActivate: [guestGuard], title: 'Вхід — AutoBodyService' },
@@ -23,6 +24,6 @@ export const routes: Routes = [
   { path: 'admin/employees', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], data: { area: 'admin', section: 'Працівники' }, title: 'Працівники — AutoBodyService' },
   { path: 'admin/users', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], data: { area: 'admin', section: 'Користувачі' }, title: 'Користувачі — AutoBodyService' },
   { path: 'admin/reports', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], data: { area: 'admin', role: 'SuperAdmin', section: 'Звіти' }, title: 'Контроль та звітність — AutoBodyService' },
-  { path: 'admin/prices', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], data: { area: 'admin', section: 'Налаштування майстерні' }, title: 'Налаштування майстерні — AutoBodyService' },
+  { path: 'admin/prices', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], canDeactivate: [(component: WorkspaceShell) => component.canLeave()], data: { area: 'admin', section: 'Налаштування майстерні' }, title: 'Налаштування майстерні — AutoBodyService' },
   { path: 'admin', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], data: { area: 'admin' }, title: 'Огляд — AutoBodyService' },
 ];

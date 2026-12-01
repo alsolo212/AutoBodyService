@@ -1,0 +1,46 @@
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { finalize } from 'rxjs';
+import { RepairCapacityApi, RepairCapacityOverview } from '../repair-capacity-api';
+
+const currentMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit' }).format(new Date());
+
+@Component({ selector: 'app-workplace-settings', imports: [ReactiveFormsModule], templateUrl: './workplace-settings.html', styleUrl: './workplace-settings.scss' })
+export class WorkplaceSettings {
+  private readonly fb = inject(NonNullableFormBuilder);
+  private readonly api = inject(RepairCapacityApi);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly monthForm = this.fb.group({ month: [currentMonth(), [Validators.required, Validators.pattern(/^\d{4}-(0[1-9]|1[0-2])$/), control => control.value >= '0002-01' && control.value <= '9998-12' ? null : { monthRange: true }]] });
+  readonly capacityForm = this.fb.group({ workplaces: [1, [Validators.required, Validators.min(1)]] });
+  readonly capacity = signal<RepairCapacityOverview | null>(null);
+  readonly displayedMonth = signal('');
+  readonly loading = signal(false); readonly saving = signal(false);
+  readonly error = signal(''); readonly message = signal('');
+  private serial = 0;
+  constructor() { this.load(); }
+  hasUnsavedChanges() { return this.capacityForm.dirty; }
+  load() {
+    if (this.monthForm.invalid || this.saving()) return;
+    const month = this.monthForm.controls.month.value;
+    const serial = ++this.serial;
+    this.loading.set(true); this.error.set('');
+    this.api.overview(`${month}-01`).pipe(finalize(() => { if (serial === this.serial) this.loading.set(false); }), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: result => {
+        if (serial !== this.serial || this.monthForm.controls.month.value !== month) return;
+        this.capacity.set(result); this.displayedMonth.set(month);
+        if (!this.capacityForm.dirty) this.capacityForm.controls.workplaces.setValue(result.workplaces ?? 1);
+      },
+      error: () => { if (serial === this.serial) { this.capacity.set(null); this.error.set('Не вдалося завантажити зайнятість робочих місць.'); } },
+    });
+  }
+  save() {
+    const workplaces = this.capacityForm.controls.workplaces.value;
+    if (this.saving() || this.loading() || this.capacityForm.invalid || !Number.isSafeInteger(workplaces)) return;
+    this.saving.set(true); this.error.set(''); this.message.set('');
+    this.api.save(workplaces).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => { this.capacityForm.markAsPristine(); this.message.set('Кількість робочих місць збережено.'); this.saving.set(false); this.load(); },
+      error: () => this.error.set('Не вдалося зберегти кількість місць.'),
+    });
+  }
+}

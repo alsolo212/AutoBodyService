@@ -2,10 +2,21 @@ import { expect, Page, test } from '@playwright/test';
 
 async function setup(page: Page) {
   let contacts = { phone: '+380000000001', address: 'Тестова адреса', version: 1 };
+  let workplaces = 3;
+  const version = 'a7aa8564-66d2-4758-bdcb-c1177381d199';
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/auth/session') return route.fulfill({ json: { name: 'Тест', phone: '+380000000000', roles: ['Admin'], mustChangePassword: false } });
     if (url.pathname === '/api/auth/antiforgery') return route.fulfill({ status: 204 });
+    if (url.pathname === '/api/admin/repair-capacity') {
+      if (route.request().method() === 'PUT') { workplaces = route.request().postDataJSON().workplaces; return route.fulfill({ status: 204 }); }
+      return route.fulfill({ json: { workplaces, inProgress: 2, days: [{ date: '2026-12-01', reserved: 4 }] } });
+    }
+    if (url.pathname === '/api/admin/inspection-schedule') return route.fulfill({ json: { version, intervals: [{ dayOfWeek: 'Monday', start: '09:00:00', end: '10:00:00' }] } });
+    if (url.pathname === '/api/admin/inspection-exceptions') return route.fulfill({ json: { version, date: url.searchParams.get('date'), exception: null } });
+    if (url.pathname === '/api/inspection-slots') return route.fulfill({ json: { date: url.searchParams.get('date'), slots: [] } });
+    if (url.pathname === '/api/admin/inspection-calendar') return route.fulfill({ json: [] });
+    if (url.pathname === '/api/admin/dashboard') return route.fulfill({ json: { counts: { awaitingInspection: 0, scheduled: 0, inProgress: 0, awaitingPayment: 0 }, upcomingInspections: [], newAppointments: [], cancellations: [], contactTasks: [] } });
     if (url.pathname === '/api/admin/workshop-contacts') {
       if (route.request().method() === 'PUT') contacts = { ...route.request().postDataJSON(), version: contacts.version + 1 };
       return route.fulfill({ json: contacts });
@@ -27,6 +38,88 @@ test('desktop menu follows page order and select supports keyboard selection', a
   await page.keyboard.press('Space'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
   await expect(select).toHaveValue('AwaitingInspection');
   expect(await select.evaluate(el => getComputedStyle(el).paddingRight)).not.toBe('0px');
+});
+
+test('settings keep drafts across contexts and protect navigation and date reload', async ({ page }) => {
+  await setup(page);
+  await page.goto('/admin/prices');
+  await page.getByLabel('Адреса майстерні').fill('Чернетка контакту');
+  await page.getByRole('button', { name: 'Послуги та ціни' }).click();
+  await page.getByLabel('Назва послуги').fill('Чернетка послуги');
+  await page.getByRole('button', { name: 'Робочі місця' }).click();
+  await page.getByLabel('Кількість робочих місць').fill('5');
+  await page.getByLabel('Місяць планової зайнятості').fill('2026-12');
+  await page.getByRole('button', { name: 'Показати місяць' }).click();
+  await expect(page.getByLabel('Кількість робочих місць')).toHaveValue('5');
+  await page.getByText('Показати планову зайнятість за днями').click();
+  await expect(page.getByText(/2026-12-01: 4 \/ 3/)).toBeVisible();
+  await page.getByRole('button', { name: 'Графік оглядів' }).click();
+  await page.getByRole('button', { name: '+ Додати слот' }).click();
+  await page.getByLabel('Дата огляду').fill('2026-12-15');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: 'Показати дату' }).click();
+  await expect(page.getByLabel('Початок слота 1')).toHaveValue('08:00');
+  await page.getByRole('button', { name: 'Контакти' }).click();
+  await expect(page.getByLabel('Адреса майстерні')).toHaveValue('Чернетка контакту');
+  await page.getByRole('button', { name: 'Послуги та ціни' }).click();
+  await expect(page.getByLabel('Назва послуги')).toHaveValue('Чернетка послуги');
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.locator('aside.sidebar').getByRole('link', { name: 'Огляд', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/prices$/);
+  await expect(page.getByLabel('Назва послуги')).toHaveValue('Чернетка послуги');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('aside.sidebar').getByRole('link', { name: 'Огляд', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+});
+
+test('calendar and overview link to the correct settings context', async ({ page }) => {
+  await setup(page); await page.goto('/admin');
+  await expect(page.locator('.capacity-card')).toContainText('Зайнято 2 із 3');
+  await expect(page.locator('.capacity-card')).toContainText('Вільних місць: 1');
+  await page.locator('.capacity-card').getByRole('link').click();
+  await expect(page.getByLabel('Кількість робочих місць')).toHaveValue('3');
+  await page.goto('/admin/inspection-calendar');
+  await page.getByLabel('Дата огляду').fill('2026-12-16');
+  await page.getByRole('button', { name: 'Показати дату' }).click();
+  await expect(page.getByRole('heading', { name: /2026-12-16/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Налаштувати графік оглядів' }).click();
+  await expect(page.getByRole('heading', { name: 'Робочі дні та години' })).toBeVisible();
+  await expect(page.getByLabel('Дата огляду')).toHaveValue('2026-12-16');
+});
+
+test('navigation waits until a workplace save has completed', async ({ page }) => {
+  await setup(page);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/admin/repair-capacity', async route => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    await held; return route.fulfill({ status: 204 });
+  });
+  await page.goto('/admin/prices?tab=workplaces');
+  await page.getByLabel('Кількість робочих місць').fill('5');
+  const request = page.waitForRequest(r => r.url().endsWith('/api/admin/repair-capacity') && r.method() === 'PUT');
+  await page.getByRole('button', { name: 'Зберегти кількість місць' }).click(); await request;
+  await expect(page.getByRole('button', { name: 'Графік оглядів' })).toBeDisabled();
+  await page.locator('aside.sidebar').getByRole('link', { name: 'Огляд', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Зачекайте завершення збереження');
+  await expect(page).toHaveURL(/\/admin\/prices\?tab=workplaces$/);
+  release();
+  await expect(page.getByText('Кількість робочих місць збережено.')).toBeVisible();
+});
+
+test('settings contexts fit on a phone and remain keyboard accessible', async ({ page }, testInfo) => {
+  await setup(page); await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/admin/prices?tab=workplaces');
+  await expect(page.getByRole('heading', { name: 'Робочі місця і завантаження' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('workplaces-phone.png'), fullPage: true });
+  for (const name of ['Контакти', 'Послуги та ціни', 'Робочі місця', 'Графік оглядів']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await button.focus(); await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await expect(page.getByRole('heading', { name: 'Робочі дні та години' })).toBeVisible();
 });
 
 test.describe('phone layout', () => {
