@@ -25,5 +25,5 @@ export const routes: Routes = [
   { path: 'admin/users', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], data: { area: 'admin', section: 'Користувачі' }, title: 'Користувачі — AutoBodyService' },
   { path: 'admin/reports', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], data: { area: 'admin', role: 'SuperAdmin', section: 'Звіти' }, title: 'Контроль та звітність — AutoBodyService' },
   { path: 'admin/prices', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], canDeactivate: [(component: WorkspaceShell) => component.canLeave()], data: { area: 'admin', section: 'Налаштування майстерні' }, title: 'Налаштування майстерні — AutoBodyService' },
-  { path: 'admin', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], data: { area: 'admin' }, title: 'Огляд — AutoBodyService' },
+  { path: 'admin', loadComponent: () => import('./layout/workspace-shell/workspace-shell').then(m => m.WorkspaceShell), canActivate: [authGuard], data: { area: 'admin' }, title: 'Робочий простір — AutoBodyService' },
 ];

@@ -65,11 +65,11 @@ test('settings keep drafts across contexts and protect navigation and date reloa
   await expect(page.getByLabel('Назва послуги')).toHaveValue('Чернетка послуги');
   expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
   page.once('dialog', dialog => dialog.dismiss());
-  await page.locator('aside.sidebar').getByRole('link', { name: 'Огляд', exact: true }).click();
+  await page.locator('aside.sidebar').getByRole('link', { name: 'Робочий простір', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/prices$/);
   await expect(page.getByLabel('Назва послуги')).toHaveValue('Чернетка послуги');
   page.once('dialog', dialog => dialog.accept());
-  await page.locator('aside.sidebar').getByRole('link', { name: 'Огляд', exact: true }).click();
+  await page.locator('aside.sidebar').getByRole('link', { name: 'Робочий простір', exact: true }).click();
   await expect(page).toHaveURL(/\/admin$/);
 });
 
@@ -101,7 +101,7 @@ test('navigation waits until a workplace save has completed', async ({ page }) =
   const request = page.waitForRequest(r => r.url().endsWith('/api/admin/repair-capacity') && r.method() === 'PUT');
   await page.getByRole('button', { name: 'Зберегти кількість місць' }).click(); await request;
   await expect(page.getByRole('button', { name: 'Графік оглядів' })).toBeDisabled();
-  await page.locator('aside.sidebar').getByRole('link', { name: 'Огляд', exact: true }).click();
+  await page.locator('aside.sidebar').getByRole('link', { name: 'Робочий простір', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Зачекайте завершення збереження');
   await expect(page).toHaveURL(/\/admin\/prices\?tab=workplaces$/);
   release();

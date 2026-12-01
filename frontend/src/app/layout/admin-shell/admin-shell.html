@@ -19,7 +19,7 @@
 <ng-template #navigation>
   <nav class="admin-nav" aria-label="Навігація панелі керування">
     <p class="sidebar__label">ОСНОВНЕ</p><ul>
-      <li><a class="sidebar__item" routerLink="/admin" routerLinkActive="sidebar__item--active" [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page">Огляд</a></li>
+      <li><a class="sidebar__item" routerLink="/admin" routerLinkActive="sidebar__item--active" [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page">Робочий простір</a></li>
       <li><a class="sidebar__item" routerLink="/admin/appointments" routerLinkActive #ordersLink="routerLinkActive" [class.sidebar__item--active]="ordersLink.isActive && !bookingLink.isActive" [attr.aria-current]="ordersLink.isActive && !bookingLink.isActive ? 'page' : null">Замовлення</a></li>
       <li><a class="sidebar__item" routerLink="/admin/assignments" routerLinkActive="sidebar__item--active" ariaCurrentWhenActive="page">Розподіл робіт</a></li>
       <li><a class="sidebar__item" routerLink="/admin/inspection-calendar" routerLinkActive="sidebar__item--active" ariaCurrentWhenActive="page">Календар оглядів</a></li>

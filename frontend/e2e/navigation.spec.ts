@@ -30,7 +30,7 @@ async function setup(page: Page, role: 'User' | 'Admin' | 'SuperAdmin' = 'SuperA
 test('admin pages retain navigation and highlight the current section', async ({ page }) => {
   await setup(page);
   const pages = [
-    ['/admin', 'Огляд'], ['/admin/appointments', 'Замовлення'],
+    ['/admin', 'Робочий простір'], ['/admin/appointments', 'Замовлення'],
     [`/admin/appointments/${appointmentId}`, 'Замовлення'], ['/admin/assignments', 'Розподіл робіт'],
     ['/admin/inspection-calendar', 'Календар оглядів'], ['/admin/employees', 'Працівники'],
     ['/admin/prices', 'Налаштування майстерні'], ['/admin/users', 'Користувачі'],
@@ -219,8 +219,8 @@ test('booking navigation selects only the booking link and overview leads with i
   await setup(page, 'Admin');
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.goto('/admin');
-  await expect(page.getByRole('heading', { name: 'Огляд', exact: true })).toBeVisible();
-  await expect(page).toHaveTitle('Огляд — AutoBodyService');
+  await expect(page.getByRole('heading', { name: 'Робочий простір', exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('Робочий простір — AutoBodyService');
   const quick = page.getByRole('navigation', { name: 'Швидкі переходи' });
   await expect(quick.locator('a').first()).toHaveText(/Записати клієнта/);
   await expect(quick.locator('a').first()).toHaveAttribute('href', '/admin/appointments/new');
