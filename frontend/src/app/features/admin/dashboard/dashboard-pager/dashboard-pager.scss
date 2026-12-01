@@ -1,0 +1,5 @@
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .75rem; font-size: .75rem; color: var(--muted); }
+button { border: 0; background: transparent; color: #28553a; font-weight: 700; text-decoration: underline; text-underline-offset: .2rem; padding: .5rem 0; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.retry { color: inherit; }
+[role="alert"] { color: var(--danger); font-size: .8rem; }

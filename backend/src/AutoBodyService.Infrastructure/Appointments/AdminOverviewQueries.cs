@@ -53,26 +53,49 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         var totals = await db.Appointments.AsNoTracking().GroupBy(a => a.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         int Count(AppointmentStatus status) => totals.FirstOrDefault(x => x.Status == status)?.Count ?? 0;
         var counts = new AdminWorkingCounts(Count(AppointmentStatus.AwaitingInspection), Count(AppointmentStatus.Scheduled), Count(AppointmentStatus.InProgress), Count(AppointmentStatus.AwaitingPayment));
+        var upcoming = await GetDashboardItemsAsync(DashboardList.Upcoming, 0, 10, cancellationToken);
+        var recent = await GetDashboardItemsAsync(DashboardList.New, 0, 10, cancellationToken);
+        var cancellations = await GetDashboardItemsAsync(DashboardList.Cancellations, 0, 10, cancellationToken);
+        var tasks = await GetContactTasksAsync(0, 20, cancellationToken);
+        return new AdminDashboard(counts, upcoming.Items, recent.Items, cancellations.Items, tasks.Items);
+    }
+
+    public async Task<DashboardPage<AdminDashboardItem>> GetDashboardItemsAsync(DashboardList list, int offset, int limit, CancellationToken cancellationToken)
+    {
+        if (list == DashboardList.Cancellations)
+        {
+            var cancellations = await (from e in db.AppointmentStatusEvents.AsNoTracking()
+                                       join a in db.Appointments.AsNoTracking() on e.AppointmentId equals a.Id
+                                       join u in db.Users.AsNoTracking() on a.UserId equals u.Id into users
+                                       from u in users.DefaultIfEmpty()
+                                       where e.ToStatus == AppointmentStatus.Cancelled
+                                       orderby e.ChangedAtUtc descending, e.Id
+                                       select new { e.Id, AppointmentId = a.Id, Customer = u != null ? u.Name : a.CustomerName!, a.Make, a.Model, a.Status, a.InspectionStartUtc, Occurred = e.ChangedAtUtc })
+                .Skip(offset).Take(limit + 1).ToListAsync(cancellationToken);
+            return new(cancellations.Take(limit).Select(x => new AdminDashboardItem(x.AppointmentId, x.Customer, x.Make, x.Model, x.Status,
+                x.InspectionStartUtc, Local(x.InspectionStartUtc), x.Occurred, x.Id)).ToArray(), offset, cancellations.Count > limit);
+        }
+        var now = clock.GetUtcNow();
         var rows = from a in db.Appointments.AsNoTracking()
                    join u in db.Users.AsNoTracking() on a.UserId equals u.Id into users
                    from u in users.DefaultIfEmpty()
                    select new { Appointment = a, Customer = u != null ? u.Name : a.CustomerName! };
-        var upcomingRows = await rows.Where(x => x.Appointment.Status == AppointmentStatus.AwaitingInspection && x.Appointment.InspectionStartUtc > now)
-            .OrderBy(x => x.Appointment.InspectionStartUtc).ThenBy(x => x.Appointment.Id).Take(10)
+        var ordered = list == DashboardList.Upcoming
+            ? rows.Where(x => x.Appointment.Status == AppointmentStatus.AwaitingInspection && x.Appointment.InspectionStartUtc > now)
+                .OrderBy(x => x.Appointment.InspectionStartUtc).ThenBy(x => x.Appointment.Id)
+            : rows.OrderByDescending(x => x.Appointment.CreatedAtUtc).ThenBy(x => x.Appointment.Id);
+        var items = await ordered.Skip(offset).Take(limit + 1)
             .Select(x => new { x.Appointment.Id, x.Customer, x.Appointment.Make, x.Appointment.Model, x.Appointment.Status, x.Appointment.InspectionStartUtc, x.Appointment.CreatedAtUtc }).ToListAsync(cancellationToken);
-        var newRows = await rows.OrderByDescending(x => x.Appointment.CreatedAtUtc).ThenBy(x => x.Appointment.Id).Take(10)
-            .Select(x => new { x.Appointment.Id, x.Customer, x.Appointment.Make, x.Appointment.Model, x.Appointment.Status, x.Appointment.InspectionStartUtc, x.Appointment.CreatedAtUtc }).ToListAsync(cancellationToken);
-        var cancelledRows = await (from e in db.AppointmentStatusEvents.AsNoTracking()
-                                   join a in db.Appointments.AsNoTracking() on e.AppointmentId equals a.Id
-                                   join u in db.Users.AsNoTracking() on a.UserId equals u.Id into users
-                                   from u in users.DefaultIfEmpty()
-                                   where e.ToStatus == AppointmentStatus.Cancelled
-                                   orderby e.ChangedAtUtc descending, e.Id
-                                   select new { a.Id, Customer = u != null ? u.Name : a.CustomerName!, a.Make, a.Model, a.Status, a.InspectionStartUtc, Occurred = e.ChangedAtUtc }).Take(10).ToListAsync(cancellationToken);
-        var upcoming = upcomingRows.Select(x => new AdminDashboardItem(x.Id, x.Customer, x.Make, x.Model, x.Status, x.InspectionStartUtc, Local(x.InspectionStartUtc), x.InspectionStartUtc)).ToArray();
-        var recent = newRows.Select(x => new AdminDashboardItem(x.Id, x.Customer, x.Make, x.Model, x.Status, x.InspectionStartUtc, Local(x.InspectionStartUtc), x.CreatedAtUtc)).ToArray();
-        var cancellations = cancelledRows.Select(x => new AdminDashboardItem(x.Id, x.Customer, x.Make, x.Model, x.Status, x.InspectionStartUtc, Local(x.InspectionStartUtc), x.Occurred)).ToArray();
+        return new(items.Take(limit).Select(x => new AdminDashboardItem(x.Id, x.Customer, x.Make, x.Model, x.Status, x.InspectionStartUtc,
+            Local(x.InspectionStartUtc), list == DashboardList.Upcoming ? x.InspectionStartUtc : x.CreatedAtUtc)).ToArray(), offset, items.Count > limit);
+    }
 
+    public async Task<DashboardPage<AdminContactTask>> GetContactTasksAsync(int offset, int limit, CancellationToken cancellationToken)
+    {
+        var rows = from a in db.Appointments.AsNoTracking()
+                   join u in db.Users.AsNoTracking() on a.UserId equals u.Id into users
+                   from u in users.DefaultIfEmpty()
+                   select new { Appointment = a, Customer = u != null ? u.Name : a.CustomerName! };
         // Pending tasks are derived suggestions. Only explicit ManualContactEvent records mark a purpose as contacted.
         var candidates = from x in rows
                          where x.Appointment.Status == AppointmentStatus.AwaitingInspection || x.Appointment.Status == AppointmentStatus.Scheduled || x.Appointment.Status == AppointmentStatus.AwaitingPayment
@@ -86,25 +109,42 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
                          where !db.ManualContactEvents.Any(c => c.AppointmentId == x.Appointment.Id && c.Reason == reason && (trigger == null || c.RecordedAtUtc >= trigger))
                          orderby trigger == null, trigger descending, x.Appointment.Id
                          select new { x.Appointment.Id, x.Customer, x.Appointment.Make, x.Appointment.Model, Reason = reason, Trigger = trigger };
-        var tasks = new List<AdminContactTask>();
-        foreach (var reason in new[] { ManualContactReason.NewAppointment, ManualContactReason.Agreement, ManualContactReason.ReadyForPayment })
-        {
-            var pending = await candidates.Where(t => t.Reason == reason).Take(20).ToListAsync(cancellationToken);
-            tasks.AddRange(pending.Select(t => new AdminContactTask(t.Id, t.Customer, t.Make, t.Model, t.Reason, t.Trigger)));
-        }
         // Guest customers cannot receive an internal notification. Keep a call task
         // after a date change in any active repair stage until contact is recorded.
-        var guestChanges = await (from x in rows
+        var guestChanges = from x in rows
             where x.Appointment.UserId == null && x.Appointment.Status != AppointmentStatus.Cancelled && x.Appointment.Status != AppointmentStatus.Completed
             let trigger = db.Notifications.Where(n => n.AppointmentId == x.Appointment.Id && n.Type == "AdminContactPlanChanged")
                 .Max(n => (DateTimeOffset?)n.CreatedAtUtc)
             where trigger != null && !db.ManualContactEvents.Any(c => c.AppointmentId == x.Appointment.Id &&
                 c.Reason == ManualContactReason.Agreement && c.RecordedAtUtc >= trigger)
             orderby trigger descending, x.Appointment.Id
-            select new { x.Appointment.Id, x.Customer, x.Appointment.Make, x.Appointment.Model, Trigger = trigger }).Take(20).ToListAsync(cancellationToken);
-        foreach (var guest in guestChanges)
-            if (!tasks.Any(t => t.AppointmentId == guest.Id && t.Reason == ManualContactReason.Agreement))
-                tasks.Add(new AdminContactTask(guest.Id, guest.Customer, guest.Make, guest.Model, ManualContactReason.Agreement, guest.Trigger));
+            select new { x.Appointment.Id, x.Customer, x.Appointment.Make, x.Appointment.Model, Trigger = trigger };
+        var guestIds = guestChanges.Select(g => g.Id);
+        var guestAgreements = candidates.Where(t => t.Reason == ManualContactReason.Agreement && guestIds.Contains(t.Id));
+        var tasks = new List<AdminContactTask>();
+        var guestChangeIds = new HashSet<Guid>();
+        // Each queue needs at most this many candidates to produce the requested
+        // round-robin window, including one item to determine whether more exist.
+        var window = offset + limit + 1;
+        foreach (var reason in new[] { ManualContactReason.NewAppointment, ManualContactReason.ReadyForPayment })
+        {
+            var pending = await candidates.Where(t => t.Reason == reason).Take(window).ToListAsync(cancellationToken);
+            tasks.AddRange(pending.Select(t => new AdminContactTask(t.Id, t.Customer, t.Make, t.Model, t.Reason, t.Trigger)));
+        }
+        var ordinaryAgreements = await candidates.Where(t => t.Reason == ManualContactReason.Agreement && !guestIds.Contains(t.Id)).Take(window).ToListAsync(cancellationToken);
+        tasks.AddRange(ordinaryAgreements.Select(t => new AdminContactTask(t.Id, t.Customer, t.Make, t.Model, t.Reason, t.Trigger)));
+        var pendingGuestAgreements = await guestAgreements.Take(window).ToListAsync(cancellationToken);
+        foreach (var task in pendingGuestAgreements)
+        {
+            guestChangeIds.Add(task.Id);
+            tasks.Add(new AdminContactTask(task.Id, task.Customer, task.Make, task.Model, task.Reason, task.Trigger));
+        }
+        var additionalGuests = await guestChanges.Where(g => !guestAgreements.Select(t => t.Id).Contains(g.Id)).Take(window).ToListAsync(cancellationToken);
+        foreach (var guest in additionalGuests)
+        {
+            guestChangeIds.Add(guest.Id);
+            tasks.Add(new AdminContactTask(guest.Id, guest.Customer, guest.Make, guest.Model, ManualContactReason.Agreement, guest.Trigger));
+        }
         // Keep historical calendar/conflict reads intact; terminal orders cannot have new contact tasks.
         var conflicts = (await calendar.GetCurrentConflictsAsync(cancellationToken))
             .Where(c => c.Status is not (AppointmentStatus.Completed or AppointmentStatus.Cancelled)).ToList();
@@ -130,16 +170,20 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
             }
         }
         var repairConflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts;
-        foreach (var conflict in repairConflicts)
+        foreach (var conflict in repairConflicts.OrderBy(c => c.Id))
             tasks.Add(new AdminContactTask(conflict.Id, conflict.CustomerName, conflict.Make, conflict.Model, ManualContactReason.RepairDateConflict, null));
         // Round-robin keeps each reason visible when another reason has a large backlog.
-        var guestChangeIds = guestChanges.Select(g => g.Id).ToHashSet();
         var queues = tasks.GroupBy(t => (t.Reason, GuestPlanChange: t.Reason == ManualContactReason.Agreement && guestChangeIds.Contains(t.AppointmentId)))
             .OrderBy(g => g.Key.Reason).ThenByDescending(g => g.Key.GuestPlanChange).Select(g => new Queue<AdminContactTask>(g)).ToArray();
         var selected = new List<AdminContactTask>();
-        while (selected.Count < 20 && queues.Any(q => q.Count != 0))
+        var skipped = 0;
+        while (selected.Count <= limit && queues.Any(q => q.Count != 0))
             foreach (var queue in queues)
-                if (queue.Count != 0 && selected.Count < 20) selected.Add(queue.Dequeue());
-        return new AdminDashboard(counts, upcoming, recent, cancellations, selected);
+            {
+                if (queue.Count == 0 || selected.Count > limit) continue;
+                var item = queue.Dequeue();
+                if (skipped < offset) skipped++; else selected.Add(item);
+            }
+        return new DashboardPage<AdminContactTask>(selected.Take(limit).ToArray(), offset, selected.Count > limit);
     }
 }

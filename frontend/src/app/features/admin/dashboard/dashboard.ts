@@ -1,14 +1,19 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, inject, signal, viewChild, WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { finalize, Observable } from 'rxjs';
 import { statusLabel } from '../../appointments/appointments-api';
-import { AdminAppointmentApi, AdminDashboard, ContactReason, ContactTask } from '../appointment-details/admin-appointment-api';
+import { AdminAppointmentApi, AdminDashboard, ContactReason, ContactTask, DashboardItem, DashboardItemList, DashboardPage } from '../appointment-details/admin-appointment-api';
 import { kyivWithOffset } from '../appointment-details/kyiv-date';
 import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
 import { RepairOffer } from '../repair-offer/repair-offer';
 import { RepairCapacityApi, RepairCapacityOverview } from '../repair-capacity-api';
+import { DashboardPager } from './dashboard-pager/dashboard-pager';
+
+interface ListState<T> { items: T[]; offset: number; hasMore: boolean; loading: boolean; error: string; retryOffset: number; }
+const pageSize = 3;
+const preview = <T>(items: T[]): ListState<T> => ({ items: items.slice(0, pageSize), offset: 0, hasMore: items.length > pageSize, loading: false, error: '', retryOffset: 0 });
 
 const reasons: Record<ContactReason, string> = {
   NewAppointment: 'Нова заявка', ScheduleConflictOrReschedule: 'Конфлікт або перенесення огляду',
@@ -16,7 +21,7 @@ const reasons: Record<ContactReason, string> = {
   RepairDateConflict: 'Конфлікт дати ремонту',
 };
 
-@Component({ selector: 'app-admin-dashboard', imports: [RouterLink, ManualContactDialog, RepairOffer], templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
+@Component({ selector: 'app-admin-dashboard', imports: [RouterLink, ManualContactDialog, RepairOffer, DashboardPager], templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
 export class Dashboard {
   private readonly api = inject(AdminAppointmentApi);
   private readonly capacityApi = inject(RepairCapacityApi);
@@ -29,6 +34,11 @@ export class Dashboard {
   readonly capacity = signal<RepairCapacityOverview | null>(null);
   readonly capacityLoading = signal(false);
   readonly capacityError = signal('');
+  readonly contacts = signal<ListState<ContactTask>>(preview([]));
+  readonly upcoming = signal<ListState<DashboardItem>>(preview([]));
+  readonly recent = signal<ListState<DashboardItem>>(preview([]));
+  readonly cancellations = signal<ListState<DashboardItem>>(preview([]));
+  private revision = 0;
   readonly format = kyivWithOffset;
   readonly statusLabel = statusLabel;
   reason(reason: ContactReason) { return reasons[reason] ?? 'Ручний контакт'; }
@@ -45,14 +55,33 @@ export class Dashboard {
   }
   reload() {
     if (this.loading()) return;
+    this.revision++;
     this.loading.set(true); this.error.set('');
     this.api.dashboard().pipe(finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: data => this.data.set(data),
+      next: data => {
+        this.data.set(data);
+        this.contacts.set(preview(data.contactTasks)); this.upcoming.set(preview(data.upcomingInspections));
+        this.recent.set(preview(data.newAppointments)); this.cancellations.set(preview(data.cancellations));
+      },
       error: (error: unknown) => {
         this.data.set(null);
         this.error.set(error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.' :
           error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ до панелі заборонено.' : 'Не вдалося завантажити огляд. Спробуйте ще раз.');
       },
+    });
+  }
+  loadContacts(offset: number) { this.loadPage(this.contacts, offset, this.api.contactTasks(offset, pageSize)); }
+  loadItems(list: DashboardItemList, offset: number) {
+    const state = list === 'upcoming' ? this.upcoming : list === 'new' ? this.recent : this.cancellations;
+    this.loadPage(state, offset, this.api.dashboardItems(list, offset, pageSize));
+  }
+  private loadPage<T>(state: WritableSignal<ListState<T>>, offset: number, request: Observable<DashboardPage<T>>) {
+    if (state().loading || this.loading()) return;
+    const revision = this.revision;
+    state.update(current => ({ ...current, loading: true, error: '', retryOffset: offset }));
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: page => { if (revision === this.revision) state.set({ items: page.items, offset: page.offset, hasMore: page.hasMore, loading: false, error: '', retryOffset: page.offset }); },
+      error: () => { if (revision === this.revision) state.update(current => ({ ...current, loading: false, error: 'Не вдалося завантажити список.' })); },
     });
   }
   markContact(task: ContactTask) {

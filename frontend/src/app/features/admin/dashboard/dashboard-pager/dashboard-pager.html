@@ -1,0 +1,9 @@
+@if (loading()) { <p role="status">Завантажуємо записи…</p> }
+@if (error()) { <p role="alert">{{ error() }} <button type="button" class="retry" (click)="requested.emit(retryOffset())">Спробувати ще раз</button></p> }
+@if (hasMore() || offset() > 0) {
+  <nav class="pager" [attr.aria-label]="label()">
+    <button type="button" [disabled]="loading() || offset() === 0" (click)="previous()">Попередні</button>
+    <span aria-live="polite">@if (count()) { Показано {{ offset() + 1 }}–{{ offset() + count() }} } @else { Записів на цій сторінці немає }</span>
+    <button type="button" [disabled]="loading() || !hasMore()" (click)="next()">Наступні</button>
+  </nav>
+}

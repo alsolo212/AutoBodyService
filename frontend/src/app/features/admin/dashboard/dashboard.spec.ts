@@ -45,6 +45,44 @@ describe('Dashboard', () => {
     const fixture = create({ ...dashboard, upcomingInspections: [], newAppointments: [], cancellations: [], contactTasks: [] });
     for (const text of ['Майбутніх оглядів немає', 'Нових записів немає', 'Скасувань немає', 'Наразі немає завдань']) expect(fixture.nativeElement.textContent).toContain(text);
   });
+  it('shows only three entries per panel and identifies more contact tasks without a misleading total', () => {
+    const entries = Array.from({ length: 5 }, (_, i) => ({ ...item, id: `order-${i}` }));
+    const tasks = entries.map(entry => ({ ...task, appointmentId: entry.id }));
+    const fixture = create({ ...dashboard, upcomingInspections: entries, newAppointments: entries, cancellations: entries, contactTasks: tasks });
+    for (const id of ['contacts-title', 'upcoming-title', 'new-title', 'cancel-title'])
+      expect(fixture.nativeElement.querySelectorAll(`section[aria-labelledby="${id}"] li.entry`)).toHaveLength(3);
+    const contactPanel = fixture.nativeElement.querySelector('section[aria-labelledby="contacts-title"]');
+    expect(contactPanel.querySelector('.count')).toBeNull();
+    expect(contactPanel.textContent).toContain('Перегляньте наступні');
+    expect(contactPanel.querySelector('nav[aria-label="Сторінки завдань зв’язку"]')).not.toBeNull();
+  });
+  it('pages and retries independently without losing the visible page', () => {
+    const entries = Array.from({ length: 4 }, (_, i) => ({ ...item, id: `order-${i}` }));
+    const fixture = create({ ...dashboard, newAppointments: entries }); const component = fixture.componentInstance;
+    component.loadItems('new', 3);
+    let request = http.expectOne(r => r.url === '/api/admin/dashboard/items/new');
+    expect(request.request.params.get('offset')).toBe('3'); expect(request.request.params.get('limit')).toBe('3');
+    request.flush(null, { status: 500, statusText: 'Error' }); fixture.detectChanges();
+    expect(component.recent().items.map(x => x.id)).toEqual(['order-0', 'order-1', 'order-2']);
+    expect(fixture.nativeElement.querySelector('section[aria-labelledby="new-title"] [role="alert"]').textContent).toContain('Не вдалося');
+    component.loadItems('new', component.recent().retryOffset);
+    request = http.expectOne(r => r.url === '/api/admin/dashboard/items/new');
+    request.flush({ items: [entries[3]], offset: 3, hasMore: false }); fixture.detectChanges();
+    expect(component.recent().items.map(x => x.id)).toEqual(['order-3']);
+    expect(component.recent().hasMore).toBe(false); expect(component.upcoming().items).toEqual(dashboard.upcomingInspections);
+  });
+  it('ignores a stale page after overview refresh and resets contact paging after recording', () => {
+    const fixture = create(); const component = fixture.componentInstance;
+    component.loadContacts(3);
+    const stale = http.expectOne(r => r.url === '/api/admin/dashboard/contacts');
+    component.contactRecorded(); http.expectOne('/api/admin/dashboard').flush({ ...dashboard, contactTasks: [] });
+    stale.flush({ items: [task], offset: 3, hasMore: false });
+    expect(component.contacts().items).toEqual([]); expect(component.contacts().offset).toBe(0);
+  });
+  it('renders separate cancellation events for the same appointment', () => {
+    const fixture = create({ ...dashboard, cancellations: [{ ...item, eventId: 'event-a' }, { ...item, eventId: 'event-b' }] });
+    expect(fixture.nativeElement.querySelectorAll('section[aria-labelledby="cancel-title"] li.entry')).toHaveLength(2);
+  });
   it('shows actual and free workplaces separately from planned load', () => {
     const fixture = create(); const card = fixture.nativeElement.querySelector('.capacity-card') as HTMLElement;
     expect(card.textContent).toContain('Зайнято 1 із 3');

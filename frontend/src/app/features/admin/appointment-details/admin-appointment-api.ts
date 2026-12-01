@@ -21,14 +21,22 @@ export interface TransitionChange { version: number; target: AppointmentStatus; 
 export interface AdminBoardCard { id: string; customerName: string; vin: string | null; make: string; model: string; inspectionStartUtc: string; inspectionStartLocal: string; status: AppointmentStatus; repairPlan: RepairPlan | null; version: number; dateConflict?: boolean; }
 export interface AdminBoardPage { items: AdminBoardCard[]; page: number; pageSize: number; total: number; }
 export interface AdminBoardFilter { search: string; from: string; to: string; sort: string; direction: string; pageSize: number; }
-export interface DashboardItem { id: string; customerName: string; make: string; model: string; status: AppointmentStatus; inspectionStartUtc: string; inspectionStartLocal: string; occurredAtUtc: string; }
+export interface DashboardItem { id: string; customerName: string; make: string; model: string; status: AppointmentStatus; inspectionStartUtc: string; inspectionStartLocal: string; occurredAtUtc: string; eventId?: string | null; }
 export interface ContactTask { appointmentId: string; customerName: string; make: string; model: string; reason: ContactReason; triggeredAtUtc: string | null; }
 export interface AdminDashboard { counts: { awaitingInspection: number; scheduled: number; inProgress: number; awaitingPayment: number }; upcomingInspections: DashboardItem[]; newAppointments: DashboardItem[]; cancellations: DashboardItem[]; contactTasks: ContactTask[]; }
+export interface DashboardPage<T> { items: T[]; offset: number; hasMore: boolean; }
+export type DashboardItemList = 'upcoming' | 'new' | 'cancellations';
 
 @Injectable({ providedIn: 'root' })
 export class AdminAppointmentApi {
   private readonly http = inject(HttpClient);
   dashboard() { return this.http.get<AdminDashboard>('/api/admin/dashboard'); }
+  dashboardItems(list: DashboardItemList, offset: number, limit: number) {
+    return this.http.get<DashboardPage<DashboardItem>>(`/api/admin/dashboard/items/${list}`, { params: { offset, limit } });
+  }
+  contactTasks(offset: number, limit: number) {
+    return this.http.get<DashboardPage<ContactTask>>('/api/admin/dashboard/contacts', { params: { offset, limit } });
+  }
   list(status: AppointmentStatus, page: number, filter: AdminBoardFilter) {
     let params = new HttpParams().set('status', status).set('page', page).set('pageSize', filter.pageSize).set('sort', filter.sort).set('direction', filter.direction);
     if (filter.search.trim()) params = params.set('search', filter.search.trim());

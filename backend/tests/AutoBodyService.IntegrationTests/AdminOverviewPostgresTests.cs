@@ -83,6 +83,117 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
     }
 
     [PostgresFact]
+    public async Task DashboardPagesExposeAllEventsAndContactReasonsBeyondPreviewLimits()
+    {
+        var owner = await User("User", "Pagination Customer"); var admin = await User("Admin", "Pagination Admin");
+        var supervisor = await User("SuperAdmin", "Pagination Supervisor");
+        using var actor = await Login(admin.Phone); using var super = await Login(supervisor.Phone);
+        using var customer = await Login(owner.Phone); using var anonymous = Client();
+        var slot = Now.AddDays(90).AddMinutes(RandomNumberGenerator.GetInt32(1, 1000)).AddSeconds(17);
+        var awaiting = new List<Guid>(); var scheduled = new List<Guid>(); var guests = new List<Guid>();
+        var cancelled = Guid.Empty;
+        try
+        {
+            for (var i = 0; i < 24; i++)
+            {
+                awaiting.Add(await Add(owner.Id, AppointmentStatus.AwaitingInspection, slot.AddMinutes(i), Now.AddMinutes(-30 - i)));
+                scheduled.Add(await Add(owner.Id, AppointmentStatus.Scheduled, slot.AddDays(1).AddMinutes(i), Now.AddMinutes(-70 - i), admin.Id));
+            }
+            cancelled = await Add(owner.Id, AppointmentStatus.Cancelled, slot.AddDays(2), Now.AddHours(-3), admin.Id);
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                for (var i = 0; i < 24; i++)
+                {
+                    var id = Guid.NewGuid(); guests.Add(id);
+                    var guest = Appointment.ForGuest(id, admin.Id, "Guest", "+380000000001", slot.AddDays(3).AddMinutes(i), null, "Guest", "Car", "Issue", Now.AddHours(-2));
+                    guest.Schedule(new RepairPlan(id, 100m, slot.AddDays(3), slot.AddDays(4), Now.AddHours(-1)), true);
+                    if (i > 0) guest.StartRepair();
+                    db.Appointments.Add(guest);
+                    db.Notifications.Add(new AutoBodyService.Infrastructure.Notifications.Notification {
+                        Id = Guid.NewGuid(), RecipientId = admin.Id, AppointmentId = id, Type = "AdminContactPlanChanged",
+                        Audience = AutoBodyService.Infrastructure.Notifications.NotificationAudience.Administrator,
+                        Title = "Test", Message = "Test", CreatedAtUtc = Now.AddMinutes(-1), EventKey = $"pagination-test:{id}" });
+                }
+                for (var i = 0; i < 14; i++)
+                    db.AppointmentStatusEvents.Add(AppointmentStatusEvent.ForTransition(cancelled, AppointmentStatus.Scheduled, AppointmentStatus.Cancelled, admin.Id, Now.AddMinutes(-10).AddSeconds(-i), "test"));
+                await db.SaveChangesAsync();
+            }
+            foreach (var url in new[] { "/api/admin/dashboard/items/upcoming", "/api/admin/dashboard/items/new", "/api/admin/dashboard/items/cancellations", "/api/admin/dashboard/contacts" })
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(url)).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await customer.GetAsync(url)).StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, (await actor.GetAsync(url + "?offset=-1")).StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, (await actor.GetAsync(url + "?limit=0")).StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, (await actor.GetAsync(url + "?limit=51")).StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, (await actor.GetAsync(url + "?offset=2147483647")).StatusCode);
+            }
+            Assert.Equal(HttpStatusCode.BadRequest, (await actor.GetAsync("/api/admin/dashboard/items/unknown")).StatusCode);
+
+            async Task<List<JsonElement>> AllPages(HttpClient client, string url)
+            {
+                var result = new List<JsonElement>(); var offset = 0;
+                for (var n = 0; n < 30; n++)
+                {
+                    var page = await Read(await client.GetAsync(url + $"?offset={offset}&limit=20"));
+                    Assert.Equal(offset, page.GetProperty("offset").GetInt32());
+                    var items = page.GetProperty("items").EnumerateArray().ToArray();
+                    Assert.InRange(items.Length, 0, 20); result.AddRange(items);
+                    if (!page.GetProperty("hasMore").GetBoolean()) return result;
+                    Assert.Equal(20, items.Length); offset += 20;
+                }
+                throw new InvalidOperationException("Pagination did not terminate.");
+            }
+
+            var first = await Read(await actor.GetAsync("/api/admin/dashboard"));
+            Assert.True(first.GetProperty("contactTasks").GetArrayLength() <= 20);
+            Assert.Equal(new[] { "NewAppointment", "ScheduleConflictOrReschedule", "Agreement" },
+                first.GetProperty("contactTasks").EnumerateArray().Take(3).Select(x => x.GetProperty("reason").GetString()));
+            foreach (var (category, property) in new[] { ("upcoming", "upcomingInspections"), ("new", "newAppointments"), ("cancellations", "cancellations") })
+            {
+                var page = await Read(await actor.GetAsync($"/api/admin/dashboard/items/{category}?offset=0&limit=3"));
+                Assert.Equal(first.GetProperty(property).EnumerateArray().Take(3).Select(x => x.GetRawText()), page.GetProperty("items").EnumerateArray().Select(x => x.GetRawText()));
+            }
+            var firstContacts = await Read(await actor.GetAsync("/api/admin/dashboard/contacts?offset=0&limit=3"));
+            Assert.Equal(first.GetProperty("contactTasks").EnumerateArray().Take(3).Select(x => x.GetRawText()), firstContacts.GetProperty("items").EnumerateArray().Select(x => x.GetRawText()));
+            foreach (var list in new[] { "upcoming", "new" })
+            {
+                var items = await AllPages(actor, "/api/admin/dashboard/items/" + list);
+                var ids = items.Select(x => x.GetProperty("id").GetGuid()).ToArray();
+                Assert.Equal(ids.Length, ids.Distinct().Count());
+                Assert.All(awaiting, id => Assert.Contains(id, ids));
+            }
+            var events = await AllPages(super, "/api/admin/dashboard/items/cancellations");
+            var sameAppointment = events.Where(x => x.GetProperty("id").GetGuid() == cancelled).ToArray();
+            Assert.Equal(15, sameAppointment.Length);
+            Assert.Equal(15, sameAppointment.Select(x => x.GetProperty("eventId").GetGuid()).Distinct().Count());
+            var tasks = await AllPages(actor, "/api/admin/dashboard/contacts");
+            var keys = tasks.Select(x => (x.GetProperty("appointmentId").GetGuid(), x.GetProperty("reason").GetString())).ToArray();
+            Assert.Equal(keys.Length, keys.Distinct().Count());
+            Assert.All(awaiting, id => Assert.Contains((id, "NewAppointment"), keys));
+            Assert.All(scheduled, id => Assert.Contains((id, "Agreement"), keys));
+            Assert.All(guests, id => Assert.Contains((id, "Agreement"), keys));
+            var beyond = await Read(await actor.GetAsync("/api/admin/dashboard/contacts?offset=10000&limit=3"));
+            Assert.Empty(beyond.GetProperty("items").EnumerateArray()); Assert.False(beyond.GetProperty("hasMore").GetBoolean());
+            Assert.Equal(HttpStatusCode.NoContent, (await Contact(actor, awaiting[^1], "NewAppointment")).StatusCode);
+            var after = await AllPages(actor, "/api/admin/dashboard/contacts");
+            Assert.DoesNotContain(after, x => x.GetProperty("appointmentId").GetGuid() == awaiting[^1] && x.GetProperty("reason").GetString() == "NewAppointment");
+        }
+        finally
+        {
+            // The fixture is shared with other tests; remove only this test's synthetic data.
+            var ids = awaiting.Concat(scheduled).Concat(guests).Append(cancelled).ToArray();
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.ManualContactEvents.Where(x => ids.Contains(x.AppointmentId)).ExecuteDeleteAsync();
+            await db.Notifications.Where(x => x.AppointmentId.HasValue && ids.Contains(x.AppointmentId.Value)).ExecuteDeleteAsync();
+            await db.AppointmentStatusEvents.Where(x => ids.Contains(x.AppointmentId)).ExecuteDeleteAsync();
+            await db.Set<RepairPlan>().Where(x => ids.Contains(x.AppointmentId)).ExecuteDeleteAsync();
+            await db.Appointments.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync();
+        }
+    }
+
+    [PostgresFact]
     public async Task ContactRejectsPhoneChangedAfterDialogOpened()
     {
         var owner = await User("User", "Customer"); var admin = await User("Admin", "Operator");

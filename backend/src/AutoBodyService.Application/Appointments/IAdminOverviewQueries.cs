@@ -9,15 +9,19 @@ public sealed record AdminAppointmentListItem(Guid Id, string CustomerName, stri
 public sealed record AdminAppointmentPage(IReadOnlyList<AdminAppointmentListItem> Items, int Page, int PageSize, int Total);
 public sealed record AdminWorkingCounts(int AwaitingInspection, int Scheduled, int InProgress, int AwaitingPayment);
 public sealed record AdminDashboardItem(Guid Id, string CustomerName, string Make, string Model, AppointmentStatus Status,
-    DateTimeOffset InspectionStartUtc, DateTimeOffset InspectionStartLocal, DateTimeOffset OccurredAtUtc);
+    DateTimeOffset InspectionStartUtc, DateTimeOffset InspectionStartLocal, DateTimeOffset OccurredAtUtc, Guid? EventId = null);
 public sealed record AdminContactTask(Guid AppointmentId, string CustomerName, string Make, string Model, ManualContactReason Reason, DateTimeOffset? TriggeredAtUtc);
 public sealed record AdminDashboard(AdminWorkingCounts Counts, IReadOnlyList<AdminDashboardItem> UpcomingInspections,
     IReadOnlyList<AdminDashboardItem> NewAppointments, IReadOnlyList<AdminDashboardItem> Cancellations, IReadOnlyList<AdminContactTask> ContactTasks);
+public enum DashboardList { Upcoming, New, Cancellations }
+public sealed record DashboardPage<T>(IReadOnlyList<T> Items, int Offset, bool HasMore);
 
 public interface IAdminOverviewQueries
 {
     Task<AdminAppointmentPage> GetAppointmentsAsync(AdminAppointmentFilter filter, CancellationToken cancellationToken);
     Task<AdminDashboard> GetDashboardAsync(CancellationToken cancellationToken);
+    Task<DashboardPage<AdminDashboardItem>> GetDashboardItemsAsync(DashboardList list, int offset, int limit, CancellationToken cancellationToken);
+    Task<DashboardPage<AdminContactTask>> GetContactTasksAsync(int offset, int limit, CancellationToken cancellationToken);
 }
 public enum ManualContactResult { Recorded, NotFound, Invalid, Conflict }
 public interface IManualContactService
