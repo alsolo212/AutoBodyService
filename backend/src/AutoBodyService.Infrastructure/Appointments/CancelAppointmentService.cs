@@ -50,7 +50,7 @@ public sealed class CancelAppointmentService(ApplicationDbContext db, TimeProvid
         void AddNotification(string recipient, NotificationAudience audience, string type, string title, string message) => db.Notifications.Add(new Notification
         {
             Id = Guid.NewGuid(), RecipientId = recipient, AppointmentId = appointmentId, Audience = audience, Type = type,
-            Title = title, Message = message, CreatedAtUtc = now, EventKey = $"appointment:{appointmentId}:{type}:{recipient}"
+            Title = title, Message = message, CreatedAtUtc = now, EventKey = $"status:{statusEvent.Id}:{type}:{recipient}"
         });
     }
 }

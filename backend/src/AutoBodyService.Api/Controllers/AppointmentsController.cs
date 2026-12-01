@@ -84,7 +84,7 @@ public sealed class AppointmentsController(ICreateAppointmentService service, IA
         {
             CancelAppointmentResult.Cancelled => NoContent(),
             CancelAppointmentResult.NotFound => NotFound(),
-            _ => Conflict(new ProblemDetails { Status = 409, Title = "Запис неможливо скасувати." })
+            _ => Conflict(new ProblemDetails { Status = 409, Title = "Час огляду настав або статус запису змінився. Перевірте актуальний стан запису." })
         };
     }
 

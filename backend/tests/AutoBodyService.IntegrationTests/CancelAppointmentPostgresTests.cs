@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using AutoBodyService.Application.Appointments;
 using AutoBodyService.Application.Notifications;
 using AutoBodyService.Infrastructure.Notifications;
@@ -95,6 +96,166 @@ public sealed class CancelAppointmentPostgresTests(PostgresIdentityFixture fixtu
         await using var verifyScope = factory.Services.CreateAsyncScope();
         Assert.Equal(2, await verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Appointments.CountAsync(a => a.InspectionStartUtc == BaseTime));
     }
+    [PostgresFact]
+    public async Task RestoredOwnerCancellationPreservesEachEventAndRollsBackFailures()
+    {
+        var admin = await User(ApplicationRoles.SuperAdmin);
+        using var actor = await Login(admin.Phone);
+        await using var scheduleScope = factory.Services.CreateAsyncScope();
+        var schedules = scheduleScope.ServiceProvider.GetRequiredService<IInspectionScheduleService>();
+        var previousSchedule = await schedules.GetAsync(default);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
+        var date = new DateOnly(today.Year, today.Month, 1).AddMonths(1).AddDays(15);
+        Assert.Equal(ScheduleUpdateResult.Success, await schedules.UpdateAsync(previousSchedule.Version, [new(date.DayOfWeek, new(9, 0), new(14, 0))], default));
+        try
+        {
+            foreach (var role in new[] { ApplicationRoles.User, ApplicationRoles.Admin, ApplicationRoles.SuperAdmin })
+            {
+                var owner = await User(role);
+                using var customer = await Login(owner.Phone);
+                using var concurrent = await Login(owner.Phone);
+                var slots = await customer.GetFromJsonAsync<SlotsResponse>($"/api/inspection-slots?date={date:yyyy-MM-dd}");
+                var slot = slots!.Slots.First().StartUtc;
+                using var booked = await customer.PostAsJsonAsync("/api/appointments", new { inspectionStartUtc = slot, make = "Test", model = "Model", problemDescription = "Issue" });
+                Assert.Equal(HttpStatusCode.Created, booked.StatusCode);
+                var id = (await booked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+                using var first = await customer.PostAsync(Url(id), null);
+                Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+                using var repeated = await customer.PostAsync(Url(id), null);
+                Assert.Equal(HttpStatusCode.Conflict, repeated.StatusCode);
+                var conflict = await repeated.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.Contains("Час огляду настав або статус запису змінився", conflict.GetProperty("title").GetString());
+                await using var scope = factory.Services.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var firstNoticeIds = await db.Notifications.AsNoTracking().Where(n => n.AppointmentId == id &&
+                    (n.Type == "AppointmentCancelled" || n.Type == "AdminAppointmentCancelled")).Select(n => n.Id).ToListAsync();
+                Assert.NotEmpty(firstNoticeIds);
+                var originalReminders = await db.ScheduledReminders.AsNoTracking().Where(r => r.AppointmentId == id).ToListAsync();
+                Assert.Equal(3, originalReminders.Count);
+                Assert.All(originalReminders, r => { Assert.Equal("SkippedCancelled", r.Outcome); Assert.NotNull(r.ProcessedAtUtc); });
+                var detail = await actor.GetFromJsonAsync<JsonElement>($"/api/appointments/{id}");
+                using var restored = await actor.PostAsJsonAsync($"/api/admin/appointments/{id}/correct-status", new {
+                    version = detail.GetProperty("version").GetUInt32(), target = "AwaitingInspection", reason = "Mistake", confirmed = true, inspectionStartUtc = slot
+                });
+                Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
+                var remindersAfterRestore = await db.ScheduledReminders.AsNoTracking().Where(r => r.AppointmentId == id).ToListAsync();
+                Assert.Equal(6, remindersAfterRestore.Count);
+                Assert.Equal(3, remindersAfterRestore.Count(r => r.ProcessedAtUtc == null));
+                Assert.Equal(3, remindersAfterRestore.Count(r => r.Outcome == "SkippedCancelled"));
+                Assert.Equal(6, remindersAfterRestore.Select(r => r.EventKey).Distinct().Count());
+
+                if (role == ApplicationRoles.User)
+                {
+                    await db.Database.ExecuteSqlRawAsync("""
+                        CREATE FUNCTION repeat_cancel_test_reject() RETURNS trigger LANGUAGE plpgsql AS $$
+                        BEGIN IF NEW."Type" = 'AppointmentCancelled' AND EXISTS
+                          (SELECT 1 FROM "Notifications" WHERE "AppointmentId" = NEW."AppointmentId" AND "Type" = 'AppointmentCancelled')
+                          THEN RAISE EXCEPTION 'simulated failure'; END IF; RETURN NEW; END $$;
+                        CREATE TRIGGER repeat_cancel_test_reject_trigger BEFORE INSERT ON "Notifications" FOR EACH ROW EXECUTE FUNCTION repeat_cancel_test_reject();
+                        """);
+                    try
+                    {
+                        var beforeEvents = await db.AppointmentStatusEvents.CountAsync(e => e.AppointmentId == id);
+                        var beforeNotifications = await db.Notifications.CountAsync(n => n.AppointmentId == id);
+                        using var failed = await customer.PostAsync(Url(id), null);
+                        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+                        Assert.Equal(AppointmentStatus.AwaitingInspection, (await db.Appointments.AsNoTracking().SingleAsync(a => a.Id == id)).Status);
+                        Assert.Equal(beforeEvents, await db.AppointmentStatusEvents.CountAsync(e => e.AppointmentId == id));
+                        Assert.Equal(beforeNotifications, await db.Notifications.CountAsync(n => n.AppointmentId == id));
+                        Assert.Equal(3, await db.ScheduledReminders.CountAsync(r => r.AppointmentId == id && r.ProcessedAtUtc == null));
+                    }
+                    finally { await db.Database.ExecuteSqlRawAsync("DROP TRIGGER repeat_cancel_test_reject_trigger ON \"Notifications\"; DROP FUNCTION repeat_cancel_test_reject();"); }
+                }
+                var results = await Task.WhenAll(customer.PostAsync(Url(id), null), concurrent.PostAsync(Url(id), null));
+                Assert.Equal(new[] { HttpStatusCode.NoContent, HttpStatusCode.Conflict }.Order(), results.Select(r => r.StatusCode).Order());
+                foreach (var result in results) result.Dispose();
+                Assert.Equal(AppointmentStatus.Cancelled, (await db.Appointments.AsNoTracking().SingleAsync(a => a.Id == id)).Status);
+                var events = await db.AppointmentStatusEvents.AsNoTracking().Where(e => e.AppointmentId == id).ToListAsync();
+                Assert.Equal(4, events.Count);
+                var cancellations = events.Where(e => e.ToStatus == AppointmentStatus.Cancelled).ToList();
+                Assert.Equal(2, cancellations.Count);
+                Assert.All(cancellations, e => { Assert.Equal(owner.Id, e.ActorId); Assert.Equal(AppointmentStatus.AwaitingInspection, e.FromStatus); });
+                Assert.Single(events, e => e.IsCorrection && e.FromStatus == AppointmentStatus.Cancelled && e.ToStatus == AppointmentStatus.AwaitingInspection);
+                var notices = await db.Notifications.AsNoTracking().Where(n => n.AppointmentId == id && (n.Type == "AppointmentCancelled" || n.Type == "AdminAppointmentCancelled")).ToListAsync();
+                Assert.Equal(2, notices.Count(n => n.RecipientId == owner.Id && n.Type == "AppointmentCancelled"));
+                Assert.Equal(2, notices.Count(n => n.RecipientId == admin.Id && n.Type == "AdminAppointmentCancelled"));
+                Assert.Equal(notices.Count, notices.Select(n => n.EventKey).Distinct().Count());
+                Assert.All(firstNoticeIds, firstId => Assert.Contains(notices, n => n.Id == firstId));
+                foreach (var e in cancellations)
+                {
+                    Assert.Contains(notices, n => n.RecipientId == owner.Id && n.Type == "AppointmentCancelled" && n.EventKey == $"status:{e.Id}:AppointmentCancelled:{owner.Id}");
+                    Assert.Contains(notices, n => n.RecipientId == admin.Id && n.Type == "AdminAppointmentCancelled" && n.EventKey == $"status:{e.Id}:AdminAppointmentCancelled:{admin.Id}");
+                }
+                var allReminders = await db.ScheduledReminders.AsNoTracking().Where(r => r.AppointmentId == id).ToListAsync();
+                Assert.Equal(6, allReminders.Count);
+                Assert.All(originalReminders, original => Assert.Contains(allReminders, r => r.Id == original.Id && r.ProcessedAtUtc == original.ProcessedAtUtc));
+                Assert.All(allReminders, r => { Assert.Equal("SkippedCancelled", r.Outcome); Assert.NotNull(r.ProcessedAtUtc); });
+            }
+        }
+        finally { var current = await schedules.GetAsync(default); await schedules.UpdateAsync(current.Version, previousSchedule.Intervals, default); }
+    }
+
+    [PostgresFact]
+    public async Task RestoredRemindersDeliverOnceAndSecondCancellationSkipsFutureJobs()
+    {
+        var owner = await User(ApplicationRoles.User); var admin = await User(ApplicationRoles.Admin);
+        using var customer = await Login(owner.Phone); using var actor = await Login(admin.Phone);
+        await using var scheduleScope = factory.Services.CreateAsyncScope();
+        var schedules = scheduleScope.ServiceProvider.GetRequiredService<IInspectionScheduleService>();
+        var oldSchedule = await schedules.GetAsync(default);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
+        var date = new DateOnly(today.Year, today.Month, 1).AddMonths(1).AddDays(19);
+        Assert.Equal(ScheduleUpdateResult.Success, await schedules.UpdateAsync(oldSchedule.Version, [new(date.DayOfWeek, new(9, 0), new(11, 0))], default));
+        try
+        {
+            var slots = await customer.GetFromJsonAsync<SlotsResponse>($"/api/inspection-slots?date={date:yyyy-MM-dd}");
+            var slot = slots!.Slots.First().StartUtc;
+            using var booked = await customer.PostAsJsonAsync("/api/appointments", new { inspectionStartUtc = slot, make = "Test", model = "Model", problemDescription = "Issue" });
+            Assert.Equal(HttpStatusCode.Created, booked.StatusCode);
+            var id = (await booked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            using var cancelled = await customer.PostAsync(Url(id), null);
+            Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
+            var detail = await actor.GetFromJsonAsync<JsonElement>($"/api/appointments/{id}");
+            using var restored = await actor.PostAsJsonAsync($"/api/admin/appointments/{id}/correct-status", new {
+                version = detail.GetProperty("version").GetUInt32(), target = "AwaitingInspection", reason = "Mistake", confirmed = true, inspectionStartUtc = slot
+            });
+            Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
+
+            var due = slot.AddHours(-24);
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var processor = new ReminderProcessor(db, new FixedClock(due));
+                await processor.ProcessDueAsync(due, default);
+                await processor.ProcessDueAsync(due, default);
+            }
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var reminders = await db.ScheduledReminders.AsNoTracking().Where(r => r.AppointmentId == id).ToListAsync();
+                Assert.Single(reminders, r => r.Type == "Client24Hours" && r.Outcome == "Sent");
+                Assert.Equal(2, reminders.Count(r => r.ProcessedAtUtc == null));
+                Assert.Single(await db.Notifications.Where(n => n.AppointmentId == id && n.Type == "InspectionReminder24Hours" && n.RecipientId == owner.Id).ToListAsync());
+                Assert.Equal(CancelAppointmentResult.Cancelled, await new CancelAppointmentService(db, new FixedClock(due.AddMinutes(1))).CancelOwnAsync(id, owner.Id, default));
+            }
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                await new ReminderProcessor(db, new FixedClock(slot.AddMinutes(-30))).ProcessDueAsync(slot.AddMinutes(-30), default);
+                var reminders = await db.ScheduledReminders.AsNoTracking().Where(r => r.AppointmentId == id).ToListAsync();
+                Assert.Single(reminders, r => r.Type == "Client24Hours" && r.Outcome == "Sent");
+                Assert.Equal(5, reminders.Count(r => r.Outcome == "SkippedCancelled"));
+                var delivered = await db.Notifications.Where(n => n.AppointmentId == id && n.Type.Contains("Reminder")).ToListAsync();
+                Assert.Single(delivered, n => n.Type == "InspectionReminder24Hours" && n.RecipientId == owner.Id);
+                Assert.Single(delivered);
+            }
+        }
+        finally { var current = await schedules.GetAsync(default); await schedules.UpdateAsync(current.Version, oldSchedule.Intervals, default); }
+    }
+
     private sealed record SlotsResponse(IReadOnlyList<Slot> Slots);
     private sealed record Slot(DateTimeOffset StartUtc, DateTimeOffset EndUtc);
 

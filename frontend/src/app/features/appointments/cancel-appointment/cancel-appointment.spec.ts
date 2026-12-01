@@ -39,6 +39,22 @@ describe('CancelAppointment', () => {
     http.expectOne('/api/appointments/order-1/cancel').flush({}, { status: 409, statusText: 'Conflict' }); f.detectChanges();
     expect(output).not.toHaveBeenCalled(); expect(f.nativeElement.textContent).toContain('Запис уже змінився');
   });
+  it.each([
+    [401, 'Сесію завершено. Увійдіть знову'],
+    [403, 'Запис недоступний. Перевірте доступ'],
+    [404, 'Запис недоступний. Перевірте доступ'],
+    [500, 'Перевірте стан запису перед повторною спробою. Якщо помилка повторюється, зверніться до сервісу.'],
+    [0, 'Перевірте стан запису перед повторною спробою. Якщо помилка повторюється, зверніться до сервісу.'],
+  ])('explains cancellation failure for HTTP %s without reporting success', async (status, message) => {
+    const f = setup(); const output = vi.fn(); f.componentInstance.cancelled.subscribe(output);
+    f.componentInstance.confirm(); http.expectOne('/api/auth/antiforgery').flush(null);
+    const request = http.expectOne('/api/appointments/order-1/cancel');
+    if (status === 0) request.error(new ProgressEvent('error'));
+    else request.flush({}, { status, statusText: 'Error' });
+    await f.whenStable();
+    expect(f.nativeElement.textContent).toContain(message);
+    expect(output).not.toHaveBeenCalled();
+  });
   it('hides the action when the inspection time arrives while the page is open', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2099-01-01T09:59:59Z'));
     const f = setup(); expect(f.nativeElement.querySelector('summary')).not.toBeNull();

@@ -46,9 +46,11 @@ export class CancelAppointment {
       next: () => this.cancelled.emit(),
       error: (error: unknown) => this.error.set(error instanceof HttpErrorResponse && error.status === 409
         ? 'Запис уже змінився або час огляду настав. Оновіть сторінку.'
-        : error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403 || error.status === 404)
-          ? 'Запис недоступний або сесію завершено. Оновіть сторінку.'
-          : 'Не вдалося підтвердити скасування. Оновіть сторінку та перевірте стан запису.'),
+        : error instanceof HttpErrorResponse && error.status === 401
+          ? 'Сесію завершено. Увійдіть знову та перевірте стан запису.'
+          : error instanceof HttpErrorResponse && (error.status === 403 || error.status === 404)
+            ? 'Запис недоступний. Перевірте доступ або зверніться до сервісу.'
+            : 'Не вдалося підтвердити скасування. Перевірте стан запису перед повторною спробою. Якщо помилка повторюється, зверніться до сервісу.'),
     });
   }
 }
