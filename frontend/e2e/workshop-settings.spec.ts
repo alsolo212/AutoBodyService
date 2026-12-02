@@ -55,9 +55,9 @@ test('settings keep drafts across contexts and protect navigation and date reloa
   await expect(page.getByText(/2026-12-01: 4 \/ 3/)).toBeVisible();
   await page.getByRole('button', { name: 'Графік оглядів' }).click();
   await page.getByRole('button', { name: '+ Додати слот' }).click();
-  await page.getByLabel('Дата огляду').fill('2026-12-15');
+  await page.getByLabel('Дата для винятку').fill('2026-12-15');
   page.once('dialog', dialog => dialog.dismiss());
-  await page.getByRole('button', { name: 'Показати дату' }).click();
+  await page.getByRole('button', { name: 'Завантажити налаштування дати' }).click();
   await expect(page.getByLabel('Початок слота 1')).toHaveValue('08:00');
   await page.getByRole('button', { name: 'Контакти' }).click();
   await expect(page.getByLabel('Адреса майстерні')).toHaveValue('Чернетка контакту');
@@ -85,7 +85,31 @@ test('calendar and overview link to the correct settings context', async ({ page
   await expect(page.getByRole('heading', { name: /2026-12-16/ })).toBeVisible();
   await page.getByRole('link', { name: 'Налаштувати графік оглядів' }).click();
   await expect(page.getByRole('heading', { name: 'Робочі дні та години' })).toBeVisible();
-  await expect(page.getByLabel('Дата огляду')).toHaveValue('2026-12-16');
+  await expect(page.getByLabel('Дата для винятку')).toHaveValue('2026-12-16');
+});
+
+test('date settings appear beside the selector and show loading errors', async ({ page }) => {
+  await setup(page);
+  const version = 'a7aa8564-66d2-4758-bdcb-c1177381d199';
+  await page.route('**/api/admin/inspection-exceptions?*', route => {
+    const date = new URL(route.request().url()).searchParams.get('date');
+    if (date === '2026-12-17') return route.fulfill({ status: 503 });
+    return route.fulfill({ json: { version, date, exception: date === '2026-12-16' ? { mode: 'Closed', reason: 'Вихідний', intervals: [], slots: [] } : null } });
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/admin/prices?tab=schedule&date=2026-12-15');
+  await expect(page.getByRole('heading', { name: 'Виняток для дати' })).toBeInViewport();
+  await expect(page.getByRole('link', { name: 'календарі оглядів' })).toHaveAttribute('href', '/admin/inspection-calendar');
+  await page.getByLabel('Дата для винятку').fill('2026-12-16');
+  await expect(page.getByRole('status').filter({ hasText: 'Щоб переглянути іншу дату' })).toBeVisible();
+  await page.getByRole('button', { name: 'Завантажити налаштування дати' }).click();
+  await expect(page.getByRole('heading', { name: 'Налаштування на 2026-12-16' })).toBeInViewport();
+  await expect(page.getByLabel('Правило дня')).toHaveValue('Closed');
+  await expect(page.getByLabel('Причина (необов’язково)')).toHaveValue('Вихідний');
+  await page.getByLabel('Дата для винятку').fill('2026-12-17');
+  await page.getByRole('button', { name: 'Завантажити налаштування дати' }).click();
+  await expect(page.getByRole('alert')).toContainText('Не вдалося завантажити');
+  await expect(page.getByLabel('Правило дня')).toHaveCount(0);
 });
 
 test('navigation waits until a workplace save has completed', async ({ page }) => {

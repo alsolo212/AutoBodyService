@@ -15,3 +15,5 @@
 @media (max-width: 600px) { .calendar-heading { margin: 2rem 0 1.5rem; }.calendar-tabs { flex-wrap: wrap; overflow-x: visible; }.calendar-tabs button { white-space: normal; text-align: left; }.day-row { grid-template-columns: 1fr; }.day-label { flex-direction: row; align-items: center; justify-content: space-between; }.interval-row label { width: min(7.5rem, 100%); }.date-picker .field { min-width: 0; width: 100%; }.date-picker .button, .actions .button { width: 100%; } }
 
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+
+.date-result { margin: .5rem 0 1rem; font-size: 1rem; }
