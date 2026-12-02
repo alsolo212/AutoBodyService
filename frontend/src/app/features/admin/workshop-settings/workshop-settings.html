@@ -1,5 +1,5 @@
-<div class="workspace-heading"><div><p class="eyebrow"><span class="eyebrow__line"></span> ПАНЕЛЬ КЕРУВАННЯ</p><h1>Налаштування майстерні</h1><p>Контакти, послуги, робочі місця та графік оглядів.</p></div></div>
-<div class="settings-tabs" aria-label="Розділи налаштувань">
+<div class="workspace-heading"><div><h1 class="workspace-page-title">Налаштування майстерні</h1><p class="workspace-page-intro">Контакти, послуги, робочі місця та графік оглядів.</p></div></div>
+<div class="settings-tabs workspace-first-section" aria-label="Розділи налаштувань">
   <button type="button" [disabled]="busy()" [class.active]="tab() === 'contacts'" [attr.aria-pressed]="tab() === 'contacts'" (click)="setTab('contacts')">Контакти</button>
   <button type="button" [disabled]="busy()" [class.active]="tab() === 'prices'" [attr.aria-pressed]="tab() === 'prices'" (click)="setTab('prices')">Послуги та ціни</button>
   <button type="button" [disabled]="busy()" [class.active]="tab() === 'workplaces'" [attr.aria-pressed]="tab() === 'workplaces'" (click)="setTab('workplaces')">Робочі місця</button>

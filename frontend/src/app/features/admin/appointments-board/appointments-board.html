@@ -1,10 +1,9 @@
 <app-admin-shell [wide]="true">
   <div class="board-main">
     <nav class="breadcrumbs" aria-label="Шлях сторінки"><a routerLink="/admin">Панель керування</a><span aria-hidden="true">/</span><span aria-current="page">Замовлення</span></nav>
-    <p class="eyebrow"><span class="eyebrow__line"></span> РОБОТА ІЗ ЗАМОВЛЕННЯМИ</p>
-    <h1>Замовлення</h1>
-    <p class="intro">Оберіть наступний етап на картці або перетягніть її до сусідньої колонки. Зміна потребує підтвердження.</p>
-    <form class="filters" [formGroup]="filterForm" (ngSubmit)="applyFilters()" aria-label="Фільтри замовлень">
+    <h1 class="workspace-page-title">Замовлення</h1>
+    <p class="intro workspace-page-intro">Оберіть наступний етап на картці або перетягніть її до сусідньої колонки. Зміна потребує підтвердження.</p>
+    <form class="filters workspace-first-section" [formGroup]="filterForm" (ngSubmit)="applyFilters()" aria-label="Фільтри замовлень">
       <div class="field search"><label class="field__label" for="search">Пошук клієнта або авто</label><input class="field__input" id="search" formControlName="search" maxlength="100" enterkeyhint="search" placeholder="Ім’я, телефон, VIN, марка" /></div>
       <button class="button button--secondary filter-toggle" type="button" aria-controls="advanced-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">{{ filtersExpanded() ? 'Сховати додаткові фільтри' : 'Додаткові фільтри' }} <span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span></button>
       @if (hasAdvancedFilters()) { <p class="filter-indicator" role="status">Додаткові фільтри застосовано.</p> }

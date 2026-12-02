@@ -1,5 +1,4 @@
 .board-main { width: 100%; margin: 0 auto; padding: 0 0 2rem; }
-h1 { margin: 1rem 0 .4rem; font-size: clamp(2.25rem, 5vw, 3.3rem); letter-spacing: -.05em; }
 .intro { color: var(--muted); line-height: 1.6; font-size: .9rem; }
 .filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin: 1.5rem 0; padding: 1.2rem; border: 1px solid var(--line); border-radius: .6rem; background: white; align-items: end; }
 .search { grid-column: span 2; }.filters .button { min-height: 3rem; }

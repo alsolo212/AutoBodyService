@@ -14,11 +14,11 @@ import { PasswordForm } from './password-form';
 @Component({ selector: 'app-profile', imports: [NgTemplateOutlet, RouterLink, ReactiveFormsModule, PasswordForm, AccountShell, AdminShell], template: `
 @if (isAdminArea) { <app-admin-shell><div class="profile-main profile-main--admin"><ng-container [ngTemplateOutlet]="content" /></div></app-admin-shell> }
 @else { <app-account-shell><ng-container [ngTemplateOutlet]="content" /></app-account-shell> }
-<ng-template #content>@if (isAdminArea) { <nav class="breadcrumbs" aria-label="Шлях сторінки"><a routerLink="/admin">Панель керування</a><span aria-hidden="true">/</span><span aria-current="page">Мій профіль</span></nav> }<p class="eyebrow"><span class="eyebrow__line"></span> {{ isAdminArea ? 'ПАНЕЛЬ КЕРУВАННЯ' : 'ОСОБИСТИЙ КАБІНЕТ' }}</p><h1>Мій профіль</h1><p class="profile-intro">Керуйте особистими даними та паролем.</p>
+<ng-template #content>@if (isAdminArea) { <nav class="breadcrumbs" aria-label="Шлях сторінки"><a routerLink="/admin">Панель керування</a><span aria-hidden="true">/</span><span aria-current="page">Мій профіль</span></nav> }@else { <p class="eyebrow"><span class="eyebrow__line"></span> ОСОБИСТИЙ КАБІНЕТ</p> }<h1 [class.workspace-page-title]="isAdminArea">Мій профіль</h1><p class="profile-intro" [class.workspace-page-intro]="isAdminArea">Керуйте особистими даними та паролем.</p>
 @if (loading()) { <p role="status">Завантажуємо профіль…</p> }
 @else if (loadError()) { <div class="auth-alert" role="alert">{{ loadError() }}</div><button class="button button--secondary" type="button" (click)="load()">Спробувати ще раз</button> }
 @else if (profile(); as item) {
-  <section class="profile-panel" aria-labelledby="personal-details"><h2 id="personal-details">Особисті дані</h2><p>Номер телефону змінюється через персонал СТО.</p>
+  <section class="profile-panel" [class.workspace-first-section]="isAdminArea" aria-labelledby="personal-details"><h2 id="personal-details">Особисті дані</h2><p>Номер телефону змінюється через персонал СТО.</p>
   @if (saveError()) { <div class="auth-alert" role="alert">{{ saveError() }}</div> }
   @if (saved()) { <div class="profile-success" role="status">Ім’я збережено.</div> }
   <form class="profile-form" [formGroup]="form" (ngSubmit)="save()" novalidate>

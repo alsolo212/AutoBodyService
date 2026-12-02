@@ -1,7 +1,7 @@
 <div class="workspace-heading">
-  <div><p class="eyebrow"><span class="eyebrow__line"></span> ПАНЕЛЬ КЕРУВАННЯ</p><h1>Користувачі</h1><p>Пошук облікових записів та безпечне керування доступом.</p></div>
+  <div><h1 class="workspace-page-title">Користувачі</h1><p class="workspace-page-intro">Пошук облікових записів та безпечне керування доступом.</p></div>
 </div>
-<section class="workspace-panel" aria-labelledby="users-search-title">
+<section class="workspace-panel workspace-first-section" aria-labelledby="users-search-title">
   <div class="panel-heading"><div><p class="panel-eyebrow">ОБЛІКОВІ ЗАПИСИ</p><h2 id="users-search-title">Пошук користувачів</h2></div></div>
   <form class="search-form" [formGroup]="searchForm" (ngSubmit)="load()" role="search">
     <div class="field"><label class="field__label" for="users-search">Ім’я або номер телефону</label>

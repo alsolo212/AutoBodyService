@@ -4,9 +4,9 @@
   @if (guestCreated(); as id) {
     <section class="profile-panel"><h1 data-success-heading tabindex="-1">Запис для клієнта створено</h1><p>Заявку додано до загальної черги. Зв’яжіться з клієнтом за вказаним телефоном.</p><a class="button button--primary" [routerLink]="['/admin/appointments', id]">Відкрити замовлення</a></section>
   } @else {
-    <p class="eyebrow"><span class="eyebrow__line"></span> {{ guestMode ? 'ПАНЕЛЬ КЕРУВАННЯ' : 'ОСОБИСТИЙ КАБІНЕТ' }}</p><h1>{{ guestMode ? 'Запис для клієнта' : 'Запис на огляд' }}</h1>
-    <p class="profile-intro">Оберіть зручний час і розкажіть про автомобіль. Час вказано за Києвом.</p>
-    <p class="booking-progress" aria-live="polite">Крок {{ step() }} з 4</p>
+    @if (!guestMode) { <p class="eyebrow"><span class="eyebrow__line"></span> ОСОБИСТИЙ КАБІНЕТ</p> }<h1 [class.workspace-page-title]="guestMode">{{ guestMode ? 'Запис для клієнта' : 'Запис на огляд' }}</h1>
+    <p class="profile-intro" [class.workspace-page-intro]="guestMode">Оберіть зручний час і розкажіть про автомобіль. Час вказано за Києвом.</p>
+    <p class="booking-progress" [class.workspace-first-section]="guestMode" aria-live="polite">Крок {{ step() }} з 4</p>
     <form class="profile-panel booking-form" [formGroup]="form" (ngSubmit)="step() === 4 ? submit() : next()">
       @if (step() === 1) {
         <h2 data-step-heading tabindex="-1">{{ guestMode ? 'Клієнт, дата і час огляду' : 'Дата і час огляду' }}</h2>

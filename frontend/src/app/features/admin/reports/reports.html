@@ -1,5 +1,5 @@
-<div class="workspace-heading"><div><p class="eyebrow"><span class="eyebrow__line"></span> ПАНЕЛЬ КЕРУВАННЯ</p><h1>Контроль та звітність</h1><p>Статистика завершених ремонтів, загальні витрати та історія адміністративних дій.</p></div></div>
-<div class="report-tabs" role="tablist" aria-label="Розділи звітності" (keydown)="tabKey($event)">
+<div class="workspace-heading"><div><h1 class="workspace-page-title">Контроль та звітність</h1><p class="workspace-page-intro">Статистика завершених ремонтів, загальні витрати та історія адміністративних дій.</p></div></div>
+<div class="report-tabs workspace-first-section" role="tablist" aria-label="Розділи звітності" (keydown)="tabKey($event)">
   <button class="report-tab" [class.report-tab--active]="activeTab() === 'finance'" role="tab" type="button" [attr.aria-selected]="activeTab() === 'finance'" [attr.tabindex]="activeTab() === 'finance' ? 0 : -1" aria-controls="finance-panel" id="finance-tab" (click)="selectTab('finance')">Фінансова статистика</button>
   <button class="report-tab" [class.report-tab--active]="activeTab() === 'audit'" role="tab" type="button" [attr.aria-selected]="activeTab() === 'audit'" [attr.tabindex]="activeTab() === 'audit' ? 0 : -1" aria-controls="audit-panel" id="audit-tab" (click)="selectTab('audit')">Журнал адміністративних дій</button>
 </div>

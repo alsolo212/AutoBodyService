@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { NotificationItem, NotificationRealtime } from '../../../core/notification-realtime';
@@ -9,6 +9,7 @@ import { kyivTime } from '../../../shared/time/kyiv-time';
 
 @Component({ selector: 'app-notification-inbox', imports: [RouterLink], templateUrl: './notification-inbox.html', styleUrl: './notification-inbox.scss' })
 export class NotificationInbox {
+  readonly showEyebrow = input(true);
   readonly notifications = inject(NotificationRealtime);
   readonly auth = inject(AuthService);
   readonly filter = signal<'all' | 'unread'>('all');

@@ -1,8 +1,8 @@
 <app-admin-shell>
   <div class="calendar-main">
     <nav class="breadcrumbs" aria-label="Шлях сторінки"><a routerLink="/admin">Панель керування</a><span aria-hidden="true">/</span><span aria-current="page">Календар оглядів</span></nav>
-    <div class="calendar-heading"><p class="eyebrow"><span class="eyebrow__line"></span> ПАНЕЛЬ КЕРУВАННЯ</p><h1>Календар оглядів</h1><p>Розклад і доступний час для первинних оглядів. Час СТО — Київ.</p></div>
-    <p><a class="text-link" routerLink="/admin/prices" [queryParams]="{ tab: 'schedule', date: displayedDate() }">Налаштувати графік оглядів →</a></p>
+    <div class="calendar-heading"><h1 class="workspace-page-title">Календар оглядів</h1><p class="workspace-page-intro">Розклад і доступний час для первинних оглядів. Час СТО — Київ.</p></div>
+    <p class="workspace-first-section"><a class="text-link" routerLink="/admin/prices" [queryParams]="{ tab: 'schedule', date: displayedDate() }">Налаштувати графік оглядів →</a></p>
     <section class="calendar-panel">
       <form class="date-picker" [formGroup]="dateForm" (ngSubmit)="load()">
         <div class="field"><label class="field__label" for="calendar-date">Дата огляду</label><input id="calendar-date" type="date" class="field__input" formControlName="date" min="0002-01-01" max="9998-12-31" /></div>

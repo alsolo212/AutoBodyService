@@ -1,12 +1,12 @@
-<div class="workspace-heading"><div><p class="eyebrow"><span class="eyebrow__line"></span> ПАНЕЛЬ КЕРУВАННЯ</p><h1>Розподіл робіт</h1><p>Перетягніть автомобіль до працівника або скористайтеся кнопкою призначення.</p></div><a class="button button--secondary" routerLink="/admin/employees">Працівники →</a></div>
+<div class="workspace-heading"><div><h1 class="workspace-page-title">Розподіл робіт</h1><p class="workspace-page-intro">Перетягніть автомобіль до працівника або скористайтеся кнопкою призначення.</p></div><a class="button button--secondary" routerLink="/admin/employees">Працівники →</a></div>
 @if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }}</div> }
 @if (notice()) { <p class="profile-success" role="status">{{ notice() }}</p> }
 @if (saving()) { <p role="status">Зберігаємо призначення…</p> }
-@if (loading()) { <section class="workspace-panel" role="status" aria-busy="true">Завантажуємо розподіл робіт…</section> }
-@else if (error()) { <section class="workspace-panel"><div class="auth-alert" role="alert">{{ error() }} <button class="retry" type="button" (click)="load()">Спробувати ще раз</button></div></section> }
+@if (loading()) { <section class="workspace-panel workspace-first-section" role="status" aria-busy="true">Завантажуємо розподіл робіт…</section> }
+@else if (error()) { <section class="workspace-panel workspace-first-section"><div class="auth-alert" role="alert">{{ error() }} <button class="retry" type="button" (click)="load()">Спробувати ще раз</button></div></section> }
 @else {
   <div cdkDropListGroup>
-    <section class="workspace-panel" aria-labelledby="orders-title"><div class="panel-heading"><div><p class="panel-eyebrow">АВТОМОБІЛІ В РОБОТІ</p><h2 id="orders-title">Усі замовлення в роботі</h2></div></div>
+    <section class="workspace-panel workspace-first-section" aria-labelledby="orders-title"><div class="panel-heading"><div><p class="panel-eyebrow">АВТОМОБІЛІ В РОБОТІ</p><h2 id="orders-title">Усі замовлення в роботі</h2></div></div>
       <p class="hint">Автомобіль залишається у цьому списку після призначення та може мати кількох працівників.</p>
       <div class="source-list" id="assignment-source" cdkDropList [cdkDropListData]="orders()" [cdkDropListSortingDisabled]="true">
         @for (order of orders(); track order.id) {

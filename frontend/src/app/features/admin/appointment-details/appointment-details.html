@@ -11,9 +11,8 @@
       </section>
     }
     @else if (item(); as item) {
-      <p class="eyebrow"><span class="eyebrow__line"></span> ЗАМОВЛЕННЯ</p>
       <div class="detail-heading">
-        <div><h1>{{ item.make }} {{ item.model }}</h1><p class="status" [class.status--paused]="item.status === 'Paused'">{{ status(item.status) }}</p></div>
+        <div><h1 class="workspace-page-title">{{ item.make }} {{ item.model }}</h1><p class="status" [class.status--paused]="item.status === 'Paused'">{{ status(item.status) }}</p></div>
         @if (canCancel()) {
           <details class="actions"><summary aria-label="Дії із замовленням" title="Дії із замовленням">⋯</summary><button type="button" [disabled]="saving()" (click)="openCancel()">Скасувати</button></details>
         }
@@ -23,17 +22,17 @@
       @if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }}</div> }
       @if (saving()) { <p role="status">Зберігаємо зміни…</p> }
       @if (item.dateConflict) { <div class="date-conflict" role="alert"><strong>Конфлікт дати</strong><p>План потребує узгодження з клієнтом. @if (item.alternativeStart) { Найближчий варіант: {{ item.alternativeStart }}. } @else { Вільний варіант поки не знайдено. }</p></div> }
-      @if (item.activePause; as pause) { <section class="profile-panel" aria-labelledby="pause-details"><h2 id="pause-details">Пауза ремонту</h2><p>Причина: {{ pause.reason }}</p><p>Орієнтовне повернення: {{ pause.expectedReturn }}. {{ pause.workplaceReleased ? 'Робоче місце звільнено.' : 'Автомобіль займає робоче місце.' }}</p></section> }
+      @if (item.activePause; as pause) { <section class="profile-panel workspace-first-section" aria-labelledby="pause-details"><h2 id="pause-details">Пауза ремонту</h2><p>Причина: {{ pause.reason }}</p><p>Орієнтовне повернення: {{ pause.expectedReturn }}. {{ pause.workplaceReleased ? 'Робоче місце звільнено.' : 'Автомобіль займає робоче місце.' }}</p></section> }
       @if (item.activePause; as pause) { @if (pause.workplaceReleased) { <app-repair-offer [pauseId]="pause.id" /> } }
-      @if ((item.status === 'InProgress' || item.status === 'Paused') && item.repairPlan) { <section class="profile-panel" aria-labelledby="delay-heading"><h2 id="delay-heading">Затримка ремонту</h2><p>Вкажіть нове орієнтовне завершення, щоб перевірити наступні замовлення.</p><div class="field"><label class="field__label" for="delay-finish">Нова дата завершення</label><input id="delay-finish" class="field__input" type="date" [formControl]="delayFinish" (change)="delayPreview.set(null)" /></div><button class="button button--secondary" type="button" [disabled]="delayLoading() || !delayFinish.value" (click)="previewDelay()">Перевірити вплив</button>
+      @if ((item.status === 'InProgress' || item.status === 'Paused') && item.repairPlan) { <section class="profile-panel workspace-first-section" aria-labelledby="delay-heading"><h2 id="delay-heading">Затримка ремонту</h2><p>Вкажіть нове орієнтовне завершення, щоб перевірити наступні замовлення.</p><div class="field"><label class="field__label" for="delay-finish">Нова дата завершення</label><input id="delay-finish" class="field__input" type="date" [formControl]="delayFinish" (change)="delayPreview.set(null)" /></div><button class="button button--secondary" type="button" [disabled]="delayLoading() || !delayFinish.value" (click)="previewDelay()">Перевірити вплив</button>
         @if (delayPreview(); as preview) { <p>Орієнтовне завершення: {{ preview.finish }}.</p>@if (preview.conflicts.length) { <p>Ці замовлення потребують узгодження:</p><ul>@for (affected of preview.conflicts; track affected.id) { <li><a [routerLink]="['/admin/appointments', affected.id]">{{ affected.make }} {{ affected.model }}</a> · {{ affected.customerName }} · <a [href]="'tel:' + affected.customerPhone">{{ affected.customerPhone }}</a> · було {{ affected.start }} · @if (affected.alternativeStart) { можливий початок {{ affected.alternativeStart }} } @else { альтернативу не знайдено }</li> }</ul> } @else { <p>Конфліктів не знайдено.</p> }<button class="button button--primary" type="button" [disabled]="saving()" (click)="saveDelay()">Підтвердити затримку</button> }
       </section> }
-      @if (item.status === 'InProgress') { <section class="profile-panel" aria-labelledby="pause-heading"><h2 id="pause-heading">Призупинити ремонт</h2>
+      @if (item.status === 'InProgress') { <section class="profile-panel workspace-first-section" aria-labelledby="pause-heading"><h2 id="pause-heading">Призупинити ремонт</h2>
         @if (!editingPause()) { <button type="button" class="button button--secondary" (click)="editingPause.set(true)">Призупинити</button> }
         @else { <form class="profile-form" [formGroup]="pauseForm" (ngSubmit)="pauseRepair()"><div class="field"><label class="field__label" for="pause-reason">Причина паузи</label><textarea id="pause-reason" class="field__input" maxlength="500" formControlName="reason"></textarea></div><div class="field"><label class="field__label" for="pause-days">Орієнтовна тривалість, календарних днів</label><input id="pause-days" class="field__input" type="number" min="1" step="1" formControlName="durationDays" /></div><label class="check"><input type="checkbox" formControlName="workplaceReleased" /> Автомобіль прибрано з робочого місця</label><div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Підтвердити паузу</button><button class="button button--secondary" type="button" (click)="editingPause.set(false)">Закрити</button></div></form> }
       </section> }
 
-      <section class="profile-panel" aria-labelledby="customer-heading"><h2 id="customer-heading">Огляд і клієнт</h2>
+      <section class="profile-panel workspace-first-section" aria-labelledby="customer-heading"><h2 id="customer-heading">Огляд і клієнт</h2>
         <dl class="detail-grid">
           <div><dt>Клієнт</dt><dd>{{ item.customerName }}</dd></div>
           <div><dt>Телефон</dt><dd><a class="phone" [href]="'tel:' + item.customerPhone">{{ item.customerPhone }}</a> <button class="inline-button" type="button" (click)="copy(item.customerPhone, 'phone')">Копіювати телефон</button>@if (copyMessage() && copyLocation() === 'phone') { <span role="status">{{ copyMessage() }}</span> }</dd></div>

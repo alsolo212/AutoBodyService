@@ -1,10 +1,10 @@
 <div class="workspace-heading">
-  <div><p class="eyebrow"><span class="eyebrow__line"></span> ПАНЕЛЬ КЕРУВАННЯ</p><h1>Працівники</h1><p>Керуйте даними та доступністю працівників сервісу.</p></div>
+  <div><h1 class="workspace-page-title">Працівники</h1><p class="workspace-page-intro">Керуйте даними та доступністю працівників сервісу.</p></div>
   <a class="button button--secondary" routerLink="/admin/assignments">Розподіл робіт →</a>
 </div>
 @if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }} <button type="button" class="text-button" [disabled]="saving()" (click)="load()">Оновити список</button></div> }
 @if (notice()) { <p class="profile-success" role="status">{{ notice() }}</p> }
-<section class="workspace-panel" aria-labelledby="employee-form-heading">
+<section class="workspace-panel workspace-first-section" aria-labelledby="employee-form-heading">
   <div class="panel-heading"><div><p class="panel-eyebrow">ДОВІДНИК</p><h2 id="employee-form-heading">{{ editing() ? 'Редагувати працівника' : 'Додати працівника' }}</h2></div></div>
   <form class="employee-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
     <div class="field"><label class="field__label" for="employee-name">Ім’я працівника</label><input #nameInput id="employee-name" class="field__input" formControlName="fullName" [readOnly]="saving()" maxlength="200" autocomplete="off" [attr.aria-invalid]="form.controls.fullName.touched && form.controls.fullName.invalid" [attr.aria-describedby]="form.controls.fullName.touched && form.controls.fullName.invalid ? 'employee-name-error' : null" />
