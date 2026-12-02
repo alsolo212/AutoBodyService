@@ -1,4 +1,4 @@
-@if (guestMode) { <app-admin-shell><ng-container [ngTemplateOutlet]="content" /></app-admin-shell> }
+@if (guestMode) { <app-admin-shell><nav class="breadcrumbs" aria-label="Шлях сторінки"><a routerLink="/admin">Панель керування</a><span aria-hidden="true">/</span><span aria-current="page">Запис для клієнта</span></nav><ng-container [ngTemplateOutlet]="content" /></app-admin-shell> }
 @else { <div class="profile-page"><app-account-header /><main class="profile-main" id="account-main" tabindex="-1"><ng-container [ngTemplateOutlet]="content" /></main></div> }
 <ng-template #content>
   @if (guestCreated(); as id) {
