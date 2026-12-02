@@ -1,5 +1,4 @@
 .calendar { max-width: 33rem; }
-.calendar h3 { margin: 0 0 .4rem; font-size: 1rem; }
 .calendar p { color: var(--muted); font-size: .9rem; line-height: 1.5; }
 .calendar__legend { display: flex; flex-wrap: wrap; gap: .5rem 1rem; font-size: .8rem; margin: .9rem 0; }
 .calendar__legend span::before { content: ''; display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .35rem; background: #dcebdc; border: 1px solid #47764d; }
@@ -17,3 +16,5 @@
 .calendar__day--selected { outline: 3px solid #365e3b; outline-offset: -3px; }
 .calendar__day:focus-visible, .calendar__arrow:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (max-width: 400px) { .calendar__days, .calendar__week { gap: .1rem; } }
+
+.visually-hidden:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

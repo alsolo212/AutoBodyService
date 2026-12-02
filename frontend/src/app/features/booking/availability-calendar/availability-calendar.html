@@ -1,6 +1,6 @@
 <section class="calendar" aria-labelledby="calendar-title">
-  <h3 id="calendar-title">Календар доступних дат</h3>
-  <p id="calendar-help">Оберіть день. Стрілки переміщують фокус календарем, Enter або пробіл обирають доступну дату.</p>
+  <h3 id="calendar-title" class="visually-hidden">Календар доступних дат</h3>
+  <p id="calendar-help" class="visually-hidden" tabindex="0">Оберіть день. Стрілки переміщують фокус календарем, Enter або пробіл обирають доступну дату.</p>
   <div class="calendar__legend" aria-label="Позначення днів"><span class="legend-available">Є вільний час</span><span class="legend-unavailable">Немає вільного часу</span><span class="legend-past">Минула дата</span></div>
   <div class="calendar__heading">
     <button type="button" class="calendar__arrow" aria-label="Попередній місяць" (click)="moveMonth(-1)" [disabled]="month() <= today.slice(0, 7)">‹</button>
