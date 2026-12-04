@@ -5,9 +5,14 @@
     <p class="intro workspace-page-intro">Оберіть наступний етап на картці або перетягніть її до сусідньої колонки. Зміна потребує підтвердження.</p>
     <form class="filters workspace-first-section" [formGroup]="filterForm" (ngSubmit)="applyFilters()" aria-label="Фільтри замовлень">
       <div class="field search"><label class="field__label" for="search">Пошук клієнта або авто</label><input class="field__input" id="search" formControlName="search" maxlength="100" enterkeyhint="search" placeholder="Ім’я, телефон, VIN, марка" /></div>
-      <button class="button button--secondary filter-toggle" type="button" aria-controls="advanced-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">{{ filtersExpanded() ? 'Сховати додаткові фільтри' : 'Додаткові фільтри' }} <span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span></button>
-      @if (hasAdvancedFilters()) { <p class="filter-indicator" role="status">Додаткові фільтри застосовано.</p> }
-      <div class="advanced-filters" id="advanced-filters" [class.advanced-filters--open]="filtersExpanded()">
+      <button class="button button--secondary filter-toggle" type="button" aria-label="Додаткові фільтри" aria-controls="advanced-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">
+        <svg class="filter-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
+        <span class="filter-toggle__label">Фільтри</span><span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>
+        @if (hasAdvancedFilters()) { <span class="filter-indicator" aria-hidden="true"></span> }
+      </button>
+      <button class="button button--primary filter-apply" type="submit" [disabled]="loading() || saving()">Застосувати</button>
+      @if (hasAdvancedFilters()) { <span class="visually-hidden" role="status">Додаткові фільтри застосовано.</span> }
+      <div class="advanced-filters" id="advanced-filters" [hidden]="!filtersExpanded()">
       <div class="field"><label class="field__label" for="filter-status">Статус</label><select class="field__input" id="filter-status" formControlName="status"><option value="">Усі статуси</option>@for (status of statuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }</select></div>
       <div class="field"><label class="field__label" for="from">Огляд від</label><input class="field__input" id="from" type="date" formControlName="from" /></div>
       <div class="field"><label class="field__label" for="to">Огляд до</label><input class="field__input" id="to" type="date" formControlName="to" /></div>
@@ -15,7 +20,6 @@
       <div class="field"><label class="field__label" for="direction">Порядок</label><select class="field__input" id="direction" formControlName="direction"><option value="asc">За зростанням</option><option value="desc">За спаданням</option></select></div>
       <div class="field"><label class="field__label" for="page-size">На сторінці</label><select class="field__input" id="page-size" formControlName="pageSize"><option [ngValue]="5">5</option><option [ngValue]="10">10</option><option [ngValue]="25">25</option></select></div>
       </div>
-      <button class="button button--primary" type="submit" [disabled]="loading() || saving()">Застосувати</button>
     </form>
     @if (actionMessage()) { <div class="auth-alert" role="alert">{{ actionMessage() }}</div> }
     @if (success()) { <p class="profile-success" role="status">{{ success() }}</p> }

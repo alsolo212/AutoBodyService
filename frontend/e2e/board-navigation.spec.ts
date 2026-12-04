@@ -47,11 +47,9 @@ for (const [name, width, height] of [['desktop', 1280, 600], ['mobile', 320, 720
     const state = await setup(page); await page.setViewportSize({ width, height });
     await page.goto('/admin/appointments');
     const form = page.getByRole('form', { name: 'Фільтри замовлень' });
-    if (name === 'mobile') {
-      const toggle = page.getByRole('button', { name: 'Додаткові фільтри' });
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      await expect(form.getByLabel('Статус')).toBeHidden(); await toggle.click();
-    }
+    const toggle = page.getByRole('button', { name: 'Додаткові фільтри' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(form.getByLabel('Статус')).toBeHidden(); await toggle.click();
     await form.getByLabel('Пошук клієнта або авто').fill('Alpha');
     await form.getByLabel('Статус').selectOption('InProgress');
     await form.getByLabel('Огляд від').fill('2026-01-01'); await form.getByLabel('Огляд до').fill('2026-12-31');
@@ -70,6 +68,7 @@ for (const [name, width, height] of [['desktop', 1280, 600], ['mobile', 320, 720
     await link.click(); await expect(page).toHaveURL(new RegExp(`/admin/appointments/${id}$`));
     await page.goBack(); await expect(page).toHaveURL(/\/admin\/appointments$/);
     await expect(form.getByLabel('Пошук клієнта або авто')).toHaveValue('Draft');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(form.getByLabel('Статус')).toHaveValue('InProgress');
     await expect(form.getByLabel('Сортувати за')).toHaveValue('created');
     await expect(form.getByLabel('Порядок')).toHaveValue('desc');
@@ -90,8 +89,8 @@ test('mobile filters are collapsible and status shortcuts move keyboard focus', 
   await expect(form.getByLabel('Статус')).toBeHidden();
   await page.getByRole('button', { name: 'Додаткові фільтри' }).focus(); await page.keyboard.press('Enter');
   await expect(form.getByLabel('Статус')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Сховати додаткові фільтри' })).toHaveAttribute('aria-expanded', 'true');
-  await page.getByRole('button', { name: 'Сховати додаткові фільтри' }).click();
+  await expect(page.getByRole('button', { name: 'Додаткові фільтри' })).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
   const shortcut = page.getByRole('navigation', { name: 'Перейти до статусу' }).getByRole('button', { name: 'У роботі' });
   await shortcut.focus(); await page.keyboard.press('Enter');
   await expect(page.locator('#column-InProgress')).toBeFocused(); await expect(page.locator('#column-InProgress')).toBeInViewport();
@@ -106,11 +105,49 @@ test.describe('touch phone', () => {
     await setup(page); await page.goto('/admin/appointments');
     await page.getByRole('button', { name: 'Додаткові фільтри' }).tap();
     await expect(page.getByLabel('Статус', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Сховати додаткові фільтри' }).tap();
+    await page.getByRole('button', { name: 'Додаткові фільтри' }).tap();
     await page.getByRole('navigation', { name: 'Перейти до статусу' }).getByRole('button', { name: 'У роботі' }).tap();
     await expect(page.locator('#column-InProgress')).toBeFocused();
     await expect(page.locator('#column-InProgress')).toBeInViewport();
   });
+});
+
+for (const [name, width] of [['narrow phone', 320], ['phone boundary', 700], ['medium boundary', 701], ['medium', 1000], ['sidebar boundary', 1200], ['large desktop', 1440]] as const) {
+  test(`${name} keeps the search and collapsed filters usable`, async ({ page }) => {
+    await setup(page); await page.setViewportSize({ width, height: 900 }); await page.goto('/admin/appointments');
+    const form = page.getByRole('form', { name: 'Фільтри замовлень' });
+    const search = form.getByLabel('Пошук клієнта або авто');
+    const toggle = form.getByRole('button', { name: 'Додаткові фільтри' });
+    const apply = form.getByRole('button', { name: 'Застосувати' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(form.getByLabel('Статус')).toBeHidden();
+    const searchBox = (await search.boundingBox())!; const toggleBox = (await toggle.boundingBox())!; const applyBox = (await apply.boundingBox())!;
+    expect(toggleBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width);
+    expect(toggleBox.y).toBeCloseTo(searchBox.y, 0);
+    if (width <= 700) expect(applyBox.y).toBeGreaterThan(toggleBox.y);
+    else expect(applyBox.x).toBeGreaterThanOrEqual(toggleBox.x + toggleBox.width);
+    await toggle.click(); await expect(form.getByLabel('Статус')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await toggle.click(); await expect(form.getByLabel('Статус')).toBeHidden();
+  });
+}
+
+test('collapsed filters retain their draft and indicate applied values', async ({ page }) => {
+  const state = await setup(page); await page.goto('/admin/appointments');
+  const form = page.getByRole('form', { name: 'Фільтри замовлень' });
+  const toggle = form.getByRole('button', { name: 'Додаткові фільтри' });
+  await expect(form.getByRole('button', { name: 'Застосувати' })).toBeEnabled();
+  const initialRequests = state.requests.length;
+  await toggle.click(); await form.getByLabel('Статус').selectOption('InProgress'); await toggle.click();
+  expect(state.requests).toHaveLength(initialRequests);
+  await expect(form.getByText('Додаткові фільтри застосовано.')).toHaveCount(0);
+  await toggle.click(); await expect(form.getByLabel('Статус')).toHaveValue('InProgress');
+  await form.getByRole('button', { name: 'Застосувати' }).click();
+  await expect.poll(() => state.requests.at(-1)?.status).toBe('InProgress');
+  await toggle.click();
+  await expect(form.getByText('Додаткові фільтри застосовано.')).toHaveCount(1);
+  await expect(toggle.locator('.filter-indicator')).toBeVisible();
+  await toggle.click(); await expect(form.getByLabel('Статус')).toHaveValue('InProgress');
 });
 
 test('a restored page is clamped when records disappear', async ({ page }) => {
