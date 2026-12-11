@@ -16,6 +16,7 @@ export class AssignmentBoard {
   private readonly employeesApi = inject(EmployeesApi);
   private readonly destroyRef = inject(DestroyRef);
   readonly orders = signal<AdminBoardCard[]>([]);
+  readonly pausedOrders = signal<AdminBoardCard[]>([]);
   readonly employees = signal<Employee[]>([]);
   readonly assignments = signal<ActiveAssignment[]>([]);
   readonly loading = signal(false);
@@ -29,23 +30,25 @@ export class AssignmentBoard {
   load() {
     if (this.loading()) return;
     this.loading.set(true); this.error.set('');
-    const orders = this.ordersApi.list('InProgress', 1, filter).pipe(
-      expand(page => page.page * page.pageSize < page.total ? this.ordersApi.list('InProgress', page.page + 1, filter) : EMPTY),
+    const loadOrders = (status: 'InProgress' | 'Paused') => this.ordersApi.list(status, 1, filter).pipe(
+      expand(page => page.page * page.pageSize < page.total ? this.ordersApi.list(status, page.page + 1, filter) : EMPTY),
       reduce((all, page) => [...all, ...page.items], [] as AdminBoardCard[]),
     );
-    forkJoin({ orders, employees: this.employeesApi.list(), assignments: this.employeesApi.activeAssignments() }).pipe(
+    forkJoin({ orders: loadOrders('InProgress'), paused: loadOrders('Paused'), employees: this.employeesApi.list(), assignments: this.employeesApi.activeAssignments() }).pipe(
       finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: data => {
         this.orders.set([...new Map(data.orders.filter(order => order.status === 'InProgress').map(order => [order.id, order])).values()]);
-        this.employees.set(data.employees.filter(employee => employee.isActive));
+        this.pausedOrders.set([...new Map(data.paused.filter(order => order.status === 'Paused').map(order => [order.id, order])).values()]);
+        const assignedWorkers = new Set(data.assignments.map(assignment => assignment.employeeId));
+        this.employees.set(data.employees.filter(employee => employee.isActive || assignedWorkers.has(employee.id)));
         this.assignments.set(data.assignments); this.selections.set({});
       },
-      error: (error: unknown) => { this.orders.set([]); this.employees.set([]); this.assignments.set([]); this.error.set(this.message(error, 'Не вдалося завантажити розподіл робіт.')); },
+      error: (error: unknown) => { this.orders.set([]); this.pausedOrders.set([]); this.employees.set([]); this.assignments.set([]); this.error.set(this.message(error, 'Не вдалося завантажити розподіл робіт.')); },
     });
   }
   assignmentsFor(employeeId: string) { return this.assignments().filter(a => a.employeeId === employeeId); }
-  order(id: string) { return this.orders().find(order => order.id === id); }
+  order(id: string) { return this.orders().find(order => order.id === id) ?? this.pausedOrders().find(order => order.id === id); }
   available(employeeId: string) { return this.orders().filter(order => this.canAssign(order, employeeId)); }
   select(employeeId: string, orderId: string) { this.selections.update(values => ({ ...values, [employeeId]: orderId })); }
   canAssign(order: AdminBoardCard, employeeId: string) {

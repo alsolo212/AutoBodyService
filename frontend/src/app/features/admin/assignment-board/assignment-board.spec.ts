@@ -18,14 +18,68 @@ describe('AssignmentBoard', () => {
   let http: HttpTestingController;
   beforeEach(() => { TestBed.configureTestingModule({ imports: [AssignmentBoard], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] }); http = TestBed.inject(HttpTestingController); });
   afterEach(() => http.verify());
-  function flush(orders: AdminBoardCard[] = [car], employees: Employee[] = [first, second, inactive], assignments: ActiveAssignment[] = []) {
-    const request = http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('page') === '1');
-    expect(request.request.params.get('status')).toBe('InProgress');
+  function flush(orders: AdminBoardCard[] = [car], employees: Employee[] = [first, second, inactive], assignments: ActiveAssignment[] = [], paused: AdminBoardCard[] = []) {
+    const request = http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'InProgress' && req.params.get('page') === '1');
     request.flush({ items: orders, page: 1, pageSize: 100, total: orders.length });
+    http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'Paused' && req.params.get('page') === '1').flush({ items: paused, page: 1, pageSize: 100, total: paused.length });
     http.expectOne('/api/admin/employees').flush(employees);
     http.expectOne('/api/admin/assignments?active=true').flush(assignments);
   }
   function create(assignments: ActiveAssignment[] = []) { const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges(); flush([car], [first, second, inactive], assignments); fixture.detectChanges(); return fixture; }
+  it('shows paused assignments for each worker but does not offer them for new assignments', () => {
+    const paused = { ...car, id: 'paused', status: 'Paused' as const, registrationNumber: 'TEST-42' };
+    const firstPaused = { ...one, appointmentId: paused.id };
+    const secondPaused = { ...two, appointmentId: paused.id };
+    const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();
+    flush([car], [first, second], [firstPaused, secondPaused], [paused]); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-order-id="paused"]')).toBeNull();
+    for (const assignment of [firstPaused, secondPaused]) {
+      const element = fixture.nativeElement.querySelector(`[data-assignment-id="${assignment.id}"]`) as HTMLElement;
+      expect(element.textContent).toContain('Призупинено');
+      expect(element.textContent).toContain('TEST-42');
+      expect(element.classList.contains('assigned-card--paused')).toBe(true);
+    }
+    expect(fixture.componentInstance.canAssign(paused, first.id)).toBe(false);
+    expect(fixture.componentInstance.available(first.id)).toEqual([car]);
+    fixture.componentInstance.release(firstPaused); http.expectOne('/api/auth/antiforgery').flush(null);
+    http.expectOne('/api/admin/assignments/assignment-1/release').flush(null);
+    flush([car], [first, second], [secondPaused], [paused]); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-assignment-id="assignment-1"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-assignment-id="assignment-2"]').textContent).toContain('Призупинено');
+  });
+  it('loads later paused pages so assigned orders remain visible', () => {
+    const paused = { ...car, id: 'paused-later', status: 'Paused' as const };
+    const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();
+    http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'InProgress').flush({ items: [], page: 1, pageSize: 100, total: 0 });
+    http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'Paused' && req.params.get('page') === '1').flush({ items: [], page: 1, pageSize: 100, total: 101 });
+    http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'Paused' && req.params.get('page') === '2').flush({ items: [paused], page: 2, pageSize: 100, total: 101 });
+    http.expectOne('/api/admin/employees').flush([first]);
+    http.expectOne('/api/admin/assignments?active=true').flush([{ ...one, appointmentId: paused.id }]); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-assignment-id="assignment-1"]').textContent).toContain('Призупинено');
+  });
+  it('keeps an inactive worker visible for an existing paused assignment without allowing new ones', () => {
+    const paused = { ...car, id: 'paused', status: 'Paused' as const };
+    const retained = { ...one, employeeId: inactive.id, appointmentId: paused.id };
+    const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();
+    flush([car], [first, inactive], [retained], [paused]); fixture.detectChanges();
+    const worker = fixture.nativeElement.querySelector(`[data-employee-id="${inactive.id}"]`) as HTMLElement;
+    expect(worker.textContent).toContain('Неактивний працівник');
+    expect(worker.textContent).toContain('Призупинено');
+    expect((worker.querySelector('select') as HTMLSelectElement).disabled).toBe(true);
+    expect(fixture.componentInstance.canAssign(car, inactive.id)).toBe(false);
+    expect(worker.querySelector('[data-assignment-id="assignment-1"] button')).not.toBeNull();
+  });
+  it('reports a paused-orders load failure without showing stale assignments', () => {
+    const fixture = create([one]); fixture.componentInstance.load();
+    const orders = http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'InProgress');
+    const paused = http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'Paused');
+    const employees = http.expectOne('/api/admin/employees');
+    const assignments = http.expectOne('/api/admin/assignments?active=true');
+    paused.flush(null, { status: 500, statusText: 'Error' }); fixture.detectChanges();
+    expect(orders.cancelled).toBe(true); expect(employees.cancelled).toBe(true); expect(assignments.cancelled).toBe(true);
+    expect(fixture.componentInstance.assignments()).toEqual([]);
+    expect(fixture.nativeElement.textContent).toContain('Не вдалося завантажити розподіл робіт');
+  });
   it('shows the number on source and assigned cards only when present', () => {
     const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();
     flush([{ ...car, registrationNumber: 'TEST-42' }, { ...car, id: 'without-number', registrationNumber: null }], [first], [one]); fixture.detectChanges();
@@ -35,8 +89,9 @@ describe('AssignmentBoard', () => {
   });
   it('loads all pages, keeps assigned orders in the source and hides inactive workers', () => {
     const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();
-    http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('page') === '1').flush({ items: [car], page: 1, pageSize: 100, total: 101 });
-    http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('page') === '2').flush({ items: [{ ...car, id: 'order-2' }], page: 2, pageSize: 100, total: 101 });
+    http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'InProgress' && req.params.get('page') === '1').flush({ items: [car], page: 1, pageSize: 100, total: 101 });
+    http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'InProgress' && req.params.get('page') === '2').flush({ items: [{ ...car, id: 'order-2' }], page: 2, pageSize: 100, total: 101 });
+    http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'Paused').flush({ items: [], page: 1, pageSize: 100, total: 0 });
     http.expectOne('/api/admin/employees').flush([first, second, inactive]);
     http.expectOne('/api/admin/assignments?active=true').flush([one, two]); fixture.detectChanges();
     expect(fixture.componentInstance.orders().map(o => o.id)).toEqual(['order-1', 'order-2']);
@@ -104,18 +159,20 @@ describe('AssignmentBoard', () => {
     http.expectOne('/api/admin/assignments/assignment-1/release').flush(null, { status: 500, statusText: 'Error' });
     expect(component.assignments()).toEqual([one]); expect(component.loading()).toBe(true);
     expect(component.actionError()).toContain('Не вдалося завершити призначення');
-    const orders = http.expectOne(req => req.url === '/api/admin/appointments');
+    const orders = http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'InProgress');
+    const paused = http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'Paused');
     const employees = http.expectOne('/api/admin/employees'); const assignments = http.expectOne('/api/admin/assignments?active=true');
-    orders.flush(null, { status: 500, statusText: 'Error' }); expect(employees.cancelled).toBe(true); expect(assignments.cancelled).toBe(true); fixture.detectChanges();
+    orders.flush(null, { status: 500, statusText: 'Error' }); expect(paused.cancelled).toBe(true); expect(employees.cancelled).toBe(true); expect(assignments.cancelled).toBe(true); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.worker')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Не вдалося завантажити розподіл робіт');
   });
   it('shows forbidden and empty states and does not show stale data after a failed refresh', () => {
     const fixture = create(); const component = fixture.componentInstance;
     component.load();
-    const orders = http.expectOne(req => req.url === '/api/admin/appointments');
+    const orders = http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'InProgress');
+    const paused = http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('status') === 'Paused');
     const employees = http.expectOne('/api/admin/employees'); const assignments = http.expectOne('/api/admin/assignments?active=true');
-    orders.flush(null, { status: 403, statusText: 'Forbidden' }); expect(employees.cancelled).toBe(true); expect(assignments.cancelled).toBe(true); fixture.detectChanges();
+    orders.flush(null, { status: 403, statusText: 'Forbidden' }); expect(paused.cancelled).toBe(true); expect(employees.cancelled).toBe(true); expect(assignments.cancelled).toBe(true); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Доступ до розподілу робіт заборонено');
     expect(component.orders()).toEqual([]);
     component.load(); flush([], [], []); fixture.detectChanges();

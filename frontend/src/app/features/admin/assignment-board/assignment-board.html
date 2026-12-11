@@ -17,15 +17,16 @@
         } @empty { <p class="empty">Замовлень у роботі немає.</p> }
       </div>
     </section>
-    <section class="workspace-panel" aria-labelledby="workers-title"><div class="panel-heading"><div><p class="panel-eyebrow">КОМАНДА</p><h2 id="workers-title">Активні працівники</h2></div></div>
+    <section class="workspace-panel" aria-labelledby="workers-title"><div class="panel-heading"><div><p class="panel-eyebrow">КОМАНДА</p><h2 id="workers-title">Працівники</h2></div></div>
+      <p class="hint">Неактивні працівники показані, доки мають незавершені призначення; нові призначення для них недоступні.</p>
       <div class="worker-grid">
         @for (employee of employees(); track employee.id) {
           <section class="worker" [attr.aria-labelledby]="'worker-' + employee.id" [attr.data-employee-id]="employee.id">
-            <h3 [id]="'worker-' + employee.id">{{ employee.fullName }}</h3><p class="specialization">{{ employee.specialization }}</p>
+            <h3 [id]="'worker-' + employee.id">{{ employee.fullName }}</h3><p class="specialization">{{ employee.specialization }}</p>@if (!employee.isActive) { <p class="inactive-label">Неактивний працівник</p> }
             <div class="worker-drop" cdkDropList [cdkDropListData]="employee" [cdkDropListEnterPredicate]="canDrop" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="dropped($event)">
               @for (assignment of assignmentsFor(employee.id); track assignment.id) {
                 @if (order(assignment.appointmentId); as car) {
-                  <article class="assigned-card" [attr.data-assignment-id]="assignment.id"><a [routerLink]="['/admin/appointments', car.id]">{{ car.make }} {{ car.model }}</a>@if (car.registrationNumber) { <span>Номер: {{ car.registrationNumber }}</span> }<span>{{ car.customerName }}</span><button class="button button--secondary" type="button" [disabled]="saving()" [attr.aria-label]="'Зняти призначення: ' + car.make + ' ' + car.model + ', ' + employee.fullName" (click)="release(assignment)">Зняти</button></article>
+                  <article class="assigned-card" [class.assigned-card--paused]="car.status === 'Paused'" [attr.data-assignment-id]="assignment.id"><a [routerLink]="['/admin/appointments', car.id]">{{ car.make }} {{ car.model }}</a>@if (car.status === 'Paused') { <strong class="paused-label">Призупинено</strong> }@if (car.registrationNumber) { <span>Номер: {{ car.registrationNumber }}</span> }<span>{{ car.customerName }}</span><button class="button button--secondary" type="button" [disabled]="saving()" [attr.aria-label]="'Зняти призначення: ' + car.make + ' ' + car.model + ', ' + employee.fullName" (click)="release(assignment)">Зняти</button></article>
                 }
               } @empty { <p class="empty">Немає активних призначень.</p> }
             </div>

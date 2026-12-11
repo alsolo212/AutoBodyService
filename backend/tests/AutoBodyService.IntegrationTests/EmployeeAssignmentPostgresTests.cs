@@ -113,6 +113,174 @@ public sealed class EmployeeAssignmentPostgresTests(PostgresIdentityFixture fixt
     private static Task<HttpResponseMessage> Exit(HttpClient client, Guid id, uint version, bool cancel) => cancel
         ? client.PostAsJsonAsync($"/api/admin/appointments/{id}/cancel", new { version, confirmed = true, reason = "Test" })
         : client.PostAsJsonAsync($"/api/admin/appointments/{id}/transition", new { version, target = "AwaitingPayment" });
+    private static Task<HttpResponseMessage> Pause(HttpClient client, Guid id, uint version, bool released = false) =>
+        client.PostAsJsonAsync($"/api/admin/appointments/{id}/pause", new { version, reason = "Parts", durationDays = 3, workplaceReleased = released });
+    private static Task<HttpResponseMessage> Resume(HttpClient client, Guid id, uint version) =>
+        client.PostAsJsonAsync($"/api/admin/appointments/{id}/resume", new { version });
+
+    [PostgresFact]
+    public async Task PauseKeepsAssignmentsAllowsReleaseAndOtherOrdersAndResumeKeepsRemainingHistory()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var super = await User("SuperAdmin");
+        using var actor = await Login(admin.Phone); using var supervisor = await Login(super.Phone);
+        var order = await Appointment(owner.Id); var other = await Appointment(owner.Id);
+        var first = await Employee("First"); var second = await Employee("Second"); var third = await Employee("Third");
+        using var prior = await Assign(actor, order, first); Assert.Equal(HttpStatusCode.Created, prior.StatusCode);
+        var priorId = (await Body(prior)).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await Release(actor, priorId)).StatusCode);
+        var priorHistory = await actor.GetFromJsonAsync<JsonElement>($"{Path}/{priorId}");
+        using var a = await Assign(actor, order, first); using var b = await Assign(supervisor, order, second);
+        Assert.Equal(HttpStatusCode.Created, a.StatusCode); Assert.Equal(HttpStatusCode.Created, b.StatusCode);
+        var firstId = (await Body(a)).GetProperty("id").GetGuid(); var secondId = (await Body(b)).GetProperty("id").GetGuid();
+        using var old = await Assign(actor, other, third); var oldId = (await Body(old)).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await Release(actor, oldId)).StatusCode);
+        var version = await Version(actor, order);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pause(actor, order, version, true)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pause(actor, order, version, true)).StatusCode);
+        var details = await actor.GetFromJsonAsync<JsonElement>($"/api/appointments/{order}");
+        Assert.Equal("Paused", details.GetProperty("status").GetString());
+        Assert.Equal("Parts", details.GetProperty("activePause").GetProperty("reason").GetString());
+        Assert.True(details.GetProperty("activePause").GetProperty("workplaceReleased").GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, (await Assign(actor, order, third)).StatusCode);
+        var employee = await actor.GetFromJsonAsync<JsonElement>($"/api/admin/employees/{second}");
+        Assert.Equal(HttpStatusCode.OK, (await actor.PatchAsJsonAsync($"/api/admin/employees/{second}", new { version = employee.GetProperty("version").GetUInt32(), isActive = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Assign(actor, other, first)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Assign(actor, other, second)).StatusCode);
+        var during = await actor.GetFromJsonAsync<JsonElement[]>($"{Path}?appointmentId={order}&active=true");
+        Assert.Equal(new[] { firstId, secondId }.Order(), during!.Select(x => x.GetProperty("id").GetGuid()).Order());
+        Assert.Equal(HttpStatusCode.NoContent, (await Release(supervisor, firstId)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Resume(actor, order, await Version(actor, order))).StatusCode);
+        var after = await actor.GetFromJsonAsync<JsonElement[]>($"{Path}?appointmentId={order}&active=true");
+        Assert.Equal(secondId, Assert.Single(after!).GetProperty("id").GetGuid());
+        var correction = new { version = await Version(actor, order), target = "Paused", reason = "Correction", confirmed = true };
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync($"/api/admin/appointments/{order}/correct-status", correction)).StatusCode);
+        var corrected = await actor.GetFromJsonAsync<JsonElement[]>($"{Path}?appointmentId={order}&active=true");
+        Assert.Equal(secondId, Assert.Single(corrected!).GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.NoContent, (await Resume(actor, order, await Version(actor, order))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Exit(actor, order, await Version(actor, order), false)).StatusCode);
+        var restorePause = new { version = await Version(actor, order), target = "Paused", reason = "Correction", confirmed = true };
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync($"/api/admin/appointments/{order}/correct-status", restorePause)).StatusCode);
+        Assert.Empty((await actor.GetFromJsonAsync<JsonElement[]>($"{Path}?appointmentId={order}&active=true"))!);
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var rows = await db.EmployeeAssignments.AsNoTracking().Where(x => x.AppointmentId == order).ToListAsync();
+        Assert.Equal(3, rows.Count);
+        var historic = Assert.Single(rows, row => row.Id == priorId);
+        Assert.Equal(priorHistory.GetProperty("releasedAtUtc").GetDateTimeOffset(), historic.ReleasedAtUtc);
+        Assert.Equal(priorHistory.GetProperty("releasedById").GetString(), historic.ReleasedById);
+        Assert.Equal(priorHistory.GetProperty("name").GetString(), historic.NameSnapshot);
+        var removed = Assert.Single(rows, row => row.Id == firstId); Assert.NotNull(removed.ReleasedAtUtc); Assert.Equal(super.Id, removed.ReleasedById);
+        var finished = Assert.Single(rows, row => row.Id == secondId); Assert.NotNull(finished.ReleasedAtUtc); Assert.Equal(admin.Id, finished.ReleasedById);
+        Assert.NotNull((await db.EmployeeAssignments.AsNoTracking().SingleAsync(x => x.Id == oldId)).ReleasedAtUtc);
+        var releases = await db.AdminAuditEvents.AsNoTracking().Where(e => e.Action == "AssignmentReleased" && (e.ObjectId == firstId.ToString() || e.ObjectId == secondId.ToString())).ToListAsync();
+        Assert.Equal(2, releases.Count);
+        Assert.Equal(HttpStatusCode.NoContent, (await Exit(actor, order, await Version(actor, order), true)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Exit(actor, other, await Version(actor, other), false)).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task PausedCancellationAndCorrectionsCloseWithoutRestoringPriorAssignments()
+    {
+        var owner = await User("User"); var admin = await User("Admin");
+        using var actor = await Login(admin.Phone); using var customer = await Login(owner.Phone);
+        var cancelled = await Appointment(owner.Id); var corrected = await Appointment(owner.Id); var worker = await Employee("Worker");
+        using var a = await Assign(actor, cancelled, worker); using var b = await Assign(actor, corrected, worker);
+        var cancelledId = (await Body(a)).GetProperty("id").GetGuid(); var correctedId = (await Body(b)).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await Pause(actor, cancelled, await Version(actor, cancelled))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Exit(actor, cancelled, await Version(actor, cancelled), true)).StatusCode);
+        Assert.Empty((await actor.GetFromJsonAsync<JsonElement[]>($"{Path}?appointmentId={cancelled}&active=true"))!);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pause(actor, corrected, await Version(actor, corrected))).StatusCode);
+        var correction = new { version = await Version(actor, corrected), target = "AwaitingInspection", reason = "Correction", confirmed = true };
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync($"/api/admin/appointments/{corrected}/correct-status", correction)).StatusCode);
+        Assert.Empty((await actor.GetFromJsonAsync<JsonElement[]>($"{Path}?appointmentId={corrected}&active=true"))!);
+        Assert.Equal(HttpStatusCode.NoContent, (await customer.PostAsync($"/api/appointments/{corrected}/cancel", null)).StatusCode);
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var closed = await db.EmployeeAssignments.AsNoTracking().Where(x => x.Id == cancelledId || x.Id == correctedId).ToListAsync();
+        Assert.Equal(2, closed.Count); Assert.All(closed, row => Assert.NotNull(row.ReleasedAtUtc));
+        Assert.Equal(2, await db.EmployeeAssignments.CountAsync(x => x.AppointmentId == corrected || x.AppointmentId == cancelled));
+    }
+
+    [PostgresFact]
+    public async Task PauseAndAssignmentSerializeInBothOrdersWithoutLosingExistingWorkers()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var other = await User("Admin");
+        using var first = await Login(admin.Phone); using var second = await Login(other.Phone);
+        foreach (var assignFirst in new[] { true, false })
+        {
+            var order = await Appointment(owner.Id); var existingWorker = await Employee("Existing"); var newWorker = await Employee("New");
+            using var existing = await Assign(first, order, existingWorker); Assert.Equal(HttpStatusCode.Created, existing.StatusCode);
+            var existingId = (await Body(existing)).GetProperty("id").GetGuid(); var version = await Version(first, order);
+            await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await using var gate = new NpgsqlConnection(Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")); await gate.OpenAsync();
+            await using (var command = new NpgsqlCommand("SELECT pg_advisory_lock(735122)", gate)) await command.ExecuteNonQueryAsync();
+            await db.Database.ExecuteSqlRawAsync(assignFirst ? """
+                CREATE FUNCTION assignment_pause_gate_test() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN PERFORM pg_advisory_xact_lock(735122); RETURN NEW; END $$;
+                CREATE TRIGGER assignment_pause_gate_test BEFORE INSERT ON "EmployeeAssignments" FOR EACH ROW EXECUTE FUNCTION assignment_pause_gate_test();
+                """ : """
+                CREATE FUNCTION assignment_pause_gate_test() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN IF OLD."Status" = 2 AND NEW."Status" = 6 THEN PERFORM pg_advisory_xact_lock(735122); END IF; RETURN NEW; END $$;
+                CREATE TRIGGER assignment_pause_gate_test BEFORE UPDATE ON "Appointments" FOR EACH ROW EXECUTE FUNCTION assignment_pause_gate_test();
+                """);
+            Task<HttpResponseMessage>? leading = null; Task<HttpResponseMessage>? trailing = null;
+            try
+            {
+                leading = assignFirst ? Assign(first, order, newWorker) : Pause(first, order, version);
+                var waiting = false;
+                for (var i = 0; i < 150 && !waiting; i++)
+                {
+                    await using var check = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = 735122)", gate);
+                    waiting = (bool)(await check.ExecuteScalarAsync())!; if (!waiting) await Task.Delay(40);
+                }
+                Assert.True(waiting, "The leading request must reach the gate while holding the order lock.");
+                trailing = assignFirst ? Pause(second, order, version) : Assign(second, order, newWorker);
+                var blocked = false;
+                for (var i = 0; i < 150 && !blocked; i++)
+                {
+                    await using var check = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FROM \"Appointments\"%' AND query LIKE '%FOR UPDATE%')", gate);
+                    blocked = (bool)(await check.ExecuteScalarAsync())!; if (!blocked) await Task.Delay(40);
+                }
+                Assert.True(blocked, "The competing request must wait on the order lock.");
+                await using (var unlock = new NpgsqlCommand("SELECT pg_advisory_unlock(735122)", gate)) await unlock.ExecuteNonQueryAsync();
+                using var lead = await leading; using var trail = await trailing;
+                Assert.Equal(assignFirst ? HttpStatusCode.Created : HttpStatusCode.NoContent, lead.StatusCode);
+                Assert.Equal(assignFirst ? HttpStatusCode.NoContent : HttpStatusCode.Conflict, trail.StatusCode);
+                var active = await db.EmployeeAssignments.AsNoTracking().Where(x => x.AppointmentId == order && x.ReleasedAtUtc == null).ToListAsync();
+                Assert.Equal(assignFirst ? 2 : 1, active.Count); Assert.Contains(active, row => row.Id == existingId);
+                Assert.Equal(AppointmentStatus.Paused, (await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == order)).Status);
+            }
+            finally
+            {
+                await using (var unlock = new NpgsqlCommand("SELECT pg_advisory_unlock(735122)", gate)) await unlock.ExecuteNonQueryAsync();
+                if (leading is not null) await leading; if (trailing is not null) await trailing;
+                await db.Database.ExecuteSqlRawAsync(assignFirst
+                    ? "DROP TRIGGER assignment_pause_gate_test ON \"EmployeeAssignments\"; DROP FUNCTION assignment_pause_gate_test();"
+                    : "DROP TRIGGER assignment_pause_gate_test ON \"Appointments\"; DROP FUNCTION assignment_pause_gate_test();");
+            }
+            Assert.Equal(HttpStatusCode.NoContent, (await Exit(first, order, await Version(first, order), true)).StatusCode);
+        }
+    }
+
+    [PostgresFact]
+    public async Task ConcurrentReleaseAndPausedCancellationCloseEachAssignmentOnce()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var other = await User("SuperAdmin");
+        using var first = await Login(admin.Phone); using var second = await Login(other.Phone);
+        var order = await Appointment(owner.Id); var worker = await Employee("Worker");
+        using var assigned = await Assign(first, order, worker); var id = (await Body(assigned)).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await Pause(first, order, await Version(first, order))).StatusCode);
+        var results = await Task.WhenAll(Release(first, id), Exit(second, order, await Version(second, order), true));
+        using var release = results[0]; using var cancel = results[1];
+        Assert.Contains(release.StatusCode, new[] { HttpStatusCode.NoContent, HttpStatusCode.Conflict });
+        Assert.Equal(HttpStatusCode.NoContent, cancel.StatusCode);
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var saved = await db.EmployeeAssignments.AsNoTracking().SingleAsync(x => x.Id == id);
+        Assert.NotNull(saved.ReleasedAtUtc);
+        Assert.Equal(release.StatusCode == HttpStatusCode.NoContent ? admin.Id : other.Id, saved.ReleasedById);
+        var audit = Assert.Single(await db.AdminAuditEvents.AsNoTracking().Where(e => e.ObjectId == id.ToString() && e.Action == "AssignmentReleased").ToListAsync());
+        using var auditDetails = JsonDocument.Parse(audit.Details);
+        Assert.Equal(release.StatusCode != HttpStatusCode.NoContent, auditDetails.RootElement.GetProperty("automatic").GetBoolean());
+        Assert.Equal(AppointmentStatus.Cancelled, (await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == order)).Status);
+    }
 
     [PostgresFact]
     public async Task EmployeeDirectoryHttpShowsOnlyCurrentAssignmentsThroughLifecycleForBothAdminRoles()

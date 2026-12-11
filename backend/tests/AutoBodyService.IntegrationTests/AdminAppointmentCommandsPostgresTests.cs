@@ -846,9 +846,12 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         Assert.Equal(winningState, winningEvent.ToStatus);
         Assert.Equal(winningActor, winningEvent.ActorId);
         var audit = await db.AdminAuditEvents.AsNoTracking().Where(e => e.ObjectId == id.ToString()).ToListAsync();
-        Assert.Equal(3, audit.Count);
+        Assert.Equal(winningState == AppointmentStatus.InProgress ? 4 : 3, audit.Count);
         Assert.All(beforeAudit, eventId => Assert.Contains(audit, e => e.Id == eventId));
-        Assert.Equal(winningActor, Assert.Single(audit, e => !beforeAudit.Contains(e.Id)).ActorId);
+        var newAudit = audit.Where(e => !beforeAudit.Contains(e.Id)).ToArray();
+        Assert.All(newAudit, e => Assert.Equal(winningActor, e.ActorId));
+        Assert.Single(newAudit, e => e.Action == "AppointmentStatusChanged");
+        if (winningState == AppointmentStatus.InProgress) Assert.Single(newAudit, e => e.Action == "AppointmentRegistrationNumberChanged");
         foreach (var result in results) result.Dispose();
     }
 

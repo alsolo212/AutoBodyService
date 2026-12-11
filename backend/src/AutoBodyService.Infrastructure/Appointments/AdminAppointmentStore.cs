@@ -122,7 +122,8 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             if (mutation.Pause is { } pause) db.RepairPauses.Add(pause);
             if (restoredPause is not null) db.RepairPauses.Add(restoredPause);
             if (statusEvent.FromStatus == AppointmentStatus.Paused && activePause is not null) activePause.End(actorId, statusEvent.ChangedAtUtc);
-            if (statusEvent.FromStatus == AppointmentStatus.InProgress && statusEvent.ToStatus != AppointmentStatus.InProgress)
+            if (statusEvent.FromStatus is AppointmentStatus.InProgress or AppointmentStatus.Paused &&
+                statusEvent.ToStatus is not (AppointmentStatus.InProgress or AppointmentStatus.Paused))
             {
                 var activeAssignments = await db.EmployeeAssignments.Where(a => a.AppointmentId == id && a.ReleasedAtUtc == null).ToListAsync(cancellationToken);
                 foreach (var assignment in activeAssignments)

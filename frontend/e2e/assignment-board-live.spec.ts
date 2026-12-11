@@ -54,7 +54,7 @@ test('board copies an order to two workers, releases one and preserves customer 
       const plan = await fetch(`/api/admin/appointments/${id}/schedule`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, price: 100, start: today, durationDays: 1, inspectionPerformed: true }) });
       if (plan.status !== 204) throw new Error(`Plan: ${plan.status}`);
       for (const target of ['InProgress']) {
-        item = await details(); const response = await fetch(`/api/admin/appointments/${id}/transition`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, target, inspectionPerformed: true }) });
+        item = await details(); const response = await fetch(`/api/admin/appointments/${id}/transition`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, target, inspectionPerformed: true, registrationNumber: 'TEST-42' }) });
         if (response.status !== 204) throw new Error(`Transition: ${response.status}`);
       }
     }, { id: orders[0], today: setup.today });
@@ -79,10 +79,45 @@ test('board copies an order to two workers, releases one and preserves customer 
     await workerTwo.getByRole('button', { name: /Призначити/ }).focus(); await page.keyboard.press('Enter');
     expect((await secondAssignment).status()).toBe(201);
     await expect(workerOne.locator('.assigned-card')).toHaveCount(1); await expect(workerTwo.locator('.assigned-card')).toHaveCount(1); await expect(order).toBeVisible();
-    await page.screenshot({ path: '/tmp/autobody-assignment-board-after.png', fullPage: true });
+    const pause = await page.evaluate(async id => {
+      await fetch('/api/auth/antiforgery');
+      const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
+      const item = await (await fetch(`/api/appointments/${id}`)).json();
+      return (await fetch(`/api/admin/appointments/${id}/pause`, { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ version: item.version, reason: 'Очікуємо деталі', durationDays: 3, workplaceReleased: true }) })).status;
+    }, orders[0]);
+    expect(pause).toBe(204); await page.reload();
+    await expect(order).toHaveCount(0);
+    const deactivated = await page.evaluate(async employeeId => {
+      await fetch('/api/auth/antiforgery');
+      const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
+      const employee = await (await fetch(`/api/admin/employees/${employeeId}`)).json();
+      return (await fetch(`/api/admin/employees/${employeeId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ version: employee.version, isActive: false }) })).status;
+    }, setup.employees[1].id);
+    expect(deactivated).toBe(200); await page.reload();
+    await expect(workerTwo).toContainText('Неактивний працівник');
+    await expect(workerTwo.locator('select')).toBeDisabled();
+    for (const worker of [workerOne, workerTwo]) {
+      await expect(worker.locator('.assigned-card')).toContainText('Призупинено');
+      await expect(worker.locator('.assigned-card')).toHaveCSS('background-color', 'rgb(255, 245, 206)');
+      await expect(worker.locator('select').locator(`option[value="${orders[0]}"]`)).toHaveCount(0);
+    }
+    await page.screenshot({ path: '/tmp/autobody-assignment-board-paused-desktop.png', fullPage: true });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await expect(workerOne.locator('.assigned-card')).toContainText('Призупинено');
+    await expect(workerTwo.locator('.assigned-card')).toContainText('Призупинено');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: '/tmp/autobody-assignment-board-paused-mobile.png', fullPage: true });
     const released = page.waitForResponse(r => r.url().includes('/release') && r.request().method() === 'PATCH');
     await workerOne.getByRole('button', { name: /Зняти призначення/ }).click(); expect((await released).status()).toBe(204);
-    await expect(workerOne.locator('.assigned-card')).toHaveCount(0); await expect(workerTwo.locator('.assigned-card')).toHaveCount(1); await expect(order).toBeVisible();
+    await expect(workerOne.locator('.assigned-card')).toHaveCount(0); await expect(workerTwo.locator('.assigned-card')).toContainText('Призупинено');
+    const resumed = await page.evaluate(async id => {
+      await fetch('/api/auth/antiforgery');
+      const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
+      const item = await (await fetch(`/api/appointments/${id}`)).json();
+      return (await fetch(`/api/admin/appointments/${id}/resume`, { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ version: item.version }) })).status;
+    }, orders[0]);
+    expect(resumed).toBe(204); await page.setViewportSize({ width: 1440, height: 1200 }); await page.reload();
+    await expect(workerOne.locator('.assigned-card')).toHaveCount(0); await expect(workerTwo.locator('.assigned-card')).not.toContainText('Призупинено'); await expect(order).toBeVisible();
     // A separate API action assigns the same worker while the board remains stale.
     const concurrent = await page.evaluate(async ({ appointmentId, employeeId }) => {
       await fetch('/api/auth/antiforgery');
