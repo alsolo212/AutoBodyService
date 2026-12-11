@@ -42,6 +42,18 @@ describe('AuthService', () => {
     expect(request.request.body).toEqual({ currentPassword: 'old-test', newPassword: 'new-test' });
     request.flush(null);
   });
+  it('updates the session only after changing the phone and discards stale session reads', () => {
+    const user = { name: 'Test', phone: '+380000000000', roles: ['User'], mustChangePassword: false };
+    service.session.set(user);
+    service.getSession().subscribe(); const stale = http.expectOne('/api/auth/session');
+    service.changePhone(user.phone, '0000000001', 'password').subscribe();
+    http.expectOne('/api/auth/antiforgery').flush(null);
+    const request = http.expectOne('/api/auth/change-phone');
+    expect(request.request.body).toEqual({ expectedPhone: user.phone, newPhone: '0000000001', currentPassword: 'password' });
+    request.flush({ phone: '+380000000001' });
+    stale.flush(user);
+    expect(service.session()?.phone).toBe('+380000000001');
+  });
   it('defers a session check until password change has refreshed the cookie', () => {
     const user = { name: 'Test', phone: '+380000000000', roles: ['User'], mustChangePassword: false };
     service.changePassword('old-test', 'new-test').subscribe();

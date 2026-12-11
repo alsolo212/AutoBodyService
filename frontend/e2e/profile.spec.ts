@@ -9,6 +9,10 @@ for (const role of ['User', 'Admin', 'SuperAdmin']) {
     let updated: unknown;
     await page.route('**/api/auth/session', route => route.fulfill({ json: account([role]) }));
     await page.route('**/api/auth/antiforgery', route => route.fulfill({ status: 204 }));
+    await page.route('**/api/auth/change-phone', route => {
+      expect(route.request().postDataJSON()).toEqual({ expectedPhone: '+380000000000', newPhone: '0000000001', currentPassword: oldPassword });
+      return route.fulfill({ json: { phone: '+380000000001' } });
+    });
     // The mocked session must have matching notification access; a real 401 revokes it.
     await page.route('**/api/notifications', route => route.fulfill({ json: [] }));
     await page.route('**/api/profile', route => {
@@ -18,11 +22,16 @@ for (const role of ['User', 'Admin', 'SuperAdmin']) {
     await page.goto(role === 'User' ? '/account/profile' : '/admin/profile');
     await expect(page.getByRole('heading', { name: 'Мій профіль' })).toBeVisible();
     await expect(page.getByText('+380000000000')).toBeVisible();
-    await expect(page.getByText('Номер телефону змінюється через персонал СТО.')).toBeVisible();
+    await expect(page.getByText(/новий номер стане логіном/)).toBeVisible();
     await page.getByLabel('Ім’я').fill('  Нове ім’я  ');
     await page.getByRole('button', { name: 'Зберегти ім’я' }).click();
     await expect(page.getByRole('status')).toContainText('Ім’я збережено.');
     expect(updated).toEqual({ name: 'Нове ім’я' });
+    await page.getByLabel('Новий номер телефону').fill('0000000001');
+    await page.getByLabel('Пароль для підтвердження').fill(oldPassword);
+    await page.getByRole('button', { name: 'Змінити номер' }).click();
+    await expect(page.getByText('Номер телефону змінено.')).toBeVisible();
+    await expect(page.getByText('+380000000001')).toBeVisible();
     if (role !== 'User') {
       await page.route('**/api/health', route => route.fulfill({ json: { status: 'Healthy' } }));
       await page.getByRole('link', { name: 'Особистий кабінет' }).click();
@@ -30,6 +39,24 @@ for (const role of ['User', 'Admin', 'SuperAdmin']) {
     }
   });
 }
+
+test('phone form explains validation and server failures', async ({ page }) => {
+  let failure = 'invalid-password';
+  await page.route('**/api/auth/session', route => route.fulfill({ json: account(['User']) }));
+  await page.route('**/api/auth/antiforgery', route => route.fulfill({ status: 204 }));
+  await page.route('**/api/profile', route => route.fulfill({ json: { name: 'Тест', phone: '+380000000000' } }));
+  await page.route('**/api/auth/change-phone', route => route.fulfill({ status: failure === 'phone-taken' ? 409 : 400, json: { type: failure } }));
+  await page.goto('/account/profile');
+  await page.getByRole('button', { name: 'Змінити номер' }).click();
+  await expect(page.getByText('Вкажіть номер у форматі +380 або 0XXXXXXXXX.')).toBeVisible();
+  await page.getByLabel('Новий номер телефону').fill('0000000001');
+  await page.getByLabel('Пароль для підтвердження').fill(oldPassword);
+  await page.getByRole('button', { name: 'Змінити номер' }).click();
+  await expect(page.getByRole('alert')).toContainText('Невірний поточний пароль');
+  failure = 'phone-taken';
+  await page.getByRole('button', { name: 'Змінити номер' }).click();
+  await expect(page.getByRole('alert')).toContainText('Цей номер уже використовується');
+});
 
 test('profile name and password forms validate and display API errors', async ({ page }) => {
   await page.route('**/api/auth/session', route => route.fulfill({ json: account(['User']) }));

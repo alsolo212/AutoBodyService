@@ -6,7 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth';
 import { OwnProfile, ProfileService } from '../../core/profile';
-import { nameValidator } from '../auth/auth-validation';
+import { nameValidator, phoneValidator } from '../auth/auth-validation';
 import { AccountShell } from '../appointments/account-shell/account-shell';
 import { AdminShell } from '../../layout/admin-shell/admin-shell';
 import { PasswordForm } from './password-form';
@@ -18,7 +18,7 @@ import { PasswordForm } from './password-form';
 @if (loading()) { <p role="status">Завантажуємо профіль…</p> }
 @else if (loadError()) { <div class="auth-alert" role="alert">{{ loadError() }}</div><button class="button button--secondary" type="button" (click)="load()">Спробувати ще раз</button> }
 @else if (profile(); as item) {
-  <section class="profile-panel" [class.workspace-first-section]="isAdminArea" aria-labelledby="personal-details"><h2 id="personal-details">Особисті дані</h2><p>Номер телефону змінюється через персонал СТО.</p>
+  <section class="profile-panel" [class.workspace-first-section]="isAdminArea" aria-labelledby="personal-details"><h2 id="personal-details">Особисті дані</h2>
   @if (saveError()) { <div class="auth-alert" role="alert">{{ saveError() }}</div> }
   @if (saved()) { <div class="profile-success" role="status">Ім’я збережено.</div> }
   <form class="profile-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
@@ -26,18 +26,43 @@ import { PasswordForm } from './password-form';
     <div class="field"><span class="field__label">Номер телефону</span><p class="profile-phone">{{ item.phone }}</p></div>
     <button class="button button--primary" type="submit" [disabled]="saving()">{{ saving() ? 'Зберігаємо…' : 'Зберегти ім’я' }}</button>
   </form></section>
+  <section class="profile-panel" aria-labelledby="phone-heading"><h2 id="phone-heading">Зміна номера телефону</h2><p>Підтвердіть зміну поточним паролем. Після збереження новий номер стане логіном для входу. Інші активні сеанси завершаться.</p>
+    <form class="profile-form" [formGroup]="phoneForm" (ngSubmit)="changePhone()" novalidate>
+      @if (phoneError()) { <div class="auth-alert" role="alert">{{ phoneError() }}</div> }
+      @if (phoneSaved()) { <div class="profile-success" role="status">Номер телефону змінено.</div> }
+      <div class="field"><label class="field__label" for="new-phone">Новий номер телефону</label><input class="field__input" id="new-phone" type="tel" autocomplete="tel" maxlength="32" formControlName="newPhone" [attr.aria-invalid]="phoneInvalid('newPhone')" [attr.aria-describedby]="phoneInvalid('newPhone') ? 'new-phone-error' : null" />@if (phoneInvalid('newPhone')) { <p class="field__error" id="new-phone-error">Вкажіть номер у форматі +380 або 0XXXXXXXXX.</p> }</div>
+      <div class="field"><label class="field__label" for="phone-password">Пароль для підтвердження</label><input class="field__input" id="phone-password" type="password" autocomplete="current-password" maxlength="256" formControlName="currentPassword" [attr.aria-invalid]="phoneInvalid('currentPassword')" [attr.aria-describedby]="phoneInvalid('currentPassword') ? 'phone-password-error' : null" />@if (phoneInvalid('currentPassword')) { <p class="field__error" id="phone-password-error">Введіть поточний пароль.</p> }</div>
+      <button class="button button--primary" type="submit" [disabled]="auth.passwordChanging()">{{ phoneSaving() ? 'Зберігаємо…' : 'Змінити номер' }}</button>
+    </form></section>
   <section class="profile-panel" aria-labelledby="password-heading"><h2 id="password-heading">Зміна пароля</h2><p>Після зміни пароля інші активні сеанси завершаться.</p><app-password-form /></section>
 }
 </ng-template>` })
 export class Profile {
   private readonly fb = inject(NonNullableFormBuilder); private readonly profiles = inject(ProfileService);
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   readonly isAdminArea = inject(ActivatedRoute).snapshot.data['area'] === 'admin';
   readonly profile = signal<OwnProfile | null>(null); readonly loading = signal(false); readonly loadError = signal('');
   readonly saving = signal(false); readonly saved = signal(false); readonly saveError = signal('');
   readonly form = this.fb.group({ name: ['', [nameValidator, Validators.maxLength(200)]] });
+  readonly phoneForm = this.fb.group({ newPhone: ['', [Validators.required, phoneValidator]], currentPassword: ['', [Validators.required, Validators.maxLength(256)]] });
+  readonly phoneSaving = signal(false); readonly phoneSaved = signal(false); readonly phoneError = signal('');
   constructor() { this.load(); }
   nameInvalid() { return this.form.controls.name.touched && this.form.controls.name.invalid; }
+  phoneInvalid(name: 'newPhone' | 'currentPassword') { const field = this.phoneForm.controls[name]; return field.touched && field.invalid; }
+  changePhone() {
+    const profile = this.profile();
+    if (!profile || this.auth.passwordChanging()) return;
+    this.phoneForm.markAllAsTouched(); if (this.phoneForm.invalid) return;
+    const { newPhone, currentPassword } = this.phoneForm.getRawValue();
+    this.phoneSaving.set(true); this.phoneSaved.set(false); this.phoneError.set('');
+    this.auth.changePhone(profile.phone, newPhone, currentPassword).pipe(finalize(() => this.phoneSaving.set(false))).subscribe({
+      next: ({ phone }) => { this.profile.update(value => value ? { ...value, phone } : value); this.phoneForm.reset(); this.phoneSaved.set(true); },
+      error: (error: unknown) => {
+        const response = error instanceof HttpErrorResponse ? error : null;
+        this.phoneError.set(response?.status === 401 ? 'Сесію завершено. Увійдіть знову.' : response?.status === 429 ? 'Забагато спроб. Зачекайте та спробуйте ще раз.' : response?.error?.type === 'phone-taken' ? 'Цей номер уже використовується іншим обліковим записом.' : response?.error?.type === 'invalid-password' ? 'Невірний поточний пароль або обліковий запис тимчасово заблоковано.' : response?.error?.type === 'invalid-phone' ? 'Перевірте новий номер: він має бути правильним і відрізнятися від поточного.' : response?.status === 409 ? 'Дані облікового запису змінилися. Оновіть сторінку та повторіть спробу.' : 'Не вдалося змінити номер. Перевірте з’єднання та спробуйте ще раз.');
+      },
+    });
+  }
   load() {
     this.loading.set(true); this.loadError.set('');
     this.profiles.get().pipe(finalize(() => this.loading.set(false))).subscribe({

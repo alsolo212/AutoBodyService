@@ -147,6 +147,28 @@ public sealed class PostgresIdentityTests(PostgresIdentityFixture fixture) : IDi
     }
 
     [PostgresFact]
+    public async Task ConcurrentPhoneChangesToSameNumberHaveOneWinner()
+    {
+        var firstUser = await CreateUser(Phone()); var secondUser = await CreateUser(Phone());
+        var target = Phone();
+        using var firstClient = Client(); using var secondClient = Client();
+        await Login(firstClient, firstUser.PhoneNormalized); await Login(secondClient, secondUser.PhoneNormalized);
+        await Token(firstClient); await Token(secondClient);
+        var responses = await Task.WhenAll(
+            firstClient.PostAsJsonAsync("/api/auth/change-phone", new { expectedPhone = firstUser.PhoneNormalized, newPhone = target, currentPassword = Password }),
+            secondClient.PostAsJsonAsync("/api/auth/change-phone", new { expectedPhone = secondUser.PhoneNormalized, newPhone = target, currentPassword = Password }));
+        using var first = responses[0]; using var second = responses[1];
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var accounts = await db.Users.Where(user => user.Id == firstUser.Id || user.Id == secondUser.Id).ToListAsync();
+        Assert.Equal(2, accounts.Count);
+        Assert.Single(accounts, user => user.PhoneNormalized == target);
+        Assert.All(accounts, user => { Assert.Equal(user.PhoneNormalized, user.UserName); Assert.Equal(user.PhoneNormalized, user.NormalizedUserName); Assert.Equal(user.PhoneNormalized, user.PhoneNumber); });
+    }
+
+    [PostgresFact]
     public async Task PostgreSqlConstraintsRejectInvalidAndDuplicatePhones()
     {
         var phone = Phone();

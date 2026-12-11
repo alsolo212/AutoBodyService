@@ -62,6 +62,18 @@ export class AuthService {
         finalize(() => { this.passwordChanging.set(false); this.passwordChangeRevision.update(value => value + 1); this.passwordChanges.next('end'); }));
     });
   }
+  changePhone(expectedPhone: string, newPhone: string, currentPassword: string) {
+    return defer(() => {
+      this.passwordChanging.set(true);
+      this.passwordChangeRevision.update(value => value + 1);
+      this.passwordChanges.next('start');
+      return this.token().pipe(
+        switchMap(() => this.http.post<{ phone: string }>('/api/auth/change-phone', { expectedPhone, newPhone, currentPassword })),
+        tap(({ phone }) => { this.sessionRevision++; this.session.update(session => session ? { ...session, phone } : session); }),
+        finalize(() => { this.passwordChanging.set(false); this.passwordChangeRevision.update(value => value + 1); this.passwordChanges.next('end'); }),
+      );
+    });
+  }
   logout() {
     return this.token().pipe(
       switchMap(() => this.http.post<void>('/api/auth/logout', {})),

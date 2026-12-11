@@ -21,11 +21,11 @@ import { passwordValidator, passwordsMatch } from '../auth/auth-validation';
     <input class="field__input" id="confirm-new-password" type="password" autocomplete="new-password" formControlName="confirmPassword" [attr.aria-invalid]="confirmInvalid()" [attr.aria-describedby]="confirmInvalid() ? 'confirm-new-password-error' : null" />
     @if (confirmInvalid()) { <p class="field__error" id="confirm-new-password-error">Паролі мають збігатися.</p> }
   </div>
-  <button class="button button--primary" type="submit" [disabled]="loading()">{{ loading() ? 'Зберігаємо…' : 'Змінити пароль' }}</button>
+  <button class="button button--primary" type="submit" [disabled]="loading() || auth.passwordChanging()">{{ loading() ? 'Зберігаємо…' : 'Змінити пароль' }}</button>
 </form>` })
 export class PasswordForm {
   private readonly fb = inject(NonNullableFormBuilder);
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   readonly forced = input(false);
   readonly changed = output<void>();
   readonly loading = signal(false); readonly error = signal(''); readonly success = signal(false);
@@ -33,7 +33,7 @@ export class PasswordForm {
   invalid(name: 'currentPassword' | 'password') { const field = this.form.controls[name]; return field.touched && field.invalid; }
   confirmInvalid() { const field = this.form.controls.confirmPassword; return field.touched && (field.invalid || this.form.hasError('mismatch')); }
   submit() {
-    if (this.loading()) return;
+    if (this.loading() || this.auth.passwordChanging()) return;
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const { currentPassword, password } = this.form.getRawValue();

@@ -84,6 +84,28 @@ public sealed class AuthController(SignInManager<ApplicationUser> signIn, UserMa
         return NoContent();
     }
 
+    [HttpPost("change-phone")]
+    [Authorize]
+    public async Task<IActionResult> ChangePhone(ChangePhoneRequest request)
+    {
+        var id = users.GetUserId(User);
+        if (id is null) return Unauthorized();
+        var result = await profiles.ChangePhoneAsync(id, request.ExpectedPhone, request.NewPhone, request.CurrentPassword);
+        if (result == PhoneChangeResult.NotFound) return Unauthorized();
+        if (result == PhoneChangeResult.Conflict)
+            return Conflict(new ProblemDetails { Status = 409, Title = "Account has changed. Please sign in again.", Type = "account-changed" });
+        if (result == PhoneChangeResult.PhoneTaken)
+            return Conflict(new ProblemDetails { Status = 409, Title = "Phone number is already in use.", Type = "phone-taken" });
+        if (result == PhoneChangeResult.InvalidPhone)
+            return BadRequest(new ProblemDetails { Status = 400, Title = "Phone number is invalid or unchanged.", Type = "invalid-phone" });
+        if (result == PhoneChangeResult.InvalidPassword)
+            return BadRequest(new ProblemDetails { Status = 400, Title = "Current password is incorrect or account is locked.", Type = "invalid-password" });
+        var user = await users.FindByIdAsync(id);
+        if (user is null || user.IsBlocked) return Unauthorized();
+        await signIn.RefreshSignInAsync(user);
+        return Ok(new PhoneChangeResponse(user.PhoneNormalized));
+    }
+
     [HttpPost("logout")]
     [Authorize]
     public async Task<IActionResult> Logout([FromServices] SessionRevocations revocations, [FromServices] IOptionsMonitor<CookieAuthenticationOptions> cookieOptions)
@@ -135,3 +157,14 @@ public sealed record ChangePasswordRequest
     [Required, StringLength(256)] public required string CurrentPassword { get; init; }
     [Required, StringLength(256)] public required string NewPassword { get; init; }
 }
+
+/// <summary>Phone change confirmed with the current password and observed profile phone.</summary>
+public sealed record ChangePhoneRequest
+{
+    [Required, StringLength(13)] public required string ExpectedPhone { get; init; }
+    [Required, StringLength(32)] public required string NewPhone { get; init; }
+    [Required, StringLength(256)] public required string CurrentPassword { get; init; }
+}
+
+/// <summary>The normalized phone number now used for sign-in.</summary>
+public sealed record PhoneChangeResponse(string Phone);
