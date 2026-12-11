@@ -11,7 +11,7 @@ import { BoardSnapshot, BoardState } from './board-state';
 import { AuthService } from '../../../core/auth';
 
 const statuses: AppointmentStatus[] = ['AwaitingInspection', 'Scheduled', 'InProgress', 'Paused', 'AwaitingPayment', 'Completed', 'Cancelled'];
-const card = (status: AppointmentStatus, id = status): AdminBoardCard => ({ id, customerName: 'Клієнт', make: 'Марка', model: 'Авто', vin: '1HGCM82633A123456', inspectionStartUtc: '2026-01-01T10:00:00Z', inspectionStartLocal: '2026-01-01T12:00:00+02:00', status, repairPlan: null, version: 42 });
+const card = (status: AppointmentStatus, id: string = status): AdminBoardCard => ({ id, customerName: 'Клієнт', make: 'Марка', model: 'Авто', vin: '1HGCM82633A123456', registrationNumber: 'TEST-42', inspectionStartUtc: '2026-01-01T10:00:00Z', inspectionStartLocal: '2026-01-01T12:00:00+02:00', status, repairPlan: null, version: 42 });
 
 describe('administrative board', () => {
   let http: HttpTestingController;
@@ -62,6 +62,20 @@ describe('administrative board', () => {
       expect(component.canEnter(drag, column)).toBe(component.next(from) === to);
     }
     drop(component, card('Scheduled'), 'Scheduled', 'Completed');
+    http.expectNone('/api/auth/antiforgery');
+  });
+
+  it('shows a registration number only when present and routes both start actions to number entry', () => {
+    const missing = { ...card('Scheduled', 'missing'), registrationNumber: null };
+    const present = card('Scheduled', 'present');
+    const fixture = create([missing, present]); const component = fixture.componentInstance;
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    expect(fixture.nativeElement.querySelector('[data-card-id="present"]').textContent).toContain('TEST-42');
+    expect(fixture.nativeElement.querySelector('[data-card-id="missing"]').textContent).not.toContain('Номер:');
+    component.advance(missing);
+    expect(navigate).toHaveBeenCalledWith(['/admin/appointments', 'missing'], { queryParams: { action: 'start', version: 42 } });
+    drop(component, missing, 'Scheduled', 'InProgress');
+    expect(navigate).toHaveBeenCalledTimes(2);
     http.expectNone('/api/auth/antiforgery');
   });
 

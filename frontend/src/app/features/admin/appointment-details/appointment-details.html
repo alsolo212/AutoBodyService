@@ -38,9 +38,12 @@
           <div><dt>Телефон</dt><dd><a class="phone" [href]="'tel:' + item.customerPhone">{{ item.customerPhone }}</a> <button class="inline-button" type="button" (click)="copy(item.customerPhone, 'phone')">Копіювати телефон</button>@if (copyMessage() && copyLocation() === 'phone') { <span role="status">{{ copyMessage() }}</span> }</dd></div>
           <div><dt>Автомобіль</dt><dd>{{ item.make }} {{ item.model }}</dd></div>
           @if (item.vin) { <div><dt>VIN</dt><dd>{{ item.vin }}</dd></div> }
+          @if (item.registrationNumber) { <div><dt>Номер автомобіля</dt><dd>{{ item.registrationNumber }}</dd></div> }
           <div><dt>Огляд за Києвом</dt><dd><time [attr.datetime]="item.inspectionStartUtc">{{ format(item.inspectionStartUtc) }}</time></dd></div>
           <div class="full"><dt>Опис проблеми</dt><dd class="problem">{{ item.problemDescription }}</dd></div>
         </dl>
+        @if (!editingRegistration()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="editRegistration()">{{ item.registrationNumber ? 'Змінити номер автомобіля' : 'Додати номер автомобіля' }}</button> }
+        @else { <form class="profile-form" (ngSubmit)="saveRegistration()"><div class="field"><label class="field__label" for="registration-edit">Номер автомобіля</label><input class="field__input" id="registration-edit" maxlength="32" [formControl]="registrationNumber" /><span class="field__hint">Допустимі іноземні та нестандартні номери. Очистіть поле, щоб видалити номер.</span></div><div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Зберегти номер</button><button class="button button--secondary" type="button" (click)="editingRegistration.set(false)">Закрити</button></div></form> }
       </section>
 
       <section class="profile-panel" aria-labelledby="plan-heading"><div class="section-heading"><div><h2 id="plan-heading">Вартість і терміни</h2><p>Узгоджуються з клієнтом після огляду.</p></div>
@@ -60,6 +63,7 @@
               @else { <p>Відповідного періоду протягом року не знайдено.</p> }
             } @else if (availabilityError()) { <p class="field__error" role="alert">{{ availabilityError() }}</p> } @else { <p role="status">Перевіряємо доступність…</p> }
             <div class="field"><label class="field__label" for="schedule-price">Орієнтовна вартість, ₴</label><input class="field__input" id="schedule-price" type="text" inputmode="decimal" formControlName="price" /></div>
+            <div class="field"><label class="field__label" for="schedule-registration">Номер автомобіля (необов’язково)</label><input class="field__input" id="schedule-registration" maxlength="32" formControlName="registrationNumber" /><span class="field__hint">Можна вказати іноземний або нестандартний номер.</span></div>
             @if (item.repairPlan) { <div class="field"><label class="field__label" for="schedule-price-reason">Причина зміни вартості (якщо змінилася)</label><textarea id="schedule-price-reason" class="field__input" maxlength="1000" [formControl]="priceReason"></textarea></div> }
             <label class="check"><input type="checkbox" formControlName="inspectionPerformed" /> Підтверджую, що огляд проведено і умови погоджено</label>
             @if (planError()) { <p class="field__error" role="alert">{{ planError() }}</p> }
@@ -95,6 +99,7 @@
 
       @if (nextStatus(); as next) { <section class="profile-panel" aria-labelledby="next-heading"><h2 id="next-heading" tabindex="-1">Наступний етап</h2><p>Доступний перехід: {{ status(item.status) }} → {{ status(next) }}.</p>
         <form class="profile-form" [formGroup]="transitionForm" (ngSubmit)="requestAdvance()">
+          @if (item.status === 'Scheduled' && !item.registrationNumber) { <div class="field"><label class="field__label" for="transition-registration">Номер автомобіля (обов’язково)</label><input class="field__input" id="transition-registration" maxlength="32" formControlName="registrationNumber" /><span class="field__hint">Можна вказати іноземний або нестандартний номер.</span></div> }
           @if (next === 'Completed') { <fieldset><legend>Підтвердіть обидва факти</legend><label class="check"><input type="checkbox" formControlName="paymentReceived" /> Оплату отримано</label><label class="check"><input type="checkbox" formControlName="vehicleHandedOver" /> Автомобіль передано клієнту</label></fieldset> }
           <button class="button button--primary" type="submit" [disabled]="saving()">{{ item.status === 'Paused' ? 'Відновити роботу' : next === 'Scheduled' ? 'Запланувати ремонт' : 'Перевести: ' + status(next) }}</button>
         </form>

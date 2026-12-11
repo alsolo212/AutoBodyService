@@ -33,7 +33,7 @@ test('board uses real guarded transitions, server pages and confirmation forms',
     }
     for (const id of ids.slice(0, 2)) {
       let item = await (await fetch(`/api/appointments/${id}`)).json();
-      const plan = await fetch(`/api/admin/appointments/${id}/schedule`, { method: 'POST', headers: headers(), body: JSON.stringify({ version: item.version, price: 1200, start: today, durationDays: 1, inspectionPerformed: true }) });
+      const plan = await fetch(`/api/admin/appointments/${id}/schedule`, { method: 'POST', headers: headers(), body: JSON.stringify({ version: item.version, price: 1200, start: today, durationDays: 1, inspectionPerformed: true, registrationNumber: 'TEST-42' }) });
       if (plan.status !== 204) throw new Error(`Plan: ${plan.status}`);
     }
     return ids;
@@ -49,6 +49,7 @@ test('board uses real guarded transitions, server pages and confirmation forms',
   await expect(page.locator(`[data-card-id="${ids[2]}"]`)).toHaveCount(0);
   await page.getByRole('button', { name: 'Попередня сторінка: Очікує огляду' }).click();
   await expect(page.locator(`[data-card-id="${ids[2]}"]`)).toBeVisible();
+  await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
   await page.getByLabel('Статус', { exact: true }).selectOption('Scheduled');
   await page.getByRole('button', { name: 'Застосувати' }).click();
   await expect(page.locator('[data-status="AwaitingInspection"]')).toContainText('Статус відфільтровано.');
@@ -56,6 +57,7 @@ test('board uses real guarded transitions, server pages and confirmation forms',
   await expect(page.locator(`[data-card-id="${ids[0]}"]`)).toBeVisible();
   await page.getByLabel('Статус', { exact: true }).selectOption('');
   await page.getByRole('button', { name: 'Застосувати' }).click();
+  await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
   await expect(page.locator('[data-status="AwaitingInspection"]').locator(`[data-card-id="${ids[2]}"]`)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Застосувати' })).toBeEnabled();
   await expect(page.locator(`[data-card-id="${ids[0]}"]`)).toBeVisible();
@@ -63,6 +65,7 @@ test('board uses real guarded transitions, server pages and confirmation forms',
   let requests = 0;
   page.on('request', request => { if (request.url().endsWith('/transition')) requests++; });
   const scheduled = page.locator('[data-status="Scheduled"]');
+  await expect(scheduled.locator(`[data-card-id="${ids[0]}"]`)).toContainText('TEST-42');
   const drag = async (id: string, targetStatus: string) => {
     const source = page.locator(`[data-card-id="${id}"] .drag-handle`);
     const target = page.locator(`[data-status="${targetStatus}"]`);
@@ -188,8 +191,16 @@ test('board uses real guarded transitions, server pages and confirmation forms',
   }
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: 'Ручний зв’язок' })).toBeVisible();
-  await expect(page.locator('.contact-entry').filter({ hasText: 'Board0' })).toHaveCount(0);
-  await expect(page.locator('.contact-entry').filter({ hasText: 'Board2' })).toHaveCount(0);
+  const contactPages = page.getByRole('navigation', { name: 'Сторінки завдань зв’язку' });
+  for (let pageIndex = 0; pageIndex < 10; pageIndex++) {
+    await expect(page.locator('.contact-entry').filter({ hasText: 'Board0' })).toHaveCount(0);
+    await expect(page.locator('.contact-entry').filter({ hasText: 'Board2' })).toHaveCount(0);
+    if (await page.locator('.contact-entry').filter({ hasText: 'Board3' }).count()) break;
+    const nextPage = contactPages.getByRole('button', { name: 'Наступні' });
+    if (!(await nextPage.isEnabled())) break;
+    const response = page.waitForResponse(r => r.url().includes('/api/admin/dashboard/contacts') && r.request().method() === 'GET');
+    await nextPage.click(); await response;
+  }
   await expect(page.locator('.contact-entry').filter({ hasText: 'Board3' }).first()).toBeVisible();
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/admin/appointments');

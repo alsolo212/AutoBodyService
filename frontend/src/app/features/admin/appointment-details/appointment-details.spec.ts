@@ -56,13 +56,13 @@ describe('administrative appointment details', () => {
     const preview = http.expectOne(r => r.url === '/api/admin/repair-capacity/preview');
     const start = preview.request.params.get('start')!;
     preview.flush({ today: start, latestStart: '2099-01-01', nearestStart: start, finish: '2099-01-02', fits: true });
-    component.scheduleForm.patchValue({ price: '9007199254740993.01', inspectionPerformed: true });
+    component.scheduleForm.patchValue({ price: '9007199254740993.01', inspectionPerformed: true, registrationNumber: 'TEST-42' });
     vi.advanceTimersByTime(200);
     http.expectNone(r => r.url === '/api/admin/repair-capacity/preview');
     component.schedule(); token();
     const request = http.expectOne('/api/admin/appointments/order-1/schedule');
     expect(request.request.body).toContain('"price":9007199254740993.01');
-    expect(JSON.parse(request.request.body)).toMatchObject({ version: 41, start, durationDays: 1, inspectionPerformed: true });
+    expect(JSON.parse(request.request.body)).toMatchObject({ version: 41, start, durationDays: 1, inspectionPerformed: true, registrationNumber: 'TEST-42' });
     request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'Scheduled', version: 42, repairPlan: plan });
     http.expectNone('/api/admin/appointments/order-1/transition');
   });
@@ -191,7 +191,7 @@ describe('administrative appointment details', () => {
   });
 
   it('asks for confirmation before a direct status transition and ignores cancellation', () => {
-    const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan }); const component = fixture.componentInstance;
+    const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan, registrationNumber: 'TEST-42' }); const component = fixture.componentInstance;
     const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="detail-transition-title"]') as HTMLDialogElement;
     dialog.showModal = vi.fn(); component.requestAdvance(); expect(dialog.showModal).toHaveBeenCalledOnce();
     http.expectNone('/api/auth/antiforgery'); component.pendingTransition.set(null);
@@ -200,6 +200,28 @@ describe('administrative appointment details', () => {
     const request = http.expectOne('/api/admin/appointments/order-1/transition');
     expect(request.request.body).toMatchObject({ target: 'InProgress', version: 41 });
     request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', repairPlan: plan, version: 42 });
+  });
+
+  it('requires a number before starting and sends it with the displayed version', () => {
+    const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan, registrationNumber: null });
+    const component = fixture.componentInstance;
+    component.requestAdvance();
+    expect(component.actionError()).toContain('Вкажіть номер автомобіля');
+    http.expectNone('/api/auth/antiforgery');
+    component.transitionForm.controls.registrationNumber.setValue(' TEST-Ä 42 ');
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="detail-transition-title"]') as HTMLDialogElement;
+    dialog.showModal = vi.fn(); component.requestAdvance(); component.confirmAdvance(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/transition');
+    expect(request.request.body).toMatchObject({ version: 41, target: 'InProgress', registrationNumber: 'TEST-Ä 42' });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', repairPlan: plan, registrationNumber: 'TEST-Ä 42', version: 42 });
+  });
+
+  it('sends a number correction with the order version', () => {
+    const fixture = create({ ...base, registrationNumber: 'OLD' }); const component = fixture.componentInstance;
+    component.editRegistration(); component.registrationNumber.setValue(' NEW-42 '); component.saveRegistration(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/registration-number');
+    expect(request.request.body).toEqual({ version: 41, registrationNumber: 'NEW-42' });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, registrationNumber: 'NEW-42', version: 42 });
   });
 
   it('sends the exact decimal literal and rejects values outside decimal precision', () => {
@@ -291,7 +313,7 @@ describe('administrative appointment details', () => {
     const fixture = TestBed.createComponent(AppointmentDetailsAdmin); fixture.detectChanges();
     http.expectOne('/api/appointments/order-1').flush(null, { status: 500, statusText: 'Error' }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Не вдалося завантажити замовлення');
-    fixture.componentInstance.load(); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'Scheduled', repairPlan: plan }); fixture.detectChanges();
+    fixture.componentInstance.load(); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'Scheduled', repairPlan: plan, registrationNumber: 'TEST-42' }); fixture.detectChanges();
     fixture.componentInstance.advance(); token();
     http.expectOne('/api/admin/appointments/order-1/transition').flush(null, { status: 403, statusText: 'Forbidden' }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Доступ заборонено');

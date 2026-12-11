@@ -60,11 +60,13 @@ export class AppointmentDetailsAdmin {
     start: ['', Validators.required], startOffset: [''],
     finish: ['', Validators.required], finishOffset: [''], inspectionPerformed: [false],
   });
-  readonly scheduleForm = this.fb.group({ start: ['', Validators.required], durationDays: [1, [Validators.required, Validators.min(1)]], price: ['', exactPrice], inspectionPerformed: [false] });
+  readonly scheduleForm = this.fb.group({ start: ['', Validators.required], durationDays: [1, [Validators.required, Validators.min(1)]], price: ['', exactPrice], inspectionPerformed: [false], registrationNumber: ['', Validators.maxLength(32)] });
   readonly availability = signal<RepairPreview | null>(null);
   readonly availabilityError = signal('');
   private readonly previewRequests = new Subject<{ start: string; duration: number; recommend: boolean }>();
-  readonly transitionForm = this.fb.group({ inspectionPerformed: [false], paymentReceived: [false], vehicleHandedOver: [false] });
+  readonly transitionForm = this.fb.group({ inspectionPerformed: [false], paymentReceived: [false], vehicleHandedOver: [false], registrationNumber: ['', Validators.maxLength(32)] });
+  readonly registrationNumber = this.fb.control('', Validators.maxLength(32));
+  readonly editingRegistration = signal(false);
   readonly cancelForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]] });
   readonly pauseForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], durationDays: [1, [Validators.required, Validators.min(1)]], workplaceReleased: [false] });
   readonly customerAgreed = this.fb.control(false);
@@ -173,7 +175,7 @@ export class AppointmentDetailsAdmin {
     this.editingPlan.set(true); this.planError.set(''); this.customerAgreed.setValue(false); this.priceReason.reset();
     if (this.item()?.status === 'AwaitingInspection') {
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-      this.scheduleForm.reset({ start: today, durationDays: 1, price: this.item()?.repairPlan?.agreedPriceExact ?? '', inspectionPerformed: false }, { emitEvent: false });
+      this.scheduleForm.reset({ start: today, durationDays: 1, price: this.item()?.repairPlan?.agreedPriceExact ?? '', inspectionPerformed: false, registrationNumber: this.item()?.registrationNumber ?? '' }, { emitEvent: false });
       this.availability.set(null); this.previewRequests.next({ start: today, duration: 1, recommend: true });
     }
   }
@@ -185,6 +187,12 @@ export class AppointmentDetailsAdmin {
     } else this.availabilityError.set('Оберіть дату та додатну цілу тривалість.');
   }
   useNearest() { const date = this.availability()?.nearestStart; if (date) this.scheduleForm.controls.start.setValue(date); }
+  editRegistration() { this.registrationNumber.setValue(this.item()?.registrationNumber ?? ''); this.editingRegistration.set(true); }
+  saveRegistration() {
+    const item = this.item(); if (!item || this.saving()) return;
+    if (this.registrationNumber.invalid || /[\x00-\x1f\x7f-\x9f]/.test(this.registrationNumber.value)) { this.actionError.set('Перевірте номер автомобіля (до 32 символів, без керівних символів).'); return; }
+    this.run(this.api.setRegistrationNumber(this.id, item.version, this.registrationNumber.value.trim() || null), 'Номер автомобіля збережено.', () => this.editingRegistration.set(false));
+  }
   schedule() {
     const item = this.item(); if (!item || this.saving()) return;
     this.scheduleForm.markAllAsTouched();
@@ -274,6 +282,9 @@ export class AppointmentDetailsAdmin {
   }
   requestCorrection() {
     const item = this.item(), value = this.correctionForm.getRawValue();
+    if (item?.status === 'Scheduled' && value.target === 'InProgress' && !item.registrationNumber) {
+      this.actionError.set('Перед поверненням у роботу додайте номер автомобіля в деталях замовлення.'); return;
+    }
     if (!item || !value.target || !this.correctionTargets().includes(value.target) || !value.reason.trim() || this.correctionForm.invalid || (item.status === 'Cancelled' && !value.slot)) {
       this.actionError.set('Оберіть допустимий статус, вкажіть причину та, для відновлення, вільний час огляду.'); return;
     }
@@ -290,12 +301,19 @@ export class AppointmentDetailsAdmin {
     const facts = this.transitionForm.getRawValue();
     if (target === 'Scheduled') { this.editPlan(); return; }
     if (target === 'Completed' && (!facts.paymentReceived || !facts.vehicleHandedOver)) { this.actionError.set('Підтвердіть оплату і передачу автомобіля клієнту.'); return; }
-    const command: TransitionChange = { version: item.version, target, ...facts };
+    if (item.status === 'Scheduled' && target === 'InProgress' && !item.registrationNumber && (!facts.registrationNumber.trim() || this.transitionForm.controls.registrationNumber.invalid)) {
+      this.actionError.set('Вкажіть номер автомобіля перед початком ремонту.'); return;
+    }
+    const command: TransitionChange = { version: item.version, target, inspectionPerformed: facts.inspectionPerformed, paymentReceived: facts.paymentReceived, vehicleHandedOver: facts.vehicleHandedOver,
+      ...(item.status === 'Scheduled' && !item.registrationNumber ? { registrationNumber: facts.registrationNumber.trim() } : {}) };
     this.run(item.status === 'Paused' ? this.api.resume(this.id, item.version) : this.api.transition(this.id, command), 'Статус замовлення оновлено.');
   }
   requestAdvance() {
     const target = this.nextStatus(), item = this.item();
     if (!item || !target || this.saving()) return;
+    if (item.status === 'Scheduled' && !item.registrationNumber && (!this.transitionForm.controls.registrationNumber.value.trim() || this.transitionForm.controls.registrationNumber.invalid)) {
+      this.actionError.set('Вкажіть номер автомобіля перед початком ремонту.'); return;
+    }
     if (target === 'InProgress' || target === 'AwaitingPayment') {
       this.pendingTransition.set({ id: this.id, version: item.version, target });
       this.transitionDialog()?.open();
@@ -363,6 +381,7 @@ export class AppointmentDetailsAdmin {
       || (action === 'schedule' && item.status === 'AwaitingInspection' && !!item.repairPlan)
       || (action === 'complete' && item.status === 'AwaitingPayment')
       || (action === 'resume' && item.status === 'Paused')
+      || (action === 'start' && item.status === 'Scheduled')
       || (action === 'cancel' && this.canCancel());
     if (!allowed) { this.conflict.set(true); return; }
     if (action === 'plan' || action === 'schedule') this.editPlan();
@@ -370,11 +389,11 @@ export class AppointmentDetailsAdmin {
     afterNextRender(() => {
       if (this.id !== id || this.item()?.version !== item.version) return;
       if (action === 'cancel') this.openCancel();
-      else this.document.getElementById(action === 'plan' || action === 'schedule' ? 'schedule-start' : 'next-heading')?.focus();
+      else this.document.getElementById(action === 'plan' || action === 'schedule' ? 'schedule-start' : action === 'start' && !item.registrationNumber ? 'transition-registration' : 'next-heading')?.focus();
     }, { injector: this.injector });
   }
   private resetForms(item: AdminAppointment) {
-    this.fillPlan(item); this.transitionForm.reset(); this.cancelForm.reset(); this.planError.set(''); this.cancelError.set('');
+    this.fillPlan(item); this.transitionForm.reset(); this.cancelForm.reset(); this.editingRegistration.set(false); this.planError.set(''); this.cancelError.set('');
     const reason: ContactReason = item.status === 'Scheduled' || item.status === 'InProgress' ? 'Agreement' : item.status === 'AwaitingPayment' ? 'ReadyForPayment' : 'NewAppointment';
     this.contactForm.setValue({ reason });
   }

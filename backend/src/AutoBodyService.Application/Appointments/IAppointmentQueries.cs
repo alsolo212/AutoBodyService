@@ -44,7 +44,7 @@ public sealed record AdminAppointmentDetails(Guid Id, string? Vin, string Make, 
     IReadOnlyList<AdminStatusHistory> History, AgreedRepairDetails? RepairPlan, IReadOnlyList<AppointmentParticipant> Participants, uint Version,
     AdminPaymentConfirmation? PaymentConfirmation, IReadOnlyList<AdminManualContact> ManualContacts, IReadOnlyList<AdminAssignmentDetails> Assignments,
     AdminPauseDetails? ActivePause = null, bool DateConflict = false, DateOnly? AlternativeStart = null, IReadOnlyList<AdminPauseHistory>? PauseHistory = null,
-    IReadOnlyList<AdminPaymentConfirmation>? PaymentHistory = null, IReadOnlyList<PriceChangeDetails>? PriceChanges = null);
+    IReadOnlyList<AdminPaymentConfirmation>? PaymentHistory = null, IReadOnlyList<PriceChangeDetails>? PriceChanges = null, string? RegistrationNumber = null);
 
 public interface IAppointmentQueries
 {

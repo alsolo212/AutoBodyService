@@ -12,7 +12,7 @@
         @for (order of orders(); track order.id) {
           <article class="order-card" cdkDrag [cdkDragData]="order" [cdkDragDisabled]="saving()" [attr.data-order-id]="order.id">
             <div class="order-top"><span>{{ order.customerName }}</span><span class="drag-handle" cdkDragHandle aria-hidden="true" title="Перетягнути до працівника">⠿</span></div>
-            <h3><a [routerLink]="['/admin/appointments', order.id]">{{ order.make }} {{ order.model }}</a></h3>@if (order.vin) { <p>VIN {{ order.vin }}</p> }
+            <h3><a [routerLink]="['/admin/appointments', order.id]">{{ order.make }} {{ order.model }}</a></h3>@if (order.registrationNumber) { <p>Номер: {{ order.registrationNumber }}</p> }@if (order.vin) { <p>VIN {{ order.vin }}</p> }
           </article>
         } @empty { <p class="empty">Замовлень у роботі немає.</p> }
       </div>
@@ -25,7 +25,7 @@
             <div class="worker-drop" cdkDropList [cdkDropListData]="employee" [cdkDropListEnterPredicate]="canDrop" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="dropped($event)">
               @for (assignment of assignmentsFor(employee.id); track assignment.id) {
                 @if (order(assignment.appointmentId); as car) {
-                  <article class="assigned-card" [attr.data-assignment-id]="assignment.id"><a [routerLink]="['/admin/appointments', car.id]">{{ car.make }} {{ car.model }}</a><span>{{ car.customerName }}</span><button class="button button--secondary" type="button" [disabled]="saving()" [attr.aria-label]="'Зняти призначення: ' + car.make + ' ' + car.model + ', ' + employee.fullName" (click)="release(assignment)">Зняти</button></article>
+                  <article class="assigned-card" [attr.data-assignment-id]="assignment.id"><a [routerLink]="['/admin/appointments', car.id]">{{ car.make }} {{ car.model }}</a>@if (car.registrationNumber) { <span>Номер: {{ car.registrationNumber }}</span> }<span>{{ car.customerName }}</span><button class="button button--secondary" type="button" [disabled]="saving()" [attr.aria-label]="'Зняти призначення: ' + car.make + ' ' + car.model + ', ' + employee.fullName" (click)="release(assignment)">Зняти</button></article>
                 }
               } @empty { <p class="empty">Немає активних призначень.</p> }
             </div>

@@ -83,7 +83,7 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         if (actor is null) return Unauthorized();
         if (!ExactDecimal.TryNonnegative(request.Price, out var price)) return BadRequest();
         return Result(await commands.ScheduleAsync(id, request.Version!.Value, actor,
-            new(request.Start!.Value, request.DurationDays!.Value, price, request.InspectionPerformed == true, request.PriceReason), cancellationToken));
+            new(request.Start!.Value, request.DurationDays!.Value, price, request.InspectionPerformed == true, request.PriceReason, request.RegistrationNumber), cancellationToken));
     }
 
     [HttpPost("{id:guid}/transition")]
@@ -91,8 +91,17 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actor is null) return Unauthorized();
-        var command = new TransitionCommand(request.Target!.Value, request.InspectionPerformed == true, request.PaymentReceived == true, request.VehicleHandedOver == true);
+        var command = new TransitionCommand(request.Target!.Value, request.InspectionPerformed == true, request.PaymentReceived == true, request.VehicleHandedOver == true, request.RegistrationNumber);
         return Result(await commands.TransitionAsync(id, request.Version!.Value, actor, command, cancellationToken));
+    }
+
+    /// <summary>Correct the vehicle registration number using the current order version.</summary>
+    [HttpPut("{id:guid}/registration-number")]
+    public async Task<IActionResult> SetRegistrationNumber(Guid id, RegistrationNumberRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        return Result(await commands.SetRegistrationNumberAsync(id, request.Version!.Value, actor, request.RegistrationNumber, cancellationToken));
     }
 
     /// <summary>Pause a repair and record its expected return and workspace state.</summary>
@@ -193,6 +202,7 @@ public sealed record ScheduleRepairRequest
     public JsonElement Price { get; init; }
     [Required] public required bool? InspectionPerformed { get; init; }
     [StringLength(1000)] public string? PriceReason { get; init; }
+    [StringLength(32)] public string? RegistrationNumber { get; init; }
 }
 
 /// <summary>One forward transition, with explicit facts where required.</summary>
@@ -204,6 +214,15 @@ public sealed record TransitionRequest
     public bool? InspectionPerformed { get; init; }
     public bool? PaymentReceived { get; init; }
     public bool? VehicleHandedOver { get; init; }
+    [StringLength(32)] public string? RegistrationNumber { get; init; }
+}
+
+/// <summary>The corrected registration number, or null to clear it.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record RegistrationNumberRequest
+{
+    [Required] public required uint? Version { get; init; }
+    [JsonRequired, StringLength(32)] public required string? RegistrationNumber { get; init; }
 }
 
 /// <summary>Required facts about a temporary interruption.</summary>

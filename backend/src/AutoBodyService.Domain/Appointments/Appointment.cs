@@ -83,6 +83,16 @@ public sealed class Appointment
     public DateTimeOffset InspectionStartUtc { get; private set; }
 
     public string? Vin { get; }
+    public const int MaxRegistrationNumberLength = 32;
+    public string? RegistrationNumber { get; private set; }
+
+    public void SetRegistrationNumber(string? value)
+    {
+        var normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (normalized is { Length: > MaxRegistrationNumberLength } || (normalized?.Any(char.IsControl) ?? false))
+            throw new ArgumentException("Invalid vehicle registration number.", nameof(value));
+        RegistrationNumber = normalized;
+    }
 
     public string Make { get; }
 

@@ -11,7 +11,7 @@ import { kyivTime } from '../../../shared/time/kyiv-time';
 interface AuditEntry { id: string; occurredAtUtc: string; actorId: string; actorName?: string | null; action: string; objectType: string; objectId: string; details: Record<string, unknown>; }
 interface AuditPage { total: number; page: number; pageSize: number; items: AuditEntry[]; }
 const actions: Record<string, string> = {
-  AppointmentStatusChanged: 'Зміна статусу замовлення', RepairPlanChanged: 'Зміна плану ремонту',
+  AppointmentStatusChanged: 'Зміна статусу замовлення', AppointmentRegistrationNumberChanged: 'Зміна номера автомобіля', RepairPlanChanged: 'Зміна плану ремонту',
   InspectionScheduleChanged: 'Зміна тижневого розкладу', InspectionExceptionChanged: 'Зміна винятку розкладу',
   AssignmentCreated: 'Призначення працівника', AssignmentReleased: 'Зняття призначення',
   AccountPasswordReset: 'Скидання пароля', AccountAdminChanged: 'Зміна ролі адміністратора', AccountBlockedChanged: 'Зміна блокування',

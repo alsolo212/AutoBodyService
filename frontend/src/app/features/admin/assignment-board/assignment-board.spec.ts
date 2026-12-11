@@ -26,6 +26,13 @@ describe('AssignmentBoard', () => {
     http.expectOne('/api/admin/assignments?active=true').flush(assignments);
   }
   function create(assignments: ActiveAssignment[] = []) { const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges(); flush([car], [first, second, inactive], assignments); fixture.detectChanges(); return fixture; }
+  it('shows the number on source and assigned cards only when present', () => {
+    const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();
+    flush([{ ...car, registrationNumber: 'TEST-42' }, { ...car, id: 'without-number', registrationNumber: null }], [first], [one]); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-order-id="order-1"]').textContent).toContain('TEST-42');
+    expect(fixture.nativeElement.querySelector('[data-assignment-id="assignment-1"]').textContent).toContain('TEST-42');
+    expect(fixture.nativeElement.querySelector('[data-order-id="without-number"]').textContent).not.toContain('Номер:');
+  });
   it('loads all pages, keeps assigned orders in the source and hides inactive workers', () => {
     const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();
     http.expectOne(req => req.url === '/api/admin/appointments' && req.params.get('page') === '1').flush({ items: [car], page: 1, pageSize: 100, total: 101 });

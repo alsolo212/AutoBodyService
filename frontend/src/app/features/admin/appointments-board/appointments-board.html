@@ -40,7 +40,7 @@
                     @if (card.dateConflict) { <p class="conflict-label">Конфлікт дати</p> }
                     <div class="card-top"><span class="client">{{ card.customerName }}</span>@if (next(card.status)) { <span class="drag-handle" cdkDragHandle aria-hidden="true" title="Перетягніть на наступний етап">⠿</span> }</div>
                     <h3><a [routerLink]="['/admin/appointments', card.id]">{{ card.make }} {{ card.model }}</a></h3>
-                    @if (card.vin) { <p class="vin">VIN {{ card.vin }}</p> }<p class="meta">Огляд: <time [attr.datetime]="card.inspectionStartUtc">{{ format(card.inspectionStartUtc) }}</time></p>
+                    @if (card.registrationNumber) { <p class="vin">Номер: {{ card.registrationNumber }}</p> }@if (card.vin) { <p class="vin">VIN {{ card.vin }}</p> }<p class="meta">Огляд: <time [attr.datetime]="card.inspectionStartUtc">{{ format(card.inspectionStartUtc) }}</time></p>
                     @if (card.repairPlan; as plan) { <p class="plan">{{ price(plan.agreedPriceExact, plan.currency) }}<br /><span>{{ plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : format(plan.plannedStartUtc) }} — {{ plan.calendarDatesOnly ? kyivDate(plan.estimatedFinishUtc) : format(plan.estimatedFinishUtc) }}</span></p> }
                     @else { <p class="meta">План ще не узгоджено</p> }
                     @if (next(card.status); as target) { <button class="button button--secondary card-action" type="button" [disabled]="saving() || loading()" (click)="advance(card)">Перевести: {{ statusLabel(target) }}</button> }

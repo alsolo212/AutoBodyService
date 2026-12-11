@@ -9,6 +9,8 @@ using AutoBodyService.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -144,6 +146,47 @@ public sealed class PostgresIdentityTests(PostgresIdentityFixture fixture) : IDi
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         Assert.Equal(1, await db.Users.CountAsync(user => user.PhoneNormalized == phone));
+    }
+
+    [PostgresFact]
+    public async Task RegistrationMigrationPreservesExistingOrdersWithoutInventingNumbers()
+    {
+        // The fixture verifies this is the disposable PostgreSQL container; use an isolated schema within it.
+        var connection = Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")!;
+        var schema = "plate_migration_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection); await admin.OpenAsync();
+        await using (var create = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", admin)) await create.ExecuteNonQueryAsync();
+        try
+        {
+            var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema };
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(settings.ConnectionString).Options;
+            await using var db = new ApplicationDbContext(options);
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261121082427_StatusCorrectionAndPriceHistory");
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "AspNetUsers" ("Id", "Name", "PhoneNormalized", "MustChangePassword", "IsBlocked", "UserName", "NormalizedUserName", "EmailConfirmed", "PhoneNumber", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
+                VALUES ('migration-user', 'Test', '+380000000000', false, false, '+380000000000', '+380000000000', false, '+380000000000', false, false, false, 0);
+                INSERT INTO "Appointments" ("Id", "UserId", "CreatedById", "InspectionStartUtc", "Vin", "Make", "Model", "ProblemDescription", "Status", "CreatedAtUtc")
+                VALUES ('00000000-0000-0000-0000-000000000001', 'migration-user', 'migration-user', '2030-01-01T00:00:00Z', '1HGCM82633A123456', 'Test', 'First', 'Issue', 2, '2029-01-01T00:00:00Z'),
+                       ('00000000-0000-0000-0000-000000000002', 'migration-user', 'migration-user', '2030-01-02T00:00:00Z', NULL, 'Test', 'Second', 'Issue', 4, '2029-01-01T00:00:00Z');
+                """);
+            await migrator.MigrateAsync();
+            var orders = await db.Appointments.AsNoTracking().OrderBy(x => x.Model).ToListAsync();
+            Assert.Equal(2, orders.Count);
+            Assert.All(orders, order => Assert.Null(order.RegistrationNumber));
+            Assert.Equal("1HGCM82633A123456", orders[0].Vin); Assert.Equal(AutoBodyService.Domain.Appointments.AppointmentStatus.InProgress, orders[0].Status);
+            Assert.Null(orders[1].Vin); Assert.Equal(AutoBodyService.Domain.Appointments.AppointmentStatus.Completed, orders[1].Status);
+            Assert.All(orders, order => Assert.Equal("migration-user", order.UserId));
+            await db.Database.ExecuteSqlRawAsync("UPDATE \"Appointments\" SET \"RegistrationNumber\" = 'TEST-42' WHERE \"Model\" = 'First'");
+            var rollback = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync("20261121082427_StatusCorrectionAndPriceHistory"));
+            Assert.Contains("vehicle registration numbers exist", rollback.MessageText);
+            Assert.Equal("TEST-42", await db.Appointments.AsNoTracking().Where(order => order.Model == "First").Select(order => order.RegistrationNumber).SingleAsync());
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", admin);
+            await drop.ExecuteNonQueryAsync();
+        }
     }
 
     [PostgresFact]

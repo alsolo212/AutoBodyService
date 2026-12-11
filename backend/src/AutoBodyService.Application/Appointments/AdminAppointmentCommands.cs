@@ -12,6 +12,8 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
         {
             if (!confirmed) return new(AdminAppointmentResult.Invalid);
             var previous = appointment.Status; var oldSlot = appointment.InspectionStartUtc;
+            if (previous == AppointmentStatus.Scheduled && target == AppointmentStatus.InProgress && appointment.RegistrationNumber is null)
+                return new(AdminAppointmentResult.Invalid);
             appointment.CorrectStatus(target, inspectionStartUtc);
             return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForCorrection(id, previous, target, actorId, now, reason,
                 previous == AppointmentStatus.Cancelled ? oldSlot : null,
@@ -77,6 +79,7 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             var priceChange = appointment.RepairPlan is { } old && old.AgreedPrice != command.Price
                 ? new RepairPriceChange(id, old.AgreedPrice, command.Price, command.PriceReason ?? "", actorId, now) : null;
             var from = appointment.Status;
+            if (command.RegistrationNumber is not null) appointment.SetRegistrationNumber(command.RegistrationNumber);
             appointment.AgreeRepairPlan(plan, true);
             appointment.Schedule(appointment.RepairPlan!, true);
             return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now), PriceChanged: true, DatesChanged: true, PriceChange: priceChange);
@@ -114,7 +117,10 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             {
                 case AppointmentStatus.Scheduled:
                     return new(AdminAppointmentResult.Conflict);
-                case AppointmentStatus.InProgress: appointment.StartRepair(); break;
+                case AppointmentStatus.InProgress:
+                    if (command.RegistrationNumber is not null) appointment.SetRegistrationNumber(command.RegistrationNumber);
+                    if (appointment.RegistrationNumber is null) return new(AdminAppointmentResult.Invalid);
+                    appointment.StartRepair(); break;
                 case AppointmentStatus.AwaitingPayment: appointment.FinishRepair(); break;
                 case AppointmentStatus.Completed:
                     appointment.Complete(command.PaymentReceived, command.VehicleHandedOver);
@@ -133,6 +139,14 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             appointment.CancelByAdmin(confirmed, reason);
             var history = AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now, reason);
             return new(AdminAppointmentResult.Success, history);
+        }), cancellationToken);
+
+    public Task<AdminAppointmentResult> SetRegistrationNumberAsync(Guid id, uint version, string actorId, string? registrationNumber, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
+        {
+            var previous = appointment.RegistrationNumber;
+            appointment.SetRegistrationNumber(registrationNumber);
+            return new(AdminAppointmentResult.Success, RegistrationNumberChanged: previous != appointment.RegistrationNumber);
         }), cancellationToken);
 
     private static AdminAppointmentMutation Guard(Func<AdminAppointmentMutation> action)

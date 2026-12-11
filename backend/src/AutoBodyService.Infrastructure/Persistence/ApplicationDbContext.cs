@@ -211,6 +211,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.Property(x => x.InspectionStartUtc).IsRequired();
             entity.Property(x => x.CreatedAtUtc).IsRequired();
             entity.Property(x => x.Vin).HasMaxLength(17);
+            entity.Property(x => x.RegistrationNumber).HasMaxLength(Appointment.MaxRegistrationNumberLength);
             entity.Property(x => x.Make).IsRequired();
             entity.Property(x => x.Model).IsRequired();
             entity.Property(x => x.ProblemDescription).IsRequired();

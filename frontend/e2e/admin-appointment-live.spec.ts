@@ -79,6 +79,11 @@ test('administrative order handles a real version conflict and both completion f
   await expect(page.getByRole('heading', { name: 'Історія зв’язку' })).toBeVisible();
   await expect(page.getByText('E2E test').first()).toBeVisible();
   for (const label of ['У роботі', 'Очікує оплати']) {
+    if (label === 'У роботі') {
+      await page.getByRole('button', { name: 'Перевести: У роботі' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: 'Вкажіть номер автомобіля' })).toBeVisible();
+      await page.getByLabel('Номер автомобіля (обов’язково)').fill('TEST-Ä 42');
+    }
     const response = page.waitForResponse(r => r.url().endsWith('/transition') && r.request().method() === 'POST');
     await page.getByRole('button', { name: `Перевести: ${label}` }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Змінити етап' }).click();

@@ -26,6 +26,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         if (appointment is null) return AdminAppointmentResult.NotFound;
         if (db.Entry(appointment).Property<uint>("Version").CurrentValue != version) return AdminAppointmentResult.Conflict;
         var oldStatus = appointment.Status;
+        var oldRegistrationNumber = appointment.RegistrationNumber;
         var oldStart = appointment.RepairPlan?.PlannedStartUtc;
         var activePause = oldStatus == AppointmentStatus.Paused
             ? await db.RepairPauses.SingleOrDefaultAsync(p => p.AppointmentId == id && p.EndedAtUtc == null, cancellationToken) : null;
@@ -113,8 +114,9 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             var reservations = await RepairCapacityStore.ReservationsAsync(db, id, today, cancellationToken);
             if (places is null || !RepairAvailability.Fits(new(start, end), reservations, places.Value)) return AdminAppointmentResult.Conflict;
         }
-        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged)
+        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged && !mutation.RegistrationNumberChanged)
             return AdminAppointmentResult.Success;
+        if (oldRegistrationNumber != appointment.RegistrationNumber) audit.RecordRegistrationNumberChange(actorId, id);
         if (mutation.StatusEvent is { } statusEvent)
         {
             if (mutation.Pause is { } pause) db.RepairPauses.Add(pause);

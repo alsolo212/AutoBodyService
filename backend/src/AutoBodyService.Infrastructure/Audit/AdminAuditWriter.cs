@@ -14,6 +14,8 @@ public sealed class AdminAuditWriter(ApplicationDbContext db, TimeProvider clock
         Add(actorId, "RepairOfferDeclined", "Appointment", appointmentId.ToString("D"), new { pauseId });
     public void RecordWorkshopContactChange(string actorId, bool phone) =>
         Add(actorId, phone ? "WorkshopPhoneChanged" : "WorkshopAddressChanged", "WorkshopContacts", "1", new { });
+    public void RecordRegistrationNumberChange(string actorId, Guid appointmentId) =>
+        Add(actorId, "AppointmentRegistrationNumberChanged", "Appointment", appointmentId.ToString("D"), new { });
 
     public void RecordWeeklyScheduleChange(string actorId, IReadOnlyList<WeeklyInterval> before, IReadOnlyList<WeeklyInterval> after) =>
         Add(actorId, "InspectionScheduleChanged", "InspectionSchedule", "1", new { before, after });

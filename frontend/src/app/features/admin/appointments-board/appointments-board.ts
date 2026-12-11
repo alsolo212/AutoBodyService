@@ -138,6 +138,9 @@ export class AppointmentsBoard {
   advance(card: AdminBoardCard, target = this.next(card.status)) {
     if (!target || target !== this.next(card.status) || this.loading() || this.saving()) return;
     this.actionMessage.set(''); this.success.set('');
+    if (card.status === 'Scheduled' && target === 'InProgress' && !card.registrationNumber) {
+      void this.router.navigate(['/admin/appointments', card.id], { queryParams: { action: 'start', version: card.version } }); return;
+    }
     if (target === 'Scheduled' || target === 'Completed' || card.status === 'Paused') {
       const action = card.status === 'Paused' ? 'resume' : target === 'Completed' ? 'complete' : card.repairPlan ? 'schedule' : 'plan';
       void this.router.navigate(['/admin/appointments', card.id], { queryParams: { action, version: card.version } }); return;

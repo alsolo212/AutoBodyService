@@ -8,6 +8,7 @@ export interface AdminStatusHistory extends StatusHistory { actorName: string; r
 export interface ManualContact { reason: ContactReason; actorName: string; recordedAtUtc: string; }
 export interface PaymentConfirmation { actorName: string; paidAtUtc: string; handedOverAtUtc: string; }
 export interface AdminAppointment extends Omit<AppointmentDetails, 'history'> {
+  registrationNumber?: string | null;
   customerName: string; customerPhone: string; version: number; history: AdminStatusHistory[];
   paymentConfirmation: PaymentConfirmation | null; manualContacts: ManualContact[];
   paymentHistory?: PaymentConfirmation[];
@@ -17,8 +18,8 @@ export interface AdminAppointment extends Omit<AppointmentDetails, 'history'> {
   pauseHistory?: { reason: string; durationDays: number; workplaceReleased: boolean; startedOn: string; expectedReturn: string; startedAtUtc: string; endedAtUtc: string | null }[];
 }
 export interface RepairPlanChange { version: number; price: string; plannedStartUtc: string; estimatedFinishUtc: string; inspectionPerformed: boolean; customerAgreed?: boolean; priceReason?: string; }
-export interface TransitionChange { version: number; target: AppointmentStatus; inspectionPerformed?: boolean; paymentReceived?: boolean; vehicleHandedOver?: boolean; }
-export interface AdminBoardCard { id: string; customerName: string; vin: string | null; make: string; model: string; inspectionStartUtc: string; inspectionStartLocal: string; status: AppointmentStatus; repairPlan: RepairPlan | null; version: number; dateConflict?: boolean; }
+export interface TransitionChange { version: number; target: AppointmentStatus; inspectionPerformed?: boolean; paymentReceived?: boolean; vehicleHandedOver?: boolean; registrationNumber?: string; }
+export interface AdminBoardCard { id: string; customerName: string; vin: string | null; registrationNumber?: string | null; make: string; model: string; inspectionStartUtc: string; inspectionStartLocal: string; status: AppointmentStatus; repairPlan: RepairPlan | null; version: number; dateConflict?: boolean; }
 export interface AdminBoardPage { items: AdminBoardCard[]; page: number; pageSize: number; total: number; }
 export interface AdminBoardFilter { search: string; from: string; to: string; sort: string; direction: string; pageSize: number; }
 export interface DashboardItem { id: string; customerName: string; make: string; model: string; status: AppointmentStatus; inspectionStartUtc: string; inspectionStartLocal: string; occurredAtUtc: string; eventId?: string | null; }
@@ -58,12 +59,13 @@ export class AdminAppointmentApi {
     const json = JSON.stringify(fields).slice(0, -1) + ',"price":' + price + '}';
     return this.token().pipe(switchMap(() => this.http.put<void>(`${this.path(id)}/repair-plan`, json, { headers: new HttpHeaders({ 'Content-Type': 'application/json' }) })));
   }
-  schedule(id: string, body: { version: number; price: string; start: string; durationDays: number; inspectionPerformed: boolean; priceReason?: string }) {
+  schedule(id: string, body: { version: number; price: string; start: string; durationDays: number; inspectionPerformed: boolean; priceReason?: string; registrationNumber?: string }) {
     const { price, ...fields } = body;
     const json = JSON.stringify(fields).slice(0, -1) + ',"price":' + price + '}';
     return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/schedule`, json, { headers: new HttpHeaders({ 'Content-Type': 'application/json' }) })));
   }
   transition(id: string, body: TransitionChange) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/transition`, body))); }
+  setRegistrationNumber(id: string, version: number, registrationNumber: string | null) { return this.token().pipe(switchMap(() => this.http.put<void>(`${this.path(id)}/registration-number`, { version, registrationNumber }))); }
   pause(id: string, body: { version: number; reason: string; durationDays: number; workplaceReleased: boolean }) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/pause`, body))); }
   resume(id: string, version: number) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/resume`, { version }))); }
   cancel(id: string, version: number, reason: string) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/cancel`, { version, confirmed: true, reason }))); }

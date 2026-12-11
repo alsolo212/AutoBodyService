@@ -73,11 +73,93 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
     }
     private static async Task<uint> Version(HttpClient client, Guid id) => (await Details(client, id)).GetProperty("version").GetUInt32();
     private static Task<HttpResponseMessage> Transition(HttpClient client, Guid id, uint version, string target, bool inspection = false, bool payment = false, bool handover = false) =>
-        client.PostAsJsonAsync(Url(id) + "/transition", new { version, target, inspectionPerformed = inspection, paymentReceived = payment, vehicleHandedOver = handover });
+        client.PostAsJsonAsync(Url(id) + "/transition", new { version, target, inspectionPerformed = inspection, paymentReceived = payment, vehicleHandedOver = handover, registrationNumber = target == "InProgress" ? "TEST-01" : null });
     private static Task<HttpResponseMessage> Cancel(HttpClient client, Guid id, uint version, bool confirmed = true, string reason = "Customer request") =>
         client.PostAsJsonAsync(Url(id) + "/cancel", new { version, confirmed, reason });
     private static Task<HttpResponseMessage> Schedule(HttpClient client, Guid id, uint version) =>
         client.PostAsJsonAsync(Url(id) + "/schedule", new { version, price = 100m, start = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PlanStart, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime), durationDays = 1, inspectionPerformed = true });
+
+    [PostgresFact]
+    public async Task RegistrationNumberIsOptionalWhenSchedulingAndRequiredWhenStarting()
+    {
+        var owner = await User("User"); var admin = await User("Admin");
+        var id = await Add(owner.Id); var withNumber = await Add(owner.Id);
+        using var actor = await Login(admin.Phone);
+        Assert.Equal(HttpStatusCode.NoContent, (await Schedule(actor, id, await Version(actor, id))).StatusCode);
+        var details = await Details(actor, id); Assert.Equal(JsonValueKind.Null, details.GetProperty("registrationNumber").ValueKind);
+        var version = details.GetProperty("version").GetUInt32();
+        using var missing = await actor.PostAsJsonAsync(Url(id) + "/transition", new { version, target = "InProgress" });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        using var blank = await actor.PostAsJsonAsync(Url(id) + "/transition", new { version, target = "InProgress", registrationNumber = "   " });
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+        Assert.Equal("Scheduled", (await Details(actor, id)).GetProperty("status").GetString());
+        using var start = await actor.PostAsJsonAsync(Url(id) + "/transition", new { version, target = "InProgress", registrationNumber = "  TEST-Ä 42  " });
+        Assert.Equal(HttpStatusCode.NoContent, start.StatusCode);
+        var started = await Details(actor, id);
+        Assert.Equal("TEST-Ä 42", started.GetProperty("registrationNumber").GetString());
+        Assert.Equal("1HGCM82633A123456", started.GetProperty("vin").GetString());
+        Assert.Equal("InProgress", started.GetProperty("status").GetString());
+        var startDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PlanStart, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        using var schedule = await actor.PostAsJsonAsync(Url(withNumber) + "/schedule", new { version = await Version(actor, withNumber), price = 100m, start = startDate, durationDays = 1, inspectionPerformed = true, registrationNumber = "ZZ 12-34" });
+        Assert.Equal(HttpStatusCode.NoContent, schedule.StatusCode);
+        Assert.Equal("ZZ 12-34", (await Details(actor, withNumber)).GetProperty("registrationNumber").GetString());
+        using var board = await actor.GetAsync("/api/admin/appointments?status=Scheduled&pageSize=100");
+        Assert.Contains((await board.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("id").GetGuid() == withNumber && item.GetProperty("registrationNumber").GetString() == "ZZ 12-34");
+    }
+
+    [PostgresFact]
+    public async Task RegistrationNumberEditChecksRoleValidationAndVersion()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var super = await User("SuperAdmin");
+        var id = await Add(owner.Id, AppointmentStatus.InProgress);
+        using var actor = await Login(admin.Phone); using var supervisor = await Login(super.Phone); using var customer = await Login(owner.Phone);
+        var version = await Version(actor, id);
+        using var denied = await customer.PutAsJsonAsync(Url(id) + "/registration-number", new { version, registrationNumber = "TEST" });
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        using var bad = await actor.PutAsJsonAsync(Url(id) + "/registration-number", new { version, registrationNumber = "AB\nCD" });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        using var tooLong = await actor.PutAsJsonAsync(Url(id) + "/registration-number", new { version, registrationNumber = new string('A', 33) });
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        actor.DefaultRequestHeaders.Remove("RequestVerificationToken");
+        using var noCsrf = await actor.PutAsJsonAsync(Url(id) + "/registration-number", new { version, registrationNumber = "TEST" });
+        Assert.Equal(HttpStatusCode.BadRequest, noCsrf.StatusCode); await Token(actor);
+        using var edit = await supervisor.PutAsJsonAsync(Url(id) + "/registration-number", new { version, registrationNumber = "  ZZ-TEST  " });
+        Assert.Equal(HttpStatusCode.NoContent, edit.StatusCode);
+        using var stale = await actor.PutAsJsonAsync(Url(id) + "/registration-number", new { version, registrationNumber = "OTHER" });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal("ZZ-TEST", (await Details(actor, id)).GetProperty("registrationNumber").GetString());
+        using var corrected = await actor.PutAsJsonAsync(Url(id) + "/registration-number", new { version = await Version(actor, id), registrationNumber = "TEST 123" });
+        Assert.Equal(HttpStatusCode.NoContent, corrected.StatusCode);
+        Assert.Equal("TEST 123", (await Details(actor, id)).GetProperty("registrationNumber").GetString());
+    }
+
+    [PostgresFact]
+    public async Task CorrectionBackToScheduledRequiresNumberForReentryButLegacyWorkCanContinue()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id, AppointmentStatus.InProgress);
+        var legacy = await Add(owner.Id, AppointmentStatus.InProgress);
+        using var actor = await Login(admin.Phone);
+        using var finishLegacy = await Transition(actor, legacy, await Version(actor, legacy), "AwaitingPayment");
+        Assert.Equal(HttpStatusCode.NoContent, finishLegacy.StatusCode);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.AppointmentStatusEvents.Add(AppointmentStatusEvent.ForTransition(id, AppointmentStatus.Scheduled, AppointmentStatus.InProgress, admin.Id, DateTimeOffset.UtcNow.AddMinutes(-1)));
+            await db.SaveChangesAsync();
+        }
+        var version = await Version(actor, id);
+        using var correction = await actor.PostAsJsonAsync(Url(id) + "/correct-status", new { version, target = "Scheduled", reason = "Correction", confirmed = true });
+        Assert.Equal(HttpStatusCode.NoContent, correction.StatusCode);
+        version = await Version(actor, id);
+        using var bypass = await actor.PostAsJsonAsync(Url(id) + "/correct-status", new { version, target = "InProgress", reason = "Correction", confirmed = true });
+        Assert.Equal(HttpStatusCode.BadRequest, bypass.StatusCode);
+        using var missing = await actor.PostAsJsonAsync(Url(id) + "/transition", new { version, target = "InProgress" });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        using var start = await actor.PostAsJsonAsync(Url(id) + "/transition", new { version, target = "InProgress", registrationNumber = "TEST-42" });
+        Assert.Equal(HttpStatusCode.NoContent, start.StatusCode);
+        Assert.Equal("TEST-42", (await Details(actor, id)).GetProperty("registrationNumber").GetString());
+    }
 
     [PostgresFact]
     public async Task RestorationRejectsOccupiedSlotAllowsAnotherAndPreservesBothTimesAndCancellation()
@@ -528,9 +610,10 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         Assert.InRange(confirmation.PaidAtUtc, before.AddSeconds(-1), after.AddSeconds(1));
         Assert.Equal(TimeSpan.Zero, confirmation.PaidAtUtc.Offset);
         var audit = await db.AdminAuditEvents.Where(e => e.ObjectId == id.ToString()).ToListAsync();
-        Assert.Equal(5, audit.Count);
+        Assert.Equal(6, audit.Count);
         Assert.Equal(4, audit.Count(e => e.Action == "AppointmentStatusChanged"));
         Assert.Single(audit, e => e.Action == "RepairPlanChanged");
+        Assert.Single(audit, e => e.Action == "AppointmentRegistrationNumberChanged");
         Assert.All(audit, e => Assert.Equal(admin.Id, e.ActorId));
         foreach (var statusEvent in events.Where(e => e.FromStatus != null))
         {

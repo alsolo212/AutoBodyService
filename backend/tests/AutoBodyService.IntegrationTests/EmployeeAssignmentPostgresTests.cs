@@ -260,7 +260,7 @@ public sealed class EmployeeAssignmentPostgresTests(PostgresIdentityFixture fixt
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
         Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync($"/api/admin/appointments/{order}/schedule", new { version = await Version(actor, order), price = 100m, start = today, durationDays = 1, inspectionPerformed = true })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Assign(actor, order, worker)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync($"/api/admin/appointments/{order}/transition", new { version = await Version(actor, order), target = "InProgress" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync($"/api/admin/appointments/{order}/transition", new { version = await Version(actor, order), target = "InProgress", registrationNumber = "TEST-42" })).StatusCode);
         using var created = await Assign(actor, order, worker); Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var assignmentId = (await Body(created)).GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await Exit(actor, order, await Version(actor, order), false)).StatusCode);
