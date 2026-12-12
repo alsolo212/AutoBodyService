@@ -26,9 +26,14 @@
     <p class="report-note">Це оперативна статистика, а не офіційний розрахунок чистого прибутку.</p>
   }
     <section class="workspace-panel" aria-labelledby="completed-title">
-      <div class="panel-heading"><div><p class="panel-eyebrow">ОПЛАЧЕНО ТА ВИДАНО</p><h2 id="completed-title">Завершені замовлення · {{ orderPeriod() }}</h2></div></div>
+      <div class="panel-heading completed-heading"><div><p class="panel-eyebrow">ОПЛАЧЕНО ТА ВИДАНО</p><h2 id="completed-title">Завершені замовлення · {{ orderPeriod() }}</h2></div>
+        <button class="button button--secondary filter-toggle" type="button" aria-controls="order-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">
+          <svg class="filter-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
+          Фільтри <span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>@if (hasFilters()) { <span class="filter-indicator" aria-hidden="true"></span> }
+        </button>
+      </div>
+      @if (hasFilters()) { <p class="filter-status" role="status">Фільтри застосовано</p> }
       <form class="filters" [formGroup]="filterForm" (ngSubmit)="applyFilters()">
-        <div class="filter-toolbar"><button class="button button--secondary filter-toggle" type="button" aria-controls="order-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">Фільтри <span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>@if (hasFilters()) { <span class="filter-indicator" aria-hidden="true"></span> }</button>@if (hasFilters()) { <span class="filter-status" role="status">Фільтри застосовано</span> }</div>
         <div class="filter-fields" id="order-filters" [hidden]="!filtersExpanded()">
         <p class="range-hint" id="order-range-hint">Вкажіть обидві дати включно. Якщо обидві порожні, показано обраний місяць.</p>
         <div class="field"><label class="field__label" for="order-from">З дати</label><input id="order-from" class="field__input" type="date" min="0002-01-01" max="9998-12-31" formControlName="fromDate" aria-describedby="order-range-hint" [attr.aria-invalid]="!!rangeError()" /></div>
@@ -52,9 +57,9 @@
       }
     </section>
   <section class="workspace-panel" aria-labelledby="expense-form-title">
-    <div class="panel-heading"><div><p class="panel-eyebrow">ЗАГАЛЬНІ ВИТРАТИ</p><h2 id="expense-form-title">{{ editing() ? 'Виправити витрату' : 'Додати витрату' }}</h2></div></div>
-    @if (editing(); as expense) { <p class="report-note">Ця витрата залишиться за {{ months[expense.recordedMonth - 1].toLowerCase() }} {{ expense.recordedYear }} року.</p> }
-    @else { <p class="report-note">Нову витрату сервер запише в поточний місяць за київським часом, незалежно від місяця перегляду.</p> }
+    <div class="panel-heading expense-heading"><div><p class="panel-eyebrow">ЗАГАЛЬНІ ВИТРАТИ</p><h2 id="expense-form-title">{{ editing() ? 'Виправити витрату' : 'Додати витрату' }}</h2></div></div>
+    @if (editing(); as expense) { <p class="report-note expense-note">Ця витрата залишиться за {{ months[expense.recordedMonth - 1].toLowerCase() }} {{ expense.recordedYear }} року.</p> }
+    @else { <p class="report-note expense-note">Нову витрату сервер запише в поточний місяць за київським часом, незалежно від місяця перегляду.</p> }
     @if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }}</div> }
     @if (notice()) { <p class="success" role="status">{{ notice() }}</p> }
     <form class="expense-form" [formGroup]="expenseForm" (ngSubmit)="save()" novalidate>
