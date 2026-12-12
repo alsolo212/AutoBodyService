@@ -3,7 +3,7 @@ using AutoBodyService.Domain.Appointments;
 namespace AutoBodyService.Application.Appointments;
 
 public sealed record AdminAppointmentFilter(AppointmentStatus? Status, string? Search, DateOnly? From, DateOnly? To,
-    string Sort, bool Descending, int Page, int PageSize);
+    string Sort, bool Descending, int Page, int PageSize, bool IncludePaused = false);
 public sealed record AdminAppointmentListItem(Guid Id, string CustomerName, string? Vin, string Make, string Model,
     DateTimeOffset InspectionStartUtc, DateTimeOffset InspectionStartLocal, AppointmentStatus Status, AgreedRepairDetails? RepairPlan, uint Version, bool DateConflict = false, string? RegistrationNumber = null);
 public sealed record AdminAppointmentPage(IReadOnlyList<AdminAppointmentListItem> Items, int Page, int PageSize, int Total);

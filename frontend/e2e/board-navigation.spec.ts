@@ -61,7 +61,11 @@ for (const [name, width, height] of [['desktop', 1280, 600], ['mobile', 320, 720
     await form.getByLabel('Пошук клієнта або авто').fill('Draft');
     const link = page.locator(`[data-card-id="${id}"]`).getByRole('link', { name: 'Тест Авто' });
     await link.scrollIntoViewIfNeeded();
-    if (name === 'desktop') await page.locator('.board-scroll').evaluate((element: HTMLElement) => { element.scrollLeft = 160; });
+    if (name === 'desktop') await link.evaluate((element: HTMLElement) => {
+      const board = element.closest<HTMLElement>('.board-scroll')!;
+      board.scrollLeft += element.getBoundingClientRect().left - board.getBoundingClientRect().left - board.clientWidth / 2;
+    });
+    await link.hover();
     const before = await page.evaluate(() => ({ y: window.scrollY, x: document.querySelector<HTMLElement>('.board-scroll')!.scrollLeft }));
     expect(before.y).toBeGreaterThan(0);
     if (name === 'desktop') expect(before.x).toBeGreaterThan(0);

@@ -10,7 +10,7 @@ import { AppointmentsBoard } from './appointments-board';
 import { BoardSnapshot, BoardState } from './board-state';
 import { AuthService } from '../../../core/auth';
 
-const statuses: AppointmentStatus[] = ['AwaitingInspection', 'Scheduled', 'InProgress', 'Paused', 'AwaitingPayment', 'Completed', 'Cancelled'];
+const statuses: AppointmentStatus[] = ['AwaitingInspection', 'Scheduled', 'InProgress', 'AwaitingPayment', 'Completed', 'Cancelled'];
 const card = (status: AppointmentStatus, id: string = status): AdminBoardCard => ({ id, customerName: 'Клієнт', make: 'Марка', model: 'Авто', vin: '1HGCM82633A123456', registrationNumber: 'TEST-42', inspectionStartUtc: '2026-01-01T10:00:00Z', inspectionStartLocal: '2026-01-01T12:00:00+02:00', status, repairPlan: null, version: 42 });
 
 describe('administrative board', () => {
@@ -24,7 +24,7 @@ describe('administrative board', () => {
       const status = request.request.params.get('status') as AppointmentStatus;
       const page = Number(request.request.params.get('page'));
       const pageSize = Number(request.request.params.get('pageSize'));
-      const items = cards.filter(c => c.status === status);
+      const items = cards.filter(c => c.status === status || (status === 'InProgress' && request.request.params.get('includePaused') === 'true' && c.status === 'Paused'));
       request.flush({ items, page, pageSize, total: Math.max(total, items.length) });
     }
     return requests;
@@ -47,7 +47,7 @@ describe('administrative board', () => {
     const fixture = create([ready, card('Completed'), card('Cancelled')]);
     expect(fixture.componentInstance.columns().map(c => c.status)).toEqual(statuses);
     const text = fixture.nativeElement.textContent as string;
-    for (const s of ['Очікує огляду', 'Заплановано', 'У роботі', 'Очікує оплати', 'Завершено', 'Скасовано', 'Клієнт', '1HGCM82633A123456', '₴', '12:00']) expect(text).toContain(s);
+    for (const s of ['Очікує огляду', 'Заплановано', 'У роботі', 'Очікує оплати', 'Завершено', 'Скасовано', 'Клієнт', 'TEST-42', '₴', '12:00']) expect(text).toContain(s);
     for (const status of ['Completed', 'Cancelled']) {
       const article = fixture.nativeElement.querySelector(`[data-card-id="${status}"]`) as HTMLElement;
       expect(article.querySelector('button')).toBeNull(); expect(article.querySelector('summary')).toBeNull();
@@ -63,6 +63,51 @@ describe('administrative board', () => {
     }
     drop(component, card('Scheduled'), 'Scheduled', 'Completed');
     http.expectNone('/api/auth/antiforgery');
+  });
+
+  it('combines paused cards on one page, filters statuses exactly and prevents drag to payment', () => {
+    const paused = card('Paused', 'paused'); const working = card('InProgress', 'working');
+    const fixture = create([paused, working]); const component = fixture.componentInstance;
+    const column = component.columns().find(c => c.status === 'InProgress')!;
+    expect(column.total).toBe(2); expect(column.items.map(c => c.id)).toEqual(['paused', 'working']);
+    expect(fixture.nativeElement.querySelector('#column-Paused')).toBeNull();
+    const pausedCard = fixture.nativeElement.querySelector('[data-card-id="paused"]') as HTMLElement;
+    expect(pausedCard.textContent).toContain('Призупинено'); expect(pausedCard.classList.contains('card--paused')).toBe(true);
+    expect(pausedCard.textContent).not.toContain('Очікує оплати');
+    const drag = { data: paused } as CdkDrag<AdminBoardCard>;
+    expect(component.canEnter(drag, { data: component.columns().find(c => c.status === 'AwaitingPayment')! } as CdkDropList)).toBe(false);
+    expect(component.canEnter(drag, { data: column } as CdkDropList)).toBe(true);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    component.advance(paused);
+    expect(navigate).toHaveBeenCalledWith(['/admin/appointments', 'paused'], { queryParams: { action: 'resume', version: 42 } });
+    const list = { data: column } as CdkDropList;
+    component.dropped({ previousContainer: list, container: list, item: drag, isPointerOverContainer: true } as unknown as Parameters<AppointmentsBoard['dropped']>[0]);
+    expect(navigate).toHaveBeenCalledTimes(2);
+    component.filterForm.controls.status.setValue('Paused'); component.applyFilters();
+    const pausedRequest = http.expectOne(r => r.url === '/api/admin/appointments');
+    expect(pausedRequest.request.params.get('status')).toBe('Paused'); expect(pausedRequest.request.params.has('includePaused')).toBe(false);
+    pausedRequest.flush({ items: [paused], page: 1, pageSize: 5, total: 1 });
+    expect(component.columns().find(c => c.status === 'InProgress')!.items.map(c => c.id)).toEqual(['paused']);
+    component.filterForm.controls.status.setValue('InProgress'); component.applyFilters();
+    const workingRequest = http.expectOne(r => r.url === '/api/admin/appointments');
+    expect(workingRequest.request.params.get('status')).toBe('InProgress'); expect(workingRequest.request.params.has('includePaused')).toBe(false);
+    workingRequest.flush({ items: [working], page: 1, pageSize: 5, total: 1 });
+    expect(component.columns().find(c => c.status === 'InProgress')!.items.map(c => c.id)).toEqual(['working']);
+  });
+
+  it('renders compact card fields and numeric Kyiv repair dates by status', () => {
+    const plan = { agreedPriceExact: '200', currency: 'UAH', plannedStartUtc: '2026-01-01T10:00:00Z', estimatedFinishUtc: '2026-01-02T10:00:00Z', calendarDatesOnly: true };
+    const awaiting = { ...card('AwaitingInspection', 'waiting'), registrationNumber: null };
+    const scheduled = { ...card('Scheduled', 'scheduled'), repairPlan: plan };
+    const paused = { ...card('Paused', 'paused'), registrationNumber: null, repairPlan: null };
+    const fixture = create([awaiting, scheduled, paused]);
+    const waiting = fixture.nativeElement.querySelector('[data-card-id="waiting"]') as HTMLElement;
+    const planned = fixture.nativeElement.querySelector('[data-card-id="scheduled"]') as HTMLElement;
+    const stopped = fixture.nativeElement.querySelector('[data-card-id="paused"]') as HTMLElement;
+    expect(waiting.textContent).toContain('Огляд:'); expect(waiting.querySelector('.registration')).toBeNull();
+    expect(planned.textContent).not.toContain('Огляд:'); expect(planned.textContent).toContain('01.01.2026 — 02.01.2026');
+    expect(stopped.querySelector('.registration')).toBeNull(); expect(stopped.textContent).not.toContain('Огляд:'); expect(stopped.querySelector('.plan')).toBeNull();
+    expect(Array.from(planned.children).map(item => item.className)).toEqual(['card-top', 'card-heading', 'client', 'plan', 'button button--secondary card-action']);
   });
 
   it('shows a registration number only when present and routes both start actions to number entry', () => {

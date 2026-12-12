@@ -83,6 +83,65 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
     }
 
     [PostgresFact]
+    public async Task CombinedWorkingPagesSortAndFilterBothStatusesWithoutDuplicates()
+    {
+        var name = "MixedBoard" + Guid.NewGuid().ToString("N");
+        var owner = await User("User", name); var admin = await User("Admin", "Board Admin");
+        using var actor = await Login(admin.Phone); using var customer = await Login(owner.Phone); using var anonymous = Client();
+        var slot = Now.AddDays(180).AddSeconds(RandomNumberGenerator.GetInt32(1, 100_000));
+        var ids = new List<Guid>();
+        for (var i = 0; i < 23; i++)
+            ids.Add(await Add(owner.Id, i % 2 == 0 ? AppointmentStatus.InProgress : AppointmentStatus.Paused,
+                slot.AddMinutes(i), Now.AddMinutes(i / 3), admin.Id));
+        var search = Uri.EscapeDataString(name);
+        var path = $"/api/admin/appointments?status=InProgress&includePaused=true&search={search}";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await actor.GetAsync($"/api/admin/appointments?status=Paused&includePaused=true&search={search}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await actor.GetAsync($"/api/admin/appointments?includePaused=true&search={search}")).StatusCode);
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        foreach (var sort in new[] { "inspection", "created", "customer" })
+        foreach (var descending in new[] { false, true })
+        {
+            var query = db.Appointments.AsNoTracking().Where(a => a.UserId == owner.Id);
+            var ordered = (sort, descending) switch
+            {
+                ("inspection", false) => query.OrderBy(a => a.InspectionStartUtc).ThenBy(a => a.Id),
+                ("inspection", true) => query.OrderByDescending(a => a.InspectionStartUtc).ThenBy(a => a.Id),
+                ("created", false) => query.OrderBy(a => a.CreatedAtUtc).ThenBy(a => a.Id),
+                ("created", true) => query.OrderByDescending(a => a.CreatedAtUtc).ThenBy(a => a.Id),
+                _ => query.OrderBy(a => a.Id)
+            };
+            var expected = await ordered.Select(a => a.Id).ToListAsync();
+            var actual = new List<Guid>();
+            for (var page = 1; page <= 5; page++)
+            {
+                var data = await Read(await actor.GetAsync(path + $"&sort={sort}&direction={(descending ? "desc" : "asc")}&page={page}&pageSize=5"));
+                Assert.Equal(23, data.GetProperty("total").GetInt32());
+                actual.AddRange(data.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()));
+            }
+            Assert.Equal(expected, actual); Assert.Equal(23, actual.Distinct().Count());
+        }
+        foreach (var (status, count) in new[] { ("InProgress", 12), ("Paused", 11) })
+        {
+            var page = await Read(await actor.GetAsync($"/api/admin/appointments?status={status}&search={search}&pageSize=100"));
+            Assert.Equal(count, page.GetProperty("total").GetInt32());
+            Assert.All(page.GetProperty("items").EnumerateArray(), item => Assert.Equal(status, item.GetProperty("status").GetString()));
+        }
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot, zone).DateTime);
+        var expectedDate = Enumerable.Range(0, ids.Count).Where(i => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot.AddMinutes(i), zone).DateTime) == date).Select(i => ids[i]).ToArray();
+        var filtered = await Read(await actor.GetAsync(path + $"&from={date:yyyy-MM-dd}&to={date:yyyy-MM-dd}&pageSize=100"));
+        Assert.Equal(expectedDate.Length, filtered.GetProperty("total").GetInt32());
+        Assert.Equal(expectedDate.Order(), filtered.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).Order());
+        var seeded = await db.Appointments.Where(a => a.UserId == owner.Id).ToListAsync();
+        foreach (var appointment in seeded) { if (appointment.Status == AppointmentStatus.Paused) appointment.ResumeRepair(); appointment.FinishRepair(); }
+        var pauses = await db.RepairPauses.Where(p => ids.Contains(p.AppointmentId) && p.EndedAtUtc == null).ToListAsync();
+        foreach (var pause in pauses) pause.End(admin.Id, Now.AddDays(1));
+        await db.SaveChangesAsync();
+    }
+
+    [PostgresFact]
     public async Task DashboardPagesExposeAllEventsAndContactReasonsBeyondPreviewLimits()
     {
         var owner = await User("User", "Pagination Customer"); var admin = await User("Admin", "Pagination Admin");

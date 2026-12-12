@@ -9,13 +9,13 @@ import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/ro
 import { Subject, catchError, filter, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 import { AppointmentStatus, price, statusLabel } from '../../appointments/appointments-api';
 import { AdminAppointmentApi, AdminBoardCard, AdminBoardFilter, AdminBoardPage } from '../appointment-details/admin-appointment-api';
-import { kyivWithOffset } from '../appointment-details/kyiv-date';
-import { kyivDate } from '../../../shared/time/kyiv-time';
+import { kyivInput, kyivOffsets, kyivWithOffset } from '../appointment-details/kyiv-date';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { BoardSnapshot, BoardState, StatusFilter } from './board-state';
 
 interface Column { status: AppointmentStatus; page: number; total: number; items: AdminBoardCard[]; filtered: boolean; }
-const statuses: AppointmentStatus[] = ['AwaitingInspection', 'Scheduled', 'InProgress', 'Paused', 'AwaitingPayment', 'Completed', 'Cancelled'];
+const statuses: AppointmentStatus[] = ['AwaitingInspection', 'Scheduled', 'InProgress', 'AwaitingPayment', 'Completed', 'Cancelled'];
+const filterStatuses: AppointmentStatus[] = ['AwaitingInspection', 'Scheduled', 'InProgress', 'Paused', 'AwaitingPayment', 'Completed', 'Cancelled'];
 const successor: Partial<Record<AppointmentStatus, AppointmentStatus>> = {
   AwaitingInspection: 'Scheduled', Scheduled: 'InProgress', InProgress: 'AwaitingPayment', Paused: 'InProgress', AwaitingPayment: 'Completed',
 };
@@ -48,8 +48,15 @@ export class AppointmentsBoard {
   readonly statusLabel = statusLabel;
   readonly price = price;
   readonly format = kyivWithOffset;
-  readonly kyivDate = kyivDate;
   readonly statuses = statuses;
+  readonly filterStatuses = filterStatuses;
+  repairDate(value: string, calendarDatesOnly: boolean) {
+    const { local, offset } = kyivInput(value);
+    const [year, month, day] = local.slice(0, 10).split('-');
+    if (calendarDatesOnly) return `${day}.${month}.${year}`;
+    const time = local.slice(11, 16);
+    return `${day}.${month}.${year} ${time}${kyivOffsets(local.slice(0, 16)).length === 2 ? ` (UTC${offset})` : ''}`;
+  }
   readonly filterForm = this.fb.group({ search: ['', Validators.maxLength(100)], status: this.fb.control<StatusFilter>(''),
     from: [''], to: [''], sort: ['inspection'], direction: ['asc'], pageSize: [5] });
 
@@ -64,7 +71,7 @@ export class AppointmentsBoard {
       this.pendingScroll = { scrollY: restored.scrollY, scrollLeft: restored.scrollLeft };
     } else {
       const requestedStatus = this.route.snapshot.queryParamMap.get('status');
-      if (requestedStatus && statuses.includes(requestedStatus as AppointmentStatus)) {
+      if (requestedStatus && filterStatuses.includes(requestedStatus as AppointmentStatus)) {
         this.selectedStatus = requestedStatus as AppointmentStatus;
         this.filterForm.controls.status.setValue(this.selectedStatus);
         this.pendingStatus = this.selectedStatus;
@@ -77,9 +84,10 @@ export class AppointmentsBoard {
     this.reloads.pipe(switchMap(() => {
       this.loading.set(true); this.error.set('');
       const columns = this.columns();
-      return forkJoin(columns.map(column => this.selectedStatus && column.status !== this.selectedStatus
+      return forkJoin(columns.map(column => this.selectedStatus && column.status !== this.selectedStatus && !(column.status === 'InProgress' && this.selectedStatus === 'Paused')
         ? of({ status: column.status, page: null })
-        : this.api.list(column.status, column.page, this.filter).pipe(map(page => ({ status: column.status, page }))))).pipe(
+        : this.api.list(column.status === 'InProgress' && this.selectedStatus === 'Paused' ? 'Paused' : column.status, column.page, this.filter,
+          column.status === 'InProgress' && this.selectedStatus === '').pipe(map(page => ({ status: column.status, page }))))).pipe(
         catchError((error: unknown) => {
           this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ до замовлень заборонено.' :
             error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.' : 'Не вдалося завантажити замовлення. Спробуйте ще раз.');
@@ -108,7 +116,8 @@ export class AppointmentsBoard {
   readonly canEnter = (drag: CdkDrag<AdminBoardCard>, drop: CdkDropList<Column>) =>
     !this.loading() && !this.saving() && this.next(drag.data.status) === drop.data.status;
   dropped(event: CdkDragDrop<Column, Column, AdminBoardCard>) {
-    if (!event.isPointerOverContainer || event.previousContainer === event.container || !this.canEnter(event.item, event.container)) return;
+    if (!event.isPointerOverContainer || !this.canEnter(event.item, event.container)) return;
+    if (event.previousContainer === event.container && event.item.data.status !== 'Paused') return;
     this.advance(event.item.data, event.container.data.status);
   }
   applyFilters() {
@@ -131,7 +140,7 @@ export class AppointmentsBoard {
   maxPage(column: Column) { return Math.max(1, Math.ceil(column.total / this.filter.pageSize)); }
   hasAdvancedFilters(): boolean { return !!this.selectedStatus || !!this.filter.from || !!this.filter.to || this.filter.sort !== 'inspection' || this.filter.direction !== 'asc' || this.filter.pageSize !== 5; }
   scrollToStatus(status: AppointmentStatus) {
-    const heading = this.document.getElementById(`column-${status}`);
+    const heading = this.document.getElementById(`column-${status === 'Paused' ? 'InProgress' : status}`);
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView?.({ block: 'start', inline: 'nearest' });
   }

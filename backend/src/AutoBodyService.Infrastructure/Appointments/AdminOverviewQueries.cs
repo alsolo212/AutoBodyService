@@ -18,7 +18,9 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
                     join user in db.Users.AsNoTracking() on a.UserId equals user.Id into users
                     from user in users.DefaultIfEmpty()
                     select new { Appointment = a, Customer = user != null ? user.Name : a.CustomerName!, Phone = user != null ? user.PhoneNormalized : a.CustomerPhone! };
-        if (filter.Status.HasValue) query = query.Where(x => x.Appointment.Status == filter.Status.Value);
+        if (filter.IncludePaused && filter.Status == AppointmentStatus.InProgress)
+            query = query.Where(x => x.Appointment.Status == AppointmentStatus.InProgress || x.Appointment.Status == AppointmentStatus.Paused);
+        else if (filter.Status.HasValue) query = query.Where(x => x.Appointment.Status == filter.Status.Value);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var escaped = filter.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");

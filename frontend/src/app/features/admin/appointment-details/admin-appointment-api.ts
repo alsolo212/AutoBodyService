@@ -38,11 +38,12 @@ export class AdminAppointmentApi {
   contactTasks(offset: number, limit: number) {
     return this.http.get<DashboardPage<ContactTask>>('/api/admin/dashboard/contacts', { params: { offset, limit } });
   }
-  list(status: AppointmentStatus, page: number, filter: AdminBoardFilter) {
+  list(status: AppointmentStatus, page: number, filter: AdminBoardFilter, includePaused = false) {
     let params = new HttpParams().set('status', status).set('page', page).set('pageSize', filter.pageSize).set('sort', filter.sort).set('direction', filter.direction);
     if (filter.search.trim()) params = params.set('search', filter.search.trim());
     if (filter.from) params = params.set('from', filter.from);
     if (filter.to) params = params.set('to', filter.to);
+    if (includePaused) params = params.set('includePaused', 'true');
     return this.http.get<AdminBoardPage>('/api/admin/appointments', { params });
   }
   details(id: string) {
