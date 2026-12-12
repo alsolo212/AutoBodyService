@@ -25,9 +25,9 @@ public sealed class PriceCatalog(ApplicationDbContext db, IAdminAuditWriter audi
         db.PriceListItems.AsNoTracking().Where(x => x.Id == id)
             .Select(x => new AdminPriceItem(x.Id, x.Name, x.Description, x.Price, PriceListItem.Currency, x.IsFrom,
                 x.SortOrder, x.IsPublished, x.IsArchived, EF.Property<uint>(x, "Version"))).SingleOrDefaultAsync(cancellationToken);
-    public async Task<AdminPriceItem> CreateAsync(string name, string? description, decimal price, bool isFrom, int sortOrder, bool isPublished, string actorId, CancellationToken cancellationToken)
+    public async Task<AdminPriceItem> CreateAsync(string name, string? description, decimal price, bool isFrom, int sortOrder, string actorId, CancellationToken cancellationToken)
     {
-        var item = new PriceListItem(Guid.NewGuid(), name, description, price, isFrom, sortOrder, isPublished);
+        var item = new PriceListItem(Guid.NewGuid(), name, description, price, isFrom, sortOrder, true);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         db.PriceListItems.Add(item); audit.RecordPriceItemChange(actorId, item.Id, true);
         await db.SaveChangesAsync(cancellationToken);

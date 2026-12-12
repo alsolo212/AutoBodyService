@@ -21,7 +21,11 @@ test('public prices reflect real published records and archive without exposing 
     };
     const late = await add('Послуга друга', 0, 20, true, true);
     const early = await add('Послуга перша', 725.25, 10, true, false);
-    const hidden = await add('Прихована послуга', 15, 0, false, false);
+    let hidden = await add('Прихована послуга', 15, 0, false, false);
+    if (!hidden.isPublished) throw new Error('Legacy create must publish the new service');
+    const hide = await fetch(`/api/admin/prices/${hidden.id}`, { method: 'PATCH', headers, body: JSON.stringify({ version: hidden.version, isPublished: false }) });
+    if (hide.status !== 200) throw new Error(`Hide price: ${hide.status}`);
+    hidden = await hide.json();
     const withoutToken = await fetch(`/api/admin/prices/${late.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: late.version, isArchived: true }) });
     return { late, early, hidden, csrfStatus: withoutToken.status };
   });

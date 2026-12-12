@@ -23,11 +23,14 @@ describe('PricesEditor', () => {
     const fixture = create([]); const editor = fixture.componentInstance;
     expect(fixture.nativeElement.textContent).toContain('Послуг ще не додано');
     editor.save(); expect(editor.form.invalid).toBe(true); http.expectNone('/api/auth/antiforgery');
-    editor.form.setValue({ name: ' Послуга ', description: ' Опис ', price: '12345678901234567890,12345678', sortOrder: 5, isFrom: true, isPublished: true, isArchived: false });
+    expect(fixture.nativeElement.textContent).toContain('Нова послуга одразу буде опублікована');
+    expect(fixture.nativeElement.querySelector('[formControlName="isPublished"]')).toBeNull();
+    editor.form.setValue({ name: ' Послуга ', description: ' Опис ', price: '12345678901234567890,12345678', sortOrder: 5, isFrom: true, isPublished: false });
     editor.save(); http.expectOne('/api/auth/antiforgery').flush(null);
     const req = http.expectOne('/api/admin/prices');
     expect(req.request.method).toBe('POST'); expect(req.request.body).toContain('"price":12345678901234567890.12345678');
     expect(req.request.body).toContain('"name":"Послуга"');
+    expect(JSON.parse(req.request.body)).not.toHaveProperty('isPublished');
     req.flush(item); fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('Послугу додано'); expect(fixture.nativeElement.textContent).toContain('12345678901234567890,12345678 ₴');
   });
   it('edits publication and order with the current version and preserves the draft on conflict', () => {
@@ -39,15 +42,32 @@ describe('PricesEditor', () => {
     req.flush(null, { status: 409, statusText: 'Conflict' }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Дані послуги змінилися'); expect(editor.form.controls.price.value).toBe('0'); expect(editor.items()).toEqual([item]);
   });
-  it('prevents archived publication and reports forbidden loads and server validation errors', () => {
+  it('retains legacy archives as hidden on edit and publishes only after explicit selection', () => {
+    const archived = { ...item, isPublished: false, isArchived: true };
+    const fixture = create([archived]); const editor = fixture.componentInstance;
+    expect(fixture.nativeElement.querySelector('.price-card').textContent).toContain('Приховано');
+    expect(fixture.nativeElement.textContent).not.toContain('В архіві');
+    editor.edit(archived); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[formControlName="isArchived"]')).toBeNull();
+    expect(editor.form.controls.isPublished.value).toBe(false);
+    editor.form.controls.name.setValue('Змінено'); editor.save(); http.expectOne('/api/auth/antiforgery').flush(null);
+    const hiddenRequest = http.expectOne('/api/admin/prices/id-1');
+    expect(JSON.parse(hiddenRequest.request.body)).toMatchObject({ version: 5, isPublished: false });
+    expect(JSON.parse(hiddenRequest.request.body)).not.toHaveProperty('isArchived');
+    const updated = { ...archived, name: 'Змінено', version: 6 }; hiddenRequest.flush(updated); fixture.detectChanges();
+    editor.edit(updated); editor.form.controls.isPublished.setValue(true); editor.save(); http.expectOne('/api/auth/antiforgery').flush(null);
+    const publishRequest = http.expectOne('/api/admin/prices/id-1');
+    expect(JSON.parse(publishRequest.request.body)).toMatchObject({ version: 6, isPublished: true, isArchived: false });
+    publishRequest.flush({ ...updated, isPublished: true, isArchived: false, version: 7 }); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.price-card').textContent).toContain('Опубліковано');
+  });
+  it('reports forbidden loads and server validation errors without losing the draft', () => {
     const fixture = TestBed.createComponent(PricesEditor); fixture.detectChanges();
     http.expectOne('/api/admin/prices').flush(null, { status: 403, statusText: 'Forbidden' }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Доступ до прайсу заборонено');
     fixture.componentInstance.load(); http.expectOne('/api/admin/prices').flush([item]); fixture.detectChanges();
-    const editor = fixture.componentInstance; editor.edit(item); editor.form.controls.isArchived.setValue(true); editor.save();
-    expect(editor.actionError()).toContain('не можна публікувати'); http.expectNone('/api/auth/antiforgery');
-    editor.form.controls.isPublished.setValue(false); editor.save(); http.expectOne('/api/auth/antiforgery').flush(null);
+    const editor = fixture.componentInstance; editor.edit(item); editor.form.controls.isPublished.setValue(false); editor.save(); http.expectOne('/api/auth/antiforgery').flush(null);
     http.expectOne('/api/admin/prices/id-1').flush(null, { status: 400, statusText: 'Bad Request' }); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Сервер відхилив дані'); expect(editor.form.controls.isArchived.value).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Сервер відхилив дані'); expect(editor.form.controls.isPublished.value).toBe(false);
   });
 });

@@ -15,6 +15,6 @@ public interface IPriceCatalog
     Task<IReadOnlyList<PublicPriceItem>> ListPublicAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<AdminPriceItem>> ListAdminAsync(CancellationToken cancellationToken);
     Task<AdminPriceItem?> GetAsync(Guid id, CancellationToken cancellationToken);
-    Task<AdminPriceItem> CreateAsync(string name, string? description, decimal price, bool isFrom, int sortOrder, bool isPublished, string actorId, CancellationToken cancellationToken);
+    Task<AdminPriceItem> CreateAsync(string name, string? description, decimal price, bool isFrom, int sortOrder, string actorId, CancellationToken cancellationToken);
     Task<(PriceUpdateResult Result, AdminPriceItem? Item)> UpdateAsync(Guid id, uint version, PriceChange change, string actorId, CancellationToken cancellationToken);
 }

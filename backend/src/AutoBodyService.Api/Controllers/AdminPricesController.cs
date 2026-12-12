@@ -29,7 +29,7 @@ public sealed class AdminPricesController(IPriceCatalog prices) : ControllerBase
         return item is null ? NotFound() : Ok(item);
     }
 
-    /// <summary>Create an indicative price in UAH.</summary>
+    /// <summary>Create and publish an indicative price in UAH.</summary>
     [HttpPost]
     public async Task<ActionResult<AdminPriceItem>> Create(CreatePriceRequest request, CancellationToken cancellationToken)
     {
@@ -37,7 +37,7 @@ public sealed class AdminPricesController(IPriceCatalog prices) : ControllerBase
         var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actorId is null) return Unauthorized();
         var item = await prices.CreateAsync(request.Name!, request.Description, price, request.IsFrom!.Value,
-            request.SortOrder!.Value, request.IsPublished!.Value, actorId, cancellationToken);
+            request.SortOrder!.Value, actorId, cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = item.Id }, item);
     }
 
@@ -106,7 +106,8 @@ public sealed record CreatePriceRequest
     public JsonElement Price { get; init; }
     [Required] public bool? IsFrom { get; init; }
     [Required] public int? SortOrder { get; init; }
-    [Required] public bool? IsPublished { get; init; }
+    /// <summary>Legacy input accepted for compatibility; new services are always published.</summary>
+    public bool? IsPublished { get; init; }
 }
 
 /// <summary>Only supplied fields are changed. Version comes from an administrative response.</summary>

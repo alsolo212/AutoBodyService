@@ -40,7 +40,6 @@ export class PricesEditor {
     sortOrder: [0, orderValidator],
     isFrom: [false],
     isPublished: [false],
-    isArchived: [false],
   });
   constructor() { this.load(); }
   load() {
@@ -54,24 +53,24 @@ export class PricesEditor {
     if (this.saving()) return;
     if (this.form.dirty && !window.confirm('Незбережені зміни послуги буде втрачено. Продовжити?')) return;
     this.editing.set(item); this.actionError.set(''); this.notice.set('');
-    this.form.reset({ name: item.name, description: item.description, price: item.priceExact.replace('.', ','), sortOrder: item.sortOrder, isFrom: item.isFrom, isPublished: item.isPublished, isArchived: item.isArchived });
+    this.form.reset({ name: item.name, description: item.description, price: item.priceExact.replace('.', ','), sortOrder: item.sortOrder, isFrom: item.isFrom, isPublished: item.isPublished && !item.isArchived });
     this.nameInput().nativeElement.focus();
   }
   cancel(saved = false) {
     if (!saved && this.form.dirty && !window.confirm('Незбережені зміни послуги буде втрачено. Скасувати редагування?')) return;
-    this.editing.set(null); this.form.reset({ name: '', description: '', price: '', sortOrder: 0, isFrom: false, isPublished: false, isArchived: false }); this.actionError.set('');
+    this.editing.set(null); this.form.reset({ name: '', description: '', price: '', sortOrder: 0, isFrom: false, isPublished: false }); this.actionError.set('');
   }
   save() {
     if (this.saving() || this.loading() || this.loadError()) return;
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const value = this.form.getRawValue();
-    if (value.isArchived && value.isPublished) { this.actionError.set('Архівну послугу не можна публікувати.'); return; }
     const price = decimalLiteral(value.price);
     if (price === null) return;
     const current = this.editing();
-    const fields = { name: value.name.trim(), description: value.description.trim(), isFrom: value.isFrom, sortOrder: value.sortOrder, isPublished: value.isPublished };
-    const body = JSON.stringify(current ? { version: current.version, ...fields, isArchived: value.isArchived } : fields);
+    const fields = { name: value.name.trim(), description: value.description.trim(), isFrom: value.isFrom, sortOrder: value.sortOrder };
+    const body = JSON.stringify(current ? { version: current.version, ...fields, isPublished: value.isPublished,
+      ...(current.isArchived && value.isPublished ? { isArchived: false } : {}) } : fields);
     const json = body.slice(0, -1) + ',"price":' + price + '}';
     this.saving.set(true); this.actionError.set(''); this.notice.set('');
     const headers = new HttpHeaders({ 'Content-Type': 'application/json' });

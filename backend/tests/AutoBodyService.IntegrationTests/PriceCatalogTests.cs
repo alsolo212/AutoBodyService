@@ -69,12 +69,44 @@ public sealed class PriceCatalogPostgresTests(PostgresIdentityFixture fixture) :
         using var response = await client.PostAsJsonAsync(AdminPath, new { name, description = "Тест", price, isFrom, sortOrder = order, isPublished = published });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var item = await Read(response); Assert.Equal($"{AdminPath}/{item.GetProperty("id").GetGuid()}", response.Headers.Location!.AbsolutePath);
-        return item;
+        Assert.True(item.GetProperty("isPublished").GetBoolean());
+        return published ? item : await Change(client, item.GetProperty("id").GetGuid(), new { version = item.GetProperty("version").GetUInt32(), isPublished = false });
     }
     private static async Task<JsonElement> Change(HttpClient client, Guid id, object body)
     {
         using var response = await client.PatchAsJsonAsync($"{AdminPath}/{id}", body);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode); return await Read(response);
+    }
+
+    [PostgresFact]
+    public async Task NewPricesPublishForBothRolesAndLegacyCreateInputsWithoutRestoringArchivedRecords()
+    {
+        var admin = await User("Admin"); var super = await User("SuperAdmin");
+        using var actor = await Login(admin.Phone); using var supervisor = await Login(super.Phone); using var visitor = Client();
+        var key = "NewCatalog" + Guid.NewGuid().ToString("N");
+        var old = await Add(actor, key + "-old", 5m, 0, true);
+        var oldId = old.GetProperty("id").GetGuid();
+        old = await Change(actor, oldId, new { version = old.GetProperty("version").GetUInt32(), isArchived = true });
+        var oldVersion = old.GetProperty("version").GetUInt32();
+        var created = new List<Guid>();
+        foreach (var (client, body) in new (HttpClient, object)[] {
+            (actor, new { name = key + "-absent", price = 1, isFrom = false, sortOrder = 1 }),
+            (actor, new { name = key + "-false", price = 2, isFrom = false, sortOrder = 2, isPublished = false }),
+            (supervisor, new { name = key + "-true", price = 3, isFrom = true, sortOrder = 3, isPublished = true }) })
+        {
+            using var response = await client.PostAsJsonAsync(AdminPath, body);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var item = await Read(response); Assert.True(item.GetProperty("isPublished").GetBoolean()); Assert.False(item.GetProperty("isArchived").GetBoolean());
+            created.Add(item.GetProperty("id").GetGuid());
+        }
+        var publicItems = (await visitor.GetFromJsonAsync<JsonElement[]>(PublicPath))!.Where(x => x.GetProperty("name").GetString()!.StartsWith(key)).ToArray();
+        Assert.Equal(created, publicItems.Select(x => x.GetProperty("id").GetGuid()));
+        var persistedOld = await actor.GetFromJsonAsync<JsonElement>($"{AdminPath}/{oldId}");
+        Assert.True(persistedOld.GetProperty("isArchived").GetBoolean()); Assert.False(persistedOld.GetProperty("isPublished").GetBoolean());
+        Assert.Equal(oldVersion, persistedOld.GetProperty("version").GetUInt32());
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Equal(2, await db.AdminAuditEvents.CountAsync(x => x.ObjectId == oldId.ToString()));
+        Assert.True((await db.PriceListItems.AsNoTracking().SingleAsync(x => x.Id == oldId)).IsArchived);
     }
 
     [PostgresFact]
@@ -154,7 +186,6 @@ public sealed class PriceCatalogPostgresTests(PostgresIdentityFixture fixture) :
             new { name = "Test", price = -0.01m, isFrom = false, sortOrder = 0, isPublished = true },
             new { name = new string('x', 201), price = 1, isFrom = false, sortOrder = 0, isPublished = true },
             new { name = "Test", description = new string('x', 1001), price = 1, isFrom = false, sortOrder = 0, isPublished = true },
-            new { name = "Test", price = 1, isFrom = false, sortOrder = 0 },
             new { name = "Test", price = 1, isFrom = false, sortOrder = 0, isPublished = true, currency = "USD" } })
             Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync(AdminPath, body)).StatusCode);
         foreach (var body in new object[] { new { version }, new { version, price = -1 }, new { version, price = (decimal?)null },
