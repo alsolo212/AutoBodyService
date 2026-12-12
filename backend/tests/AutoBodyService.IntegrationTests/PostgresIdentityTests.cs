@@ -190,6 +190,47 @@ public sealed class PostgresIdentityTests(PostgresIdentityFixture fixture) : IDi
     }
 
     [PostgresFact]
+    public async Task AuditRoleMigrationPreservesLegacyEventsAndPreventsLossOnRollback()
+    {
+        var connection = Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")!;
+        var schema = "audit_migration_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection); await admin.OpenAsync();
+        await using (var create = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", admin)) await create.ExecuteNonQueryAsync();
+        try
+        {
+            var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema };
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(settings.ConnectionString).Options;
+            await using var db = new ApplicationDbContext(options);
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261211151836_AppointmentRegistrationNumber");
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "AspNetUsers" ("Id", "Name", "PhoneNormalized", "MustChangePassword", "IsBlocked", "UserName", "NormalizedUserName", "EmailConfirmed", "PhoneNumber", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
+                VALUES ('audit-user', 'Test', '+380000000000', false, false, '+380000000000', '+380000000000', false, '+380000000000', false, false, false, 0);
+                INSERT INTO "AdminAuditEvents" ("Id", "ActorId", "Action", "ObjectType", "ObjectId", "OccurredAtUtc", "Details")
+                VALUES ('00000000-0000-0000-0000-000000000001', 'audit-user', 'WorkshopPhoneChanged', 'WorkshopContacts', '1', '2030-01-01T00:00:00Z', '{{}}');
+                """);
+            await migrator.MigrateAsync();
+            var legacy = await db.AdminAuditEvents.AsNoTracking().SingleAsync();
+            Assert.Null(legacy.ActorRoles);
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "AspNetUserRoles" ("UserId", "RoleId") SELECT 'audit-user', "Id" FROM "AspNetRoles" WHERE "Name" IN ('Admin', 'User');
+                INSERT INTO "AdminAuditEvents" ("Id", "ActorId", "Action", "ObjectType", "ObjectId", "OccurredAtUtc", "Details")
+                VALUES ('00000000-0000-0000-0000-000000000002', 'audit-user', 'WorkshopPhoneChanged', 'WorkshopContacts', '1', '2030-01-02T00:00:00Z', '{{}}');
+                """);
+            var latest = await db.AdminAuditEvents.AsNoTracking().SingleAsync(e => e.Id != legacy.Id);
+            Assert.Equal(new[] { "Admin", "User" }, latest.ActorRoles);
+            var error = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync("20261211151836_AppointmentRegistrationNumber"));
+            Assert.Contains("audit role snapshots exist", error.MessageText);
+            Assert.Null((await db.AdminAuditEvents.AsNoTracking().SingleAsync(e => e.Id == legacy.Id)).ActorRoles);
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", admin);
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgresFact]
     public async Task ConcurrentPhoneChangesToSameNumberHaveOneWinner()
     {
         var firstUser = await CreateUser(Phone()); var secondUser = await CreateUser(Phone());

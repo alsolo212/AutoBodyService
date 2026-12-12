@@ -48,6 +48,11 @@ public sealed class AdminAuditWriter(ApplicationDbContext db, TimeProvider clock
         if (filter.ToUtc is { } to) query = query.Where(e => e.OccurredAtUtc < to);
         if (filter.Action is { } action) query = query.Where(e => e.Action == action);
         if (filter.ActorId is { } actor) query = query.Where(e => e.ActorId == actor);
+        if (filter.ActorName is { } actorName)
+        {
+            var search = actorName.ToLowerInvariant();
+            query = query.Where(e => db.Users.Any(user => user.Id == e.ActorId && user.Name.ToLower().Contains(search)));
+        }
         var total = await query.CountAsync(cancellationToken);
         var ordered = filter.Descending
             ? query.OrderByDescending(e => e.OccurredAtUtc).ThenByDescending(e => e.Id)
@@ -56,8 +61,34 @@ public sealed class AdminAuditWriter(ApplicationDbContext db, TimeProvider clock
         var actorIds = events.Select(e => e.ActorId).Distinct().ToArray();
         var names = await db.Users.AsNoTracking().Where(user => actorIds.Contains(user.Id))
             .ToDictionaryAsync(user => user.Id, user => user.Name, cancellationToken);
+        var userIds = events.Where(e => e.ObjectType == "ApplicationUser").Select(e => e.ObjectId).Distinct().ToArray();
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.Name, cancellationToken);
+        Guid[] Ids(string type) => events.Where(e => e.ObjectType == type).Select(e => Guid.TryParse(e.ObjectId, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty).Distinct().ToArray();
+        var priceIds = Ids("PriceListItem");
+        var prices = await db.PriceListItems.AsNoTracking().Where(p => priceIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.Name, cancellationToken);
+        var appointmentIds = Ids("Appointment");
+        var appointments = await db.Appointments.AsNoTracking().Where(a => appointmentIds.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, a => a.Make + " " + a.Model, cancellationToken);
+        var assignmentIds = Ids("EmployeeAssignment");
+        var assignments = await db.EmployeeAssignments.AsNoTracking().Where(a => assignmentIds.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, a => a.NameSnapshot, cancellationToken);
+        string? ObjectName(AdminAuditEvent e)
+        {
+            if (e.ObjectType == "ApplicationUser") return users.GetValueOrDefault(e.ObjectId);
+            if (!Guid.TryParse(e.ObjectId, out var id)) return e.ObjectType == "InspectionDate" ? e.ObjectId : null;
+            return e.ObjectType switch
+            {
+                "PriceListItem" => prices.GetValueOrDefault(id),
+                "Appointment" => appointments.GetValueOrDefault(id),
+                "EmployeeAssignment" => assignments.GetValueOrDefault(id),
+                _ => null
+            };
+        }
         return new AuditPage(total, filter.Page, filter.PageSize, events.Select(e => new AuditEntry(
-            e.Id, e.OccurredAtUtc, e.ActorId, e.Action, e.ObjectType, e.ObjectId, AuditDetails.Safe(e.Action, e.Details), names.GetValueOrDefault(e.ActorId))).ToArray());
+            e.Id, e.OccurredAtUtc, e.ActorId, e.Action, e.ObjectType, e.ObjectId, AuditDetails.Safe(e.Action, e.Details), names.GetValueOrDefault(e.ActorId), e.ActorRoles, ObjectName(e))).ToArray());
     }
 
     public void RecordRepairPlanChange(string actorId, Guid appointmentId, bool priceChanged, bool datesChanged)

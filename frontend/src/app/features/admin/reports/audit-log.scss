@@ -1,3 +1,12 @@
+.audit-filter-panel { margin: 1rem 0 .6rem; }
+.audit-filter-panel > summary { cursor: pointer; font-weight: 700; }
+.audit-filter-panel .audit-filters { margin-top: .85rem; }
+.audit-filter-count, .audit-active { color: var(--ink); font-size: .82rem; }
+.audit-filter-count { margin-left: .4rem; }
+.audit-active { line-height: 1.5; }
+.audit-filter-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.audit-diagnostics { margin-top: .6rem; color: var(--muted); }
+.audit-diagnostics summary { cursor: pointer; }
 .audit-note { color: var(--muted); font-size: .88rem; line-height: 1.6; }
 .audit-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: .8rem; }
 .audit-filters button { justify-self: start; }

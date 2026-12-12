@@ -8,7 +8,7 @@ import { RouterLink } from '@angular/router';
 import { kyivLocalToUtc, kyivOffsets } from '../appointment-details/kyiv-date';
 import { kyivTime } from '../../../shared/time/kyiv-time';
 
-interface AuditEntry { id: string; occurredAtUtc: string; actorId: string; actorName?: string | null; action: string; objectType: string; objectId: string; details: Record<string, unknown>; }
+interface AuditEntry { id: string; occurredAtUtc: string; actorId: string; actorName?: string | null; actorRoles?: string[] | null; objectName?: string | null; action: string; objectType: string; objectId: string; details: Record<string, unknown>; }
 interface AuditPage { total: number; page: number; pageSize: number; items: AuditEntry[]; }
 const actions: Record<string, string> = {
   AppointmentStatusChanged: 'Зміна статусу замовлення', AppointmentRegistrationNumberChanged: 'Зміна номера автомобіля', RepairPlanChanged: 'Зміна плану ремонту',
@@ -19,7 +19,7 @@ const actions: Record<string, string> = {
   PriceItemCreated: 'Додавання послуги', PriceItemChanged: 'Зміна послуги', ManualContactRecorded: 'Ручний контакт',
   WorkshopPhoneChanged: 'Зміна телефону майстерні', WorkshopAddressChanged: 'Зміна адреси майстерні', RepairCapacityChanged: 'Зміна кількості робочих місць', RepairOfferDeclined: 'Відмова від пропозиції почати раніше',
 };
-const objects: Record<string, string> = { WorkshopContacts: 'Контакти майстерні', Appointment: 'Замовлення', EmployeeAssignment: 'Призначення', ApplicationUser: 'Обліковий запис', MonthlyExpense: 'Витрата', InspectionSchedule: 'Тижневий розклад', InspectionDate: 'Дата огляду', PriceListItem: 'Послуга' };
+const objects: Record<string, string> = { RepairCapacity: 'Робочі місця', WorkshopContacts: 'Контакти майстерні', Appointment: 'Замовлення', EmployeeAssignment: 'Призначення', ApplicationUser: 'Обліковий запис', MonthlyExpense: 'Витрата', InspectionSchedule: 'Тижневий розклад', InspectionDate: 'Дата огляду', PriceListItem: 'Послуга' };
 const statuses: Record<string, string> = { AwaitingInspection: 'Очікує огляду', Scheduled: 'Заплановано', InProgress: 'У роботі', Paused: 'Призупинено', AwaitingPayment: 'Очікує оплати', Completed: 'Завершено', Cancelled: 'Скасовано' };
 const modes: Record<string, string> = { Weekly: 'За тижневим розкладом', Closed: 'Закрито', Replace: 'Окремий розклад', Open: 'Відкрито' };
 const contacts: Record<string, string> = { NewAppointment: 'Новий запис', ScheduleConflictOrReschedule: 'Конфлікт розкладу або перенесення', Agreement: 'Узгодження', ReadyForPayment: 'Готовність до оплати і видачі', RepairDateConflict: 'Конфлікт дати ремонту' };
@@ -55,12 +55,11 @@ export function auditDetails(entry: AuditEntry): string[] {
   const d = entry.details;
   switch (entry.action) {
     case 'AppointmentStatusChanged': return [`${statuses[String(d['from'])] ?? '—'} → ${statuses[String(d['to'])] ?? '—'}`,
-      ...(d['to'] === 'Cancelled' ? ['Причина зберігається в історії замовлення.'] : []),
-      ...(d['statusEventId'] ? [`Подія статусу: ${d['statusEventId']}`] : [])];
+      ...(d['to'] === 'Cancelled' ? ['Причина зберігається в історії замовлення.'] : [])];
     case 'RepairPlanChanged': return [`Вартість змінено: ${yesNo(d['priceChanged'])}`, `Терміни змінено: ${yesNo(d['datesChanged'])}`];
     case 'AccountAdminChanged': return [`Роль адміністратора: ${d['value'] === true ? 'надано' : d['value'] === false ? 'відкликано' : '—'}`];
     case 'AccountBlockedChanged': return [`Обліковий запис: ${d['value'] === true ? 'заблоковано' : d['value'] === false ? 'розблоковано' : '—'}`];
-    case 'AssignmentCreated': case 'AssignmentReleased': return [`Замовлення: ${d['appointmentId'] ?? '—'}`, `Працівник: ${d['employeeId'] ?? '—'}`, ...(entry.action === 'AssignmentReleased' ? [`Автоматично: ${yesNo(d['automatic'])}`] : [])];
+    case 'AssignmentCreated': case 'AssignmentReleased': return entry.action === 'AssignmentReleased' ? [`Автоматично: ${yesNo(d['automatic'])}`] : ['Працівника призначено до ремонту.'];
     case 'ExpenseCreated': case 'ExpenseCorrected': return [`Було: ${expense(d['before'])}`, `Стало: ${expense(d['after'])}`, `Опис змінено: ${yesNo(d['descriptionChanged'])}`];
     case 'InspectionScheduleChanged': case 'InspectionExceptionChanged': return [`Було: ${schedule(d['before'])}`, `Стало: ${schedule(d['after'])}`];
     case 'ManualContactRecorded': return [`Привід: ${contacts[String(d['reason'])] ?? '—'}`];
@@ -80,16 +79,19 @@ export class AuditLog {
   private request?: Subscription;
   private key = this.sessionKey();
   private page = 1;
-  private applied = { fromDate: '', toDate: '', action: '', actorId: '', direction: 'desc' };
-  readonly form = this.fb.group({ fromDate: [''], toDate: [''], action: [''], actorId: ['', Validators.maxLength(450)], direction: ['desc'] });
+  private applied = { fromDate: '', toDate: '', action: '', actorName: '', actorId: '', direction: 'desc' };
+  readonly form = this.fb.group({ fromDate: [''], toDate: [''], action: [''], actorName: ['', Validators.maxLength(200)], direction: ['desc'] });
   readonly choices = Object.entries(actions).map(([value, label]) => ({ value, label }));
   readonly result = signal<AuditPage | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
   readonly validation = signal('');
+  readonly activeFilters = signal<string[]>([]);
   readonly details = auditDetails;
   readonly actionLabel = (action: string) => actions[action] ?? action;
-  readonly objectLabel = (object: string) => objects[object] ?? object;
+  readonly objectLabel = (object: string) => objects[object] ?? 'Об’єкт';
+  readonly namedObject = (object: string) => ['Appointment', 'EmployeeAssignment', 'ApplicationUser', 'PriceListItem'].includes(object);
+  readonly roles = (entry: AuditEntry) => entry.actorRoles == null ? 'Роль на момент дії невідома' : entry.actorRoles.length ? `Ролі на момент дії: ${entry.actorRoles.join(', ')}` : 'На момент дії ролей не було';
   readonly time = (value: string) => {
     const formatted = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(value));
     const ambiguity = kyivTime(value, true).match(/ \(UTC[+-]\d\d:\d\d\)$/)?.[0] ?? '';
@@ -111,12 +113,25 @@ export class AuditLog {
   apply() {
     this.form.markAllAsTouched(); const raw = this.form.getRawValue();
     if (this.form.invalid || (raw.fromDate && !dayStart(raw.fromDate)) || (raw.toDate && !dayStart(raw.toDate, true)) || (raw.fromDate && raw.toDate && raw.fromDate > raw.toDate)) {
-      this.validation.set('Перевірте дати та ідентифікатор виконавця.'); return;
+      this.validation.set('Перевірте дати та ім’я виконавця.'); return;
     }
-    this.validation.set(''); this.applied = { ...raw, actorId: raw.actorId.trim() }; this.page = 1; this.load();
+    this.validation.set(''); this.applied = { ...raw, actorName: raw.actorName.trim(), actorId: '' }; this.page = 1; this.updateFilters(); this.load();
   }
   changePage(delta: number) { if (!this.loading()) { this.page += delta; this.load(); } }
-  filterActor(actorId: string) { this.form.controls.actorId.setValue(actorId); this.apply(); }
+  filterActor(actorId: string, actorName: string | null | undefined) {
+    this.form.controls.actorName.setValue('');
+    const raw = this.form.getRawValue();
+    if ((raw.fromDate && !dayStart(raw.fromDate)) || (raw.toDate && !dayStart(raw.toDate, true)) || (raw.fromDate && raw.toDate && raw.fromDate > raw.toDate)) { this.validation.set('Перевірте дати.'); return; }
+    this.validation.set(''); this.applied = { ...raw, actorName: '', actorId }; this.page = 1;
+    this.updateFilters(actorName || 'ім’я недоступне'); this.load();
+  }
+  reset() { this.form.reset({ fromDate: '', toDate: '', action: '', actorName: '', direction: 'desc' }); this.apply(); }
+  private updateFilters(exactActor?: string) {
+    const a = this.applied;
+    this.activeFilters.set([a.fromDate && `З ${a.fromDate}`, a.toDate && `До ${a.toDate}`, a.action && this.actionLabel(a.action),
+      a.actorName && `Виконавець: ${a.actorName}`, exactActor && `Події виконавця: ${exactActor}`,
+      a.direction === 'asc' && 'Спочатку давні'].filter((v): v is string => !!v));
+  }
   load() {
     if (!this.allowed()) return;
     this.request?.unsubscribe(); this.loading.set(true); this.error.set(''); this.result.set(null);
@@ -125,6 +140,7 @@ export class AuditLog {
     if (this.applied.toDate) params = params.set('toUtc', dayStart(this.applied.toDate, true)!);
     if (this.applied.action) params = params.set('action', this.applied.action);
     if (this.applied.actorId) params = params.set('actorId', this.applied.actorId);
+    if (this.applied.actorName) params = params.set('actorName', this.applied.actorName);
     const key = this.key, version = this.auth.sessionVersion();
     this.request = this.http.get<AuditPage>('/api/admin/audit-log', { params }).pipe(finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroy)).subscribe({
       next: page => { if (key === this.sessionKey() && version === this.auth.sessionVersion()) this.result.set(page); },

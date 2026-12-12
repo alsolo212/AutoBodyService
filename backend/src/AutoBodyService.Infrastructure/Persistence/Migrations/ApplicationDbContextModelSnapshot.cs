@@ -750,6 +750,10 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.PrimitiveCollection<string[]>("ActorRoles")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]");
+
                     b.Property<string>("Details")
                         .IsRequired()
                         .HasColumnType("jsonb");

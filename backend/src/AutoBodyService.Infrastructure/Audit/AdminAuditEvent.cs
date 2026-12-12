@@ -20,6 +20,7 @@ public sealed class AdminAuditEvent
 
     public Guid Id { get; private set; }
     public string ActorId { get; private set; }
+    public string[]? ActorRoles { get; private set; }
     public string Action { get; private set; }
     public string ObjectType { get; private set; }
     public string ObjectId { get; private set; }

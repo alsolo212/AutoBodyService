@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AutoBodyService.Domain.Appointments;
+using AutoBodyService.Domain.Prices;
 using AutoBodyService.Infrastructure.Audit;
 using AutoBodyService.Infrastructure.Identity;
 using AutoBodyService.Infrastructure.Persistence;
@@ -53,10 +54,50 @@ public sealed class AdminAuditLogPostgresTests(PostgresIdentityFixture fixture) 
         Assert.Equal(HttpStatusCode.Forbidden, (await regularAdmin.GetAsync(Path)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.GetAsync(Path)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await super.GetAsync(Path)).StatusCode);
-        foreach (var query in new[] { "?page=0", "?pageSize=101", "?direction=sideways", "?action=%20", "?fromUtc=2025-01-02T00%3A00%3A00Z&toUtc=2025-01-01T00%3A00%3A00Z", "?fromUtc=2025-01-01T00%3A00%3A00%2B02%3A00" })
+        foreach (var query in new[] { "?actorName=%20", "?page=0", "?pageSize=101", "?direction=sideways", "?action=%20", "?fromUtc=2025-01-02T00%3A00%3A00Z&toUtc=2025-01-01T00%3A00%3A00Z", "?fromUtc=2025-01-01T00%3A00%3A00%2B02%3A00" })
             Assert.Equal(HttpStatusCode.BadRequest, (await super.GetAsync(Path + query)).StatusCode);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await super.DeleteAsync(Path)).StatusCode);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await super.PatchAsync(Path, null)).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task ActorRolesRemainHistoricalAndActorNameAndObjectNameAreSearchable()
+    {
+        var supervisor = await User("SuperAdmin"); var actor = await User("Admin");
+        using var super = await Login(supervisor);
+        var priceId = Guid.NewGuid(); var missingId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var account = (await users.FindByIdAsync(actor.Id))!;
+            account.Name = "Унікальний виконавець";
+            Assert.True((await users.UpdateAsync(account)).Succeeded);
+            Assert.True((await users.AddToRoleAsync(account, "User")).Succeeded);
+            db.PriceListItems.Add(new PriceListItem(priceId, "Тестова послуга", null, 20, false, 0, true));
+            await db.SaveChangesAsync();
+            await using (var tx = await db.Database.BeginTransactionAsync())
+            {
+                var writer = new AdminAuditWriter(db, TimeProvider.System);
+                writer.RecordPriceItemChange(actor.Id, priceId, true);
+                writer.RecordPriceItemChange(actor.Id, missingId, false);
+                await db.SaveChangesAsync(); await tx.CommitAsync();
+            }
+            Assert.True((await users.RemoveFromRoleAsync(account, "Admin")).Succeeded);
+            await using var later = await db.Database.BeginTransactionAsync();
+            new AdminAuditWriter(db, TimeProvider.System).RecordWorkshopContactChange(actor.Id, true);
+            await db.SaveChangesAsync(); await later.CommitAsync();
+        }
+        var page = await super.GetFromJsonAsync<JsonElement>(Path + "?actorName=" + Uri.EscapeDataString("унікальний") + "&pageSize=100");
+        var entries = page.GetProperty("items").EnumerateArray().Where(e => e.GetProperty("actorId").GetString() == actor.Id).ToArray();
+        Assert.Equal(3, entries.Length);
+        var priceEntries = entries.Where(e => e.GetProperty("objectType").GetString() == "PriceListItem").ToArray();
+        Assert.All(priceEntries, entry => Assert.Equal(new[] { "Admin", "User" }, entry.GetProperty("actorRoles").EnumerateArray().Select(r => r.GetString()).ToArray()));
+        Assert.Equal(new[] { "User" }, entries.Single(e => e.GetProperty("action").GetString() == "WorkshopPhoneChanged").GetProperty("actorRoles").EnumerateArray().Select(r => r.GetString()).ToArray());
+        Assert.Equal("Тестова послуга", entries.Single(e => e.GetProperty("objectId").GetString() == priceId.ToString()).GetProperty("objectName").GetString());
+        Assert.Equal(JsonValueKind.Null, entries.Single(e => e.GetProperty("objectId").GetString() == missingId.ToString()).GetProperty("objectName").ValueKind);
+        var literal = await super.GetFromJsonAsync<JsonElement>(Path + "?actorName=%25");
+        Assert.DoesNotContain(literal.GetProperty("items").EnumerateArray(), e => e.GetProperty("actorId").GetString() == actor.Id);
     }
 
     [PostgresFact]
