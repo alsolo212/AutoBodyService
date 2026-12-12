@@ -86,6 +86,10 @@ describe('AssignmentBoard', () => {
     expect(fixture.nativeElement.querySelector('[data-order-id="order-1"]').textContent).toContain('TEST-42');
     expect(fixture.nativeElement.querySelector('[data-assignment-id="assignment-1"]').textContent).toContain('TEST-42');
     expect(fixture.nativeElement.querySelector('[data-order-id="without-number"]').textContent).not.toContain('Номер:');
+    expect(fixture.nativeElement.querySelector('[data-order-id="without-number"] .registration')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-order-id="order-1"] .registration').getAttribute('aria-label')).toBe('Номер автомобіля: TEST-42');
+    expect(fixture.nativeElement.querySelector('[data-assignment-id="assignment-1"] h4').textContent).toContain('Test Car');
+    expect(fixture.nativeElement.querySelector('[data-employee-id="worker-1"] .worker-heading').textContent).toContain('Маляр');
   });
   it('loads all pages, keeps assigned orders in the source and hides inactive workers', () => {
     const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();

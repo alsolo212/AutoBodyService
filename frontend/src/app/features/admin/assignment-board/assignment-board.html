@@ -11,8 +11,9 @@
       <div class="source-list" id="assignment-source" cdkDropList [cdkDropListData]="orders()" [cdkDropListSortingDisabled]="true">
         @for (order of orders(); track order.id) {
           <article class="order-card" cdkDrag [cdkDragData]="order" [cdkDragDisabled]="saving()" [attr.data-order-id]="order.id">
-            <div class="order-top"><span>{{ order.customerName }}</span><span class="drag-handle" cdkDragHandle aria-hidden="true" title="Перетягнути до працівника">⠿</span></div>
-            <h3><a [routerLink]="['/admin/appointments', order.id]">{{ order.make }} {{ order.model }}</a></h3>@if (order.registrationNumber) { <p>Номер: {{ order.registrationNumber }}</p> }@if (order.vin) { <p>VIN {{ order.vin }}</p> }
+            <div class="order-top">@if (order.registrationNumber) { <span class="registration" [attr.aria-label]="'Номер автомобіля: ' + order.registrationNumber">{{ order.registrationNumber }}</span> }<span class="drag-handle" cdkDragHandle aria-hidden="true" title="Перетягнути до працівника">⠿</span></div>
+            <h3><a [routerLink]="['/admin/appointments', order.id]">{{ order.make }} {{ order.model }}</a></h3>
+            <p class="card-meta">{{ order.customerName }}</p>@if (order.vin) { <p class="card-meta">VIN {{ order.vin }}</p> }
           </article>
         } @empty { <p class="empty">Замовлень у роботі немає.</p> }
       </div>
@@ -22,11 +23,17 @@
       <div class="worker-grid">
         @for (employee of employees(); track employee.id) {
           <section class="worker" [attr.aria-labelledby]="'worker-' + employee.id" [attr.data-employee-id]="employee.id">
-            <h3 [id]="'worker-' + employee.id">{{ employee.fullName }}</h3><p class="specialization">{{ employee.specialization }}</p>@if (!employee.isActive) { <p class="inactive-label">Неактивний працівник</p> }
+            <header class="worker-heading"><h3 [id]="'worker-' + employee.id">{{ employee.fullName }}</h3><p class="specialization">{{ employee.specialization }}</p>@if (!employee.isActive) { <p class="inactive-label">Неактивний працівник</p> }</header>
             <div class="worker-drop" cdkDropList [cdkDropListData]="employee" [cdkDropListEnterPredicate]="canDrop" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="dropped($event)">
               @for (assignment of assignmentsFor(employee.id); track assignment.id) {
                 @if (order(assignment.appointmentId); as car) {
-                  <article class="assigned-card" [class.assigned-card--paused]="car.status === 'Paused'" [attr.data-assignment-id]="assignment.id"><a [routerLink]="['/admin/appointments', car.id]">{{ car.make }} {{ car.model }}</a>@if (car.status === 'Paused') { <strong class="paused-label">Призупинено</strong> }@if (car.registrationNumber) { <span>Номер: {{ car.registrationNumber }}</span> }<span>{{ car.customerName }}</span><button class="button button--secondary" type="button" [disabled]="saving()" [attr.aria-label]="'Зняти призначення: ' + car.make + ' ' + car.model + ', ' + employee.fullName" (click)="release(assignment)">Зняти</button></article>
+                  <article class="assigned-card" [class.assigned-card--paused]="car.status === 'Paused'" [attr.data-assignment-id]="assignment.id">
+                    @if (car.registrationNumber) { <span class="registration" [attr.aria-label]="'Номер автомобіля: ' + car.registrationNumber">{{ car.registrationNumber }}</span> }
+                    <h4><a [routerLink]="['/admin/appointments', car.id]">{{ car.make }} {{ car.model }}</a></h4>
+                    @if (car.status === 'Paused') { <strong class="paused-label">Призупинено</strong> }
+                    <div class="assigned-footer"><p class="card-meta">{{ car.customerName }}</p>
+                      <button class="button button--secondary release-button" type="button" [disabled]="saving()" [attr.aria-label]="'Зняти призначення: ' + car.make + ' ' + car.model + ', ' + employee.fullName" (click)="release(assignment)">Зняти</button></div>
+                  </article>
                 }
               } @empty { <p class="empty">Немає активних призначень.</p> }
             </div>

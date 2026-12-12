@@ -64,6 +64,9 @@ test('board copies an order to two workers, releases one and preserves customer 
     const workerOne = page.locator(`[data-employee-id="${setup.employees[0].id}"]`);
     const workerTwo = page.locator(`[data-employee-id="${setup.employees[1].id}"]`);
     await expect(order).toBeVisible(); await expect(source.locator(`[data-order-id="${orders[1]}"]`)).toHaveCount(0);
+    await expect(order.locator('.registration')).toHaveText('TEST-42');
+    await expect(workerOne.locator('.worker-heading')).toContainText('Майстер А');
+    await expect(workerOne.locator('.worker-heading')).toContainText('Маляр');
     await expect(page.getByText('Неактивний', { exact: true })).toHaveCount(0);
     const from = await order.locator('.drag-handle').boundingBox(); const to = await workerOne.locator('.worker-drop').boundingBox();
     if (!from || !to) throw new Error('Missing drag bounds');
@@ -79,6 +82,14 @@ test('board copies an order to two workers, releases one and preserves customer 
     await workerTwo.getByRole('button', { name: /Призначити/ }).focus(); await page.keyboard.press('Enter');
     expect((await secondAssignment).status()).toBe(201);
     await expect(workerOne.locator('.assigned-card')).toHaveCount(1); await expect(workerTwo.locator('.assigned-card')).toHaveCount(1); await expect(order).toBeVisible();
+    await expect(workerOne.locator('.assigned-card .registration')).toHaveText('TEST-42');
+    for (const width of [1440, 900, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(workerOne.locator('.assigned-card h4')).toContainText('Тест У роботі');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: `/tmp/autobody-assignment-board-layout-${width}.png`, fullPage: true });
+    }
+    await page.setViewportSize({ width: 1440, height: 1200 });
     const pause = await page.evaluate(async id => {
       await fetch('/api/auth/antiforgery');
       const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);

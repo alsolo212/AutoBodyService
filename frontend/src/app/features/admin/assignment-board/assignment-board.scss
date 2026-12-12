@@ -1,18 +1,24 @@
 .hint, .empty { color: var(--muted); font-size: .84rem; line-height: 1.5; }
-.source-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .7rem; min-height: 5rem; }
-.order-card, .assigned-card { background: #fff; border: 1px solid var(--line); border-radius: .45rem; padding: .8rem; min-width: 0; overflow-wrap: anywhere; }
-.order-top { display: flex; justify-content: space-between; align-items: start; gap: .5rem; color: #53685a; font-size: .75rem; font-weight: 700; }
-.drag-handle { cursor: grab; touch-action: none; font-size: 1.25rem; padding: .25rem; }.drag-handle:active { cursor: grabbing; }
-.order-card h3 { font-size: 1rem; margin: .45rem 0; }.order-card p { color: var(--muted); font-size: .75rem; margin: 0; }
+.source-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .7rem; min-height: 5rem; align-items: start; }
+.order-card, .assigned-card { background: #fff; border: 1px solid var(--line); border-radius: .5rem; padding: .85rem; min-width: 0; overflow-wrap: anywhere; box-shadow: 0 .2rem .6rem #17221f0a; }
+.order-top { display: flex; justify-content: space-between; align-items: start; gap: .5rem; }
+.registration { display: inline-block; justify-self: start; max-width: 100%; padding: .25rem .45rem; border: 1px solid #cbd4cb; border-radius: .3rem; background: #f6f8f4; color: #324b38; font-size: .76rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.drag-handle { margin-left: auto; cursor: grab; touch-action: none; font-size: 1.25rem; line-height: 1; padding: .25rem; }.drag-handle:active { cursor: grabbing; }
+.order-card h3, .assigned-card h4 { margin: .45rem 0; font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
+.card-meta { margin: 0; color: var(--muted); font-size: .77rem; line-height: 1.5; overflow-wrap: anywhere; }
+.card-meta + .card-meta { margin-top: .15rem; }
 a { text-decoration: underline; text-underline-offset: .15em; }
 .worker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .8rem; align-items: start; }
-.worker { min-width: 0; background: #eaf0e7; border: 1px solid #dfe6dc; border-radius: .5rem; padding: .9rem; }
-.worker h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }.specialization { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
-.inactive-label { color: #694800; font-size: .75rem; font-weight: 700; }
-.worker-drop { display: grid; gap: .6rem; align-content: start; min-height: 6rem; padding-block: .4rem; }
-.assigned-card { display: grid; gap: .4rem; font-size: .85rem; }.assigned-card span { color: var(--muted); font-size: .75rem; }.assigned-card .button { width: 100%; min-height: 2.5rem; }
+.worker { min-width: 0; background: #eaf0e7; border: 1px solid #dfe6dc; border-radius: .6rem; padding: .9rem; }
+.worker-heading { display: grid; gap: .25rem; }
+.worker h3 { margin: 0; font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }.specialization { margin: 0; color: #426146; font-size: .8rem; line-height: 1.4; overflow-wrap: anywhere; }
+.inactive-label { margin: .2rem 0 0; color: #694800; font-size: .75rem; font-weight: 700; }
+.worker-drop { display: grid; gap: .6rem; align-content: start; min-height: 6rem; padding-block: .75rem; }
+.assigned-card { display: grid; align-content: start; gap: .35rem; font-size: .85rem; }.assigned-card h4 { margin: 0; }.assigned-card .registration + h4 { margin-top: .1rem; }
+.assigned-footer { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-width: 0; }.assigned-footer .card-meta { min-width: 0; }
+.assigned-card .release-button { flex: none; min-height: 2.65rem; padding: .5rem .85rem; font-size: .76rem; }
 .assigned-card--paused { background: #fff5ce; border-color: #ad7800; }
-.paused-label { color: #694800; font-size: .75rem; }
-.assignment-control { border-top: 1px solid #d5e0d3; display: grid; gap: .5rem; padding-top: .8rem; }.assignment-control label { font-size: .76rem; font-weight: 700; }.assignment-control .button { width: 100%; }
+.paused-label { justify-self: start; padding: .25rem .45rem; border-radius: .3rem; background: #ffe7a3; color: #624400; font-size: .75rem; }
+.assignment-control { border-top: 1px solid #d5e0d3; display: grid; gap: .5rem; padding-top: .8rem; }.assignment-control label { font-size: .76rem; font-weight: 700; }.assignment-control .button { width: 100%; min-height: 2.75rem; }
 .retry { border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .cdk-drag-placeholder { opacity: .3; }.cdk-drag-preview { box-sizing: border-box; box-shadow: 0 .8rem 2rem #17221f40; }.cdk-drop-list-receiving { outline: 2px dashed #809b75; outline-offset: 2px; }
