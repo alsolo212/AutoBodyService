@@ -3,6 +3,8 @@
 .report-tab--active { color: var(--ink); border-color: var(--accent); }
 .report-tab:disabled { opacity: .65; cursor: not-allowed; }
 .report-tab span { display: block; font-size: .7rem; font-weight: 400; }
+.period-layout { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 1rem; }
+.period-heading { padding: 0; }
 .period-form, .sort-form { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
 .period-form .field { min-width: 9rem; }
 .summary-title { margin: 1.5rem 0 0; font-size: 1.1rem; }
@@ -41,6 +43,7 @@ td a, .text-button { color: var(--ink); text-decoration: underline; }
 @media (max-width: 1050px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 550px) {
   .completed-heading { align-items: flex-start; flex-wrap: wrap; }
+  .period-form { width: 100%; }
   .summary-grid, .filter-fields, .expense-form { grid-template-columns: minmax(0, 1fr); }
   .form-actions, .expense-form > .field__error { grid-column: auto; }
   .period-form, .sort-form, .form-actions, .filter-actions { align-items: stretch; flex-direction: column; }

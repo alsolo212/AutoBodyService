@@ -5,12 +5,14 @@
 </div>
 <section id="finance-panel" role="tabpanel" aria-labelledby="finance-tab" [hidden]="activeTab() !== 'finance'">
   <section class="workspace-panel period-panel" aria-labelledby="period-title">
-    <div class="panel-heading"><div><p class="panel-eyebrow">ПЕРІОД ЗВІТУ</p><h2 id="period-title">Оберіть місяць</h2></div></div>
+    <div class="period-layout">
+    <div class="panel-heading period-heading"><div><p class="panel-eyebrow">ПЕРІОД ЗВІТУ</p><h2 id="period-title">Оберіть місяць</h2></div></div>
     <form class="period-form" [formGroup]="periodForm" (ngSubmit)="applyPeriod()">
-      <div class="field"><label class="field__label" for="report-month">Місяць</label><select id="report-month" class="field__input" formControlName="month">@for (month of months; track month; let i = $index) { <option [ngValue]="i + 1">{{ month }}</option> }</select></div>
-      <div class="field"><label class="field__label" for="report-year">Рік</label><input id="report-year" class="field__input" type="number" min="2" max="9998" step="1" formControlName="year" [attr.aria-invalid]="periodForm.controls.year.touched && periodForm.controls.year.invalid" /></div>
+      <div class="field"><select id="report-month" class="field__input" aria-label="Місяць" formControlName="month">@for (month of months; track month; let i = $index) { <option [ngValue]="i + 1">{{ month }}</option> }</select></div>
+      <div class="field"><input id="report-year" class="field__input" aria-label="Рік" type="number" min="2" max="9998" step="1" formControlName="year" [attr.aria-invalid]="periodForm.controls.year.touched && periodForm.controls.year.invalid" /></div>
       <button class="button button--primary" type="submit" [disabled]="saving()">Показати</button>
     </form>
+    </div>
     @if (periodForm.touched && periodForm.invalid) { <p class="field__error" role="alert">Вкажіть коректний місяць та рік.</p> }
   </section>
   @if (loading()) { <p class="report-state" role="status">Завантажуємо фінансові дані…</p> }
@@ -23,7 +25,6 @@
       <article class="summary-card"><p>Загальні витрати</p><strong>{{ money(data.expensesExact) }}</strong><span>за обраний місяць</span></article>
       <article class="summary-card summary-card--result"><p>Фінансовий результат</p><strong>{{ money(data.resultExact) }}</strong><span>виручка мінус витрати</span></article>
     </section>
-    <p class="report-note">Це оперативна статистика, а не офіційний розрахунок чистого прибутку.</p>
   }
     <section class="workspace-panel" aria-labelledby="completed-title">
       <div class="panel-heading completed-heading"><div><p class="panel-eyebrow">ОПЛАЧЕНО ТА ВИДАНО</p><h2 id="completed-title">Завершені замовлення · {{ orderPeriod() }}</h2></div>
