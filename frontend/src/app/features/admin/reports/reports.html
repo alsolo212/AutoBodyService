@@ -4,7 +4,7 @@
   <button class="report-tab" [class.report-tab--active]="activeTab() === 'audit'" role="tab" type="button" [attr.aria-selected]="activeTab() === 'audit'" [attr.tabindex]="activeTab() === 'audit' ? 0 : -1" aria-controls="audit-panel" id="audit-tab" (click)="selectTab('audit')">Журнал адміністративних дій</button>
 </div>
 <section id="finance-panel" role="tabpanel" aria-labelledby="finance-tab" [hidden]="activeTab() !== 'finance'">
-  <section class="workspace-panel period-panel" aria-labelledby="period-title">
+  <section class="workspace-panel workspace-panel--tab-first period-panel" aria-labelledby="period-title">
     <div class="period-layout">
     <div class="panel-heading period-heading"><div><p class="panel-eyebrow">ПЕРІОД ЗВІТУ</p><h2 id="period-title">Оберіть місяць</h2></div></div>
     <form class="period-form" [formGroup]="periodForm" (ngSubmit)="applyPeriod()">

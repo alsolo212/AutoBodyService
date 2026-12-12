@@ -9,7 +9,7 @@ interface Contacts { phone: string | null; address: string | null; version: numb
 @Component({
   selector: 'app-workshop-contacts', imports: [ReactiveFormsModule],
   template: `
-    <section class="workspace-panel" aria-labelledby="contacts-heading" [attr.aria-busy]="loading() || saving()">
+    <section class="workspace-panel workspace-panel--tab-first" aria-labelledby="contacts-heading" [attr.aria-busy]="loading() || saving()">
       <div class="panel-heading"><div><p class="panel-eyebrow">КОНТАКТИ</p><h2 id="contacts-heading">Контакти майстерні</h2></div></div>
       <p>Ці дані бачать клієнти на головній сторінці та після запису на огляд.</p>
       @if (loading()) { <p role="status">Завантажуємо контакти…</p> }

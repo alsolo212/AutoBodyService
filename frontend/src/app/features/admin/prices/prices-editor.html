@@ -1,6 +1,6 @@
 @if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }} <button type="button" class="text-button" [disabled]="saving()" (click)="load()">Оновити список</button></div> }
 @if (notice()) { <p class="profile-success" role="status">{{ notice() }}</p> }
-<section class="workspace-panel" aria-labelledby="price-form-heading">
+<section class="workspace-panel workspace-panel--tab-first" aria-labelledby="price-form-heading">
   <div class="panel-heading"><div><p class="panel-eyebrow">ПРАЙС</p><h2 id="price-form-heading">{{ editing() ? 'Редагувати послугу' : 'Додати послугу' }}</h2></div></div>
   <form class="price-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
     <div class="field"><label class="field__label" for="price-name">Назва послуги</label><input #nameInput class="field__input" id="price-name" formControlName="name" maxlength="200" [readOnly]="saving()" [attr.aria-invalid]="form.controls.name.touched && form.controls.name.invalid" [attr.aria-describedby]="form.controls.name.touched && form.controls.name.invalid ? 'price-name-error' : null" />@if (form.controls.name.touched && form.controls.name.invalid) { <p class="field__error" id="price-name-error">Вкажіть назву до 200 символів без керівних символів.</p> }</div>

@@ -1,5 +1,5 @@
-<section class="calendar-panel">
-      <div class="section-title"><div><p class="panel-eyebrow">ОКРЕМИЙ ДЕНЬ</p><h2>Виняток для дати</h2></div></div>
+<section class="workspace-panel workspace-panel--tab-first">
+      <div class="panel-heading"><div><p class="panel-eyebrow">ОКРЕМИЙ ДЕНЬ</p><h2>Виняток для дати</h2></div></div>
       <p class="calendar-help">Оберіть дату, щоб закрити день, змінити години або окремі слоти лише на цей день. Переглянути записи та вільний час можна в <a routerLink="/admin/inspection-calendar">календарі оглядів</a>.</p>
       <form class="date-picker" [formGroup]="dateForm" (ngSubmit)="load()">
         <div class="field"><label class="field__label" for="calendar-date">Дата для винятку</label><input id="calendar-date" type="date" class="field__input" formControlName="date" [readOnly]="saving() || loading()" min="0002-01-01" max="9998-12-31" /></div>
