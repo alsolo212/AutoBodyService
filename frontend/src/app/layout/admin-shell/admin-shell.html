@@ -12,7 +12,7 @@
     </div>
   </header>
   <div class="workspace-layout">
-    <aside class="sidebar"><div class="sidebar__intro"><span class="sidebar__overline">РОБОЧИЙ ПРОСТІР</span><strong>Керування сервісом</strong></div><ng-container [ngTemplateOutlet]="navigation" /><div class="sidebar__note"><span>УВАГА ДО ДЕТАЛЕЙ</span><p>Усе важливе про автомобіль — в одному місці.</p></div></aside>
+    <aside class="sidebar"><ng-container [ngTemplateOutlet]="navigation" /><div class="sidebar__note"><span>УВАГА ДО ДЕТАЛЕЙ</span><p>Усе важливе про автомобіль — в одному місці.</p></div></aside>
     <main class="workspace-main" id="workspace-main" tabindex="-1"><div class="workspace-main__inner" [class.workspace-main__inner--wide]="wide()"><ng-content /></div></main>
   </div>
 </div>

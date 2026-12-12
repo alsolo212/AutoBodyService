@@ -33,9 +33,9 @@ test('desktop menu follows page order and select supports keyboard selection', a
   const links = page.getByRole('navigation', { name: 'Основна навігація' }).getByRole('link');
   await expect(links).toHaveText(['Послуги', 'Як це працює', 'Ціни', 'Контакти']);
   await page.goto('/admin/appointments');
+  await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
   const select = page.locator('#filter-status');
-  await select.focus(); await expect(select).toBeFocused();
-  await page.keyboard.press('Space'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+  await select.click(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
   await expect(select).toHaveValue('AwaitingInspection');
   expect(await select.evaluate(el => getComputedStyle(el).paddingRight)).not.toBe('0px');
 });

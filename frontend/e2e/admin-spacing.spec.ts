@@ -70,7 +70,7 @@ for (const { label, width, fontScale } of [
       // On narrow screens the heading action wraps between the description and content.
       if (!(width <= 560 && ['/admin/assignments', '/admin/employees', '/admin/notifications'].includes(url))) {
         const first = await page.locator('main').evaluate((main, selector) => {
-          const intro = main.querySelector('.workspace-page-intro, .detail-heading .status');
+          const intro = main.querySelector(selector === '.quick-links' ? '.workspace-heading' : '.workspace-page-intro, .detail-heading .status');
           const section = main.querySelector(selector);
           return intro && section ? { gap: section.getBoundingClientRect().top - intro.getBoundingClientRect().bottom, expected: parseFloat(getComputedStyle(document.documentElement).fontSize) * 2 } : null;
         }, firstSections[url]);
