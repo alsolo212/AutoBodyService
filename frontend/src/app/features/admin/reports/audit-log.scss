@@ -1,14 +1,16 @@
-.audit-filter-panel { margin: 1rem 0 .6rem; }
-.audit-filter-panel > summary { cursor: pointer; font-weight: 700; }
-.audit-filter-panel .audit-filters { margin-top: .85rem; }
-.audit-filter-count, .audit-active { color: var(--ink); font-size: .82rem; }
-.audit-filter-count { margin-left: .4rem; }
+.audit-heading { padding-bottom: .5rem; }
+.audit-filter-toggle { position: relative; gap: .5rem; white-space: nowrap; }
+.audit-filter-icon { width: 1.15rem; height: 1.15rem; }
+.audit-filter-indicator { position: absolute; top: .25rem; right: .25rem; width: .5rem; height: .5rem; border-radius: 50%; background: #426146; }
+.audit-context { margin: 0 0 1rem; }
+.audit-active { color: var(--ink); font-size: .82rem; }
 .audit-active { line-height: 1.5; }
 .audit-filter-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .audit-diagnostics { margin-top: .6rem; color: var(--muted); }
 .audit-diagnostics summary { cursor: pointer; }
 .audit-note { color: var(--muted); font-size: .88rem; line-height: 1.6; }
 .audit-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: .8rem; }
+.audit-filters[hidden] { display: none; }
 .audit-filters button { justify-self: start; }
 .audit-table-wrap { max-width: 100%; overflow-x: auto; margin-top: 1rem; }
 table { width: 100%; min-width: 48rem; border-collapse: collapse; text-align: left; }
@@ -17,10 +19,13 @@ th { color: var(--muted); font-size: .75rem; }
 td ul { list-style: none; margin: 0; padding: 0; } td li + li { margin-top: .3rem; }
 .audit-id { overflow-wrap: anywhere; font-size: .76rem; }
 .audit-retry { color: var(--ink); text-decoration: underline; border: 0; background: transparent; font: inherit; cursor: pointer; }
+.audit-actor { padding: 0; color: var(--ink); font: inherit; font-weight: 700; text-align: inherit; text-decoration: underline; text-underline-offset: .15em; border: 0; background: transparent; cursor: pointer; }
+.audit-actor:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .audit-pages { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; margin-top: 1.2rem; color: var(--muted); font-size: .8rem; }
 .audit-pages .button { min-height: 2.4rem; padding: .5rem .75rem; }
 @media (max-width: 1050px) { .audit-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 550px) {
+  .audit-heading { align-items: flex-start; flex-wrap: wrap; }
   .audit-filters { grid-template-columns: minmax(0, 1fr); } .audit-filters button { width: 100%; }
   table { min-width: 0; } thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   tbody tr { display: block; margin-bottom: .7rem; padding: .35rem .65rem; border: 1px solid var(--line); border-radius: .5rem; }

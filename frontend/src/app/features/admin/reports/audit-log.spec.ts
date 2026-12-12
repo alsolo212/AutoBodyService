@@ -22,9 +22,10 @@ describe('AuditLog', () => {
   }
   it('renders readable facts, exact safe details and no mutation controls', async () => {
     const fixture = await create(); const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Олена'); expect(text).toContain('Ролі на момент дії: Admin, User'); expect(text).toContain('actor-id'); expect(text).toContain('expense-id'); expect(text).toContain('UTC+02:00');
+    expect(text).toContain('Олена'); expect(fixture.nativeElement.querySelector('td[data-label="Виконавець"] .audit-note').textContent.trim()).toBe('Admin');
+    expect(text).toContain('Ролі на момент дії: Admin, User'); expect(text).toContain('actor-id'); expect(text).toContain('expense-id'); expect(text).toContain('UTC+02:00');
     expect(text).toContain('Виправлення витрати'); expect(text).toContain('9007199254740993,125 ₴');
-    expect(fixture.nativeElement.querySelector('.audit-filter-panel').open).toBe(false);
+    expect(fixture.nativeElement.querySelector('#audit-filters').hidden).toBe(true);
     expect(fixture.nativeElement.querySelector('.audit-diagnostics').open).toBe(false);
     expect(fixture.nativeElement.querySelector('button[aria-label*="Видалити"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('button[aria-label*="Редагувати"]')).toBeNull();
@@ -50,19 +51,46 @@ describe('AuditLog', () => {
     fixture.componentInstance.apply(); await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('Перевірте дати'); http.expectNone(r => r.url === '/api/admin/audit-log');
   });
-  it('uses Kyiv spring-transition day boundaries and lets the user filter an actor', async () => {
+  it('preserves applied Kyiv date bounds when confirming an actor filter', async () => {
     const fixture = await create(); const component = fixture.componentInstance;
-    component.form.patchValue({ fromDate: '2026-03-29', toDate: '2026-03-29' }); component.filterActor('actor-id', 'Олена');
+    component.form.patchValue({ fromDate: '2026-03-29', toDate: '2026-03-29' }); component.apply();
+    http.expectOne(r => r.url === '/api/admin/audit-log').flush({ total: 1, page: 1, pageSize: 10, items: [entry] });
+    component.form.patchValue({ fromDate: '2026-04-01' });
+    const dialog: HTMLDialogElement = fixture.nativeElement.querySelector('dialog');
+    dialog.showModal = vi.fn(); dialog.close = vi.fn();
+    fixture.nativeElement.querySelector('.audit-actor').click(); await fixture.whenStable();
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    expect(dialog.textContent).toContain('Олена');
+    http.expectNone(r => r.url === '/api/admin/audit-log');
+    (dialog.querySelector('.button--primary') as HTMLButtonElement).click();
     const request = http.expectOne(r => r.url === '/api/admin/audit-log');
     expect(request.request.params.get('fromUtc')).toBe('2026-03-28T22:00:00.000Z');
     expect(request.request.params.get('toUtc')).toBe('2026-03-29T21:00:00.000Z');
     expect(request.request.params.get('actorId')).toBe('actor-id');
+    expect(component.activeFilters()).toContain('Події виконавця: Олена');
     request.flush({ total: 0, page: 1, pageSize: 10, items: [] });
+  });
+  it('cancels the actor dialog without filtering the journal', async () => {
+    const fixture = await create(); const dialog: HTMLDialogElement = fixture.nativeElement.querySelector('dialog');
+    dialog.showModal = vi.fn(); dialog.close = vi.fn(() => dialog.dispatchEvent(new Event('close')));
+    fixture.nativeElement.querySelector('.audit-actor').click(); await fixture.whenStable();
+    (dialog.querySelector('.button--secondary') as HTMLButtonElement).click(); await fixture.whenStable();
+    expect(dialog.close).toHaveBeenCalledOnce(); expect(fixture.componentInstance.pendingActor()).toBeNull();
+    expect(fixture.componentInstance.activeFilters()).toEqual([]); http.expectNone(r => r.url === '/api/admin/audit-log');
+  });
+  it('toggles the filter form and announces its state', async () => {
+    const fixture = await create(); const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.audit-filter-toggle');
+    const form: HTMLFormElement = fixture.nativeElement.querySelector('#audit-filters');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false'); expect(form.hidden).toBe(true);
+    toggle.click(); await fixture.whenStable();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true'); expect(form.hidden).toBe(false);
+    toggle.click(); await fixture.whenStable(); expect(form.hidden).toBe(true);
   });
   it('shows unavailable historical roles and object names without inventing values', async () => {
     const fixture = await create();
-    expect(fixture.componentInstance.roles({ ...entry, actorRoles: null })).toBe('Роль на момент дії невідома');
-    expect(fixture.componentInstance.roles({ ...entry, actorRoles: [] })).toBe('На момент дії ролей не було');
+    expect(fixture.componentInstance.roles({ ...entry, actorRoles: null })).toBe('Роль невідома');
+    expect(fixture.componentInstance.roles({ ...entry, actorRoles: [] })).toBe('Без ролі');
+    expect(fixture.componentInstance.roles({ ...entry, actorRoles: ['User', 'SuperAdmin', 'Admin'] })).toBe('SuperAdmin');
     fixture.componentInstance.result.set({ total: 1, page: 1, pageSize: 10, items: [{ ...entry, objectType: 'PriceListItem', objectName: null }] });
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('Назва недоступна');

@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Subscription, finalize } from 'rxjs';
@@ -7,6 +7,7 @@ import { AuthService } from '../../../core/auth';
 import { RouterLink } from '@angular/router';
 import { kyivLocalToUtc, kyivOffsets } from '../appointment-details/kyiv-date';
 import { kyivTime } from '../../../shared/time/kyiv-time';
+import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 
 interface AuditEntry { id: string; occurredAtUtc: string; actorId: string; actorName?: string | null; actorRoles?: string[] | null; objectName?: string | null; action: string; objectType: string; objectId: string; details: Record<string, unknown>; }
 interface AuditPage { total: number; page: number; pageSize: number; items: AuditEntry[]; }
@@ -69,13 +70,14 @@ export function auditDetails(entry: AuditEntry): string[] {
 }
 
 @Component({
-  selector: 'app-audit-log', imports: [ReactiveFormsModule, RouterLink], templateUrl: './audit-log.html', styleUrl: './audit-log.scss',
+  selector: 'app-audit-log', imports: [ReactiveFormsModule, RouterLink, ConfirmDialog], templateUrl: './audit-log.html', styleUrl: './audit-log.scss',
 })
 export class AuditLog {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly destroy = inject(DestroyRef);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly actorDialog = viewChild<ConfirmDialog>('actorDialog');
   private request?: Subscription;
   private key = this.sessionKey();
   private page = 1;
@@ -87,11 +89,15 @@ export class AuditLog {
   readonly error = signal('');
   readonly validation = signal('');
   readonly activeFilters = signal<string[]>([]);
+  readonly filtersExpanded = signal(false);
+  readonly pendingActor = signal<{ id: string; name: string } | null>(null);
   readonly details = auditDetails;
   readonly actionLabel = (action: string) => actions[action] ?? action;
   readonly objectLabel = (object: string) => objects[object] ?? 'Об’єкт';
   readonly namedObject = (object: string) => ['Appointment', 'EmployeeAssignment', 'ApplicationUser', 'PriceListItem'].includes(object);
-  readonly roles = (entry: AuditEntry) => entry.actorRoles == null ? 'Роль на момент дії невідома' : entry.actorRoles.length ? `Ролі на момент дії: ${entry.actorRoles.join(', ')}` : 'На момент дії ролей не було';
+  readonly roles = (entry: AuditEntry) => entry.actorRoles == null ? 'Роль невідома' :
+    ['SuperAdmin', 'Admin', 'User'].find(role => entry.actorRoles!.includes(role)) ?? (entry.actorRoles.length ? entry.actorRoles.join(', ') : 'Без ролі');
+  readonly allRoles = (entry: AuditEntry) => entry.actorRoles == null ? 'Невідомо' : entry.actorRoles.length ? entry.actorRoles.join(', ') : 'Ролей не було';
   readonly time = (value: string) => {
     const formatted = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(value));
     const ambiguity = kyivTime(value, true).match(/ \(UTC[+-]\d\d:\d\d\)$/)?.[0] ?? '';
@@ -118,12 +124,17 @@ export class AuditLog {
     this.validation.set(''); this.applied = { ...raw, actorName: raw.actorName.trim(), actorId: '' }; this.page = 1; this.updateFilters(); this.load();
   }
   changePage(delta: number) { if (!this.loading()) { this.page += delta; this.load(); } }
-  filterActor(actorId: string, actorName: string | null | undefined) {
+  askActor(actorId: string, actorName: string | null | undefined) {
+    this.pendingActor.set({ id: actorId, name: actorName || 'Ім’я недоступне' });
+    this.actorDialog()?.open();
+  }
+  confirmActor() {
+    const actor = this.pendingActor();
+    if (!actor) return;
+    this.pendingActor.set(null);
     this.form.controls.actorName.setValue('');
-    const raw = this.form.getRawValue();
-    if ((raw.fromDate && !dayStart(raw.fromDate)) || (raw.toDate && !dayStart(raw.toDate, true)) || (raw.fromDate && raw.toDate && raw.fromDate > raw.toDate)) { this.validation.set('Перевірте дати.'); return; }
-    this.validation.set(''); this.applied = { ...raw, actorName: '', actorId }; this.page = 1;
-    this.updateFilters(actorName || 'ім’я недоступне'); this.load();
+    this.validation.set(''); this.applied = { ...this.applied, actorName: '', actorId: actor.id }; this.page = 1;
+    this.updateFilters(actor.name); this.load();
   }
   reset() { this.form.reset({ fromDate: '', toDate: '', action: '', actorName: '', direction: 'desc' }); this.apply(); }
   private updateFilters(exactActor?: string) {

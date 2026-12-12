@@ -33,10 +33,11 @@ test('SuperAdmin audit filters, paging, keyboard and preserved report context us
   await expect(table).not.toContainText('synthetic private description');
   await expect(table).toContainText('12,34 ₴');
   await expect(table.locator('tbody tr').first().locator('td').nth(1)).toContainText('E2E test');
-  await expect(table).toContainText('Ролі на момент дії: SuperAdmin');
+  await expect(table.locator('tbody tr').first().locator('td').nth(1)).toContainText('SuperAdmin');
   await expect(table.locator('tbody tr').first().locator('.audit-diagnostics')).not.toHaveAttribute('open');
-  await expect(page.locator('.audit-filter-panel')).not.toHaveAttribute('open');
-  await page.locator('.audit-filter-panel > summary').click();
+  const auditFilterToggle = page.locator('#audit-panel').getByRole('button', { name: 'Фільтри' });
+  await expect(auditFilterToggle).toHaveAttribute('aria-expanded', 'false');
+  await auditFilterToggle.click();
   await page.getByLabel('Тип дії').selectOption('ExpenseCreated');
   await page.getByLabel('Ім’я виконавця (частина імені)').fill('E2E test');
   await page.getByLabel('Порядок часу').selectOption('asc');
