@@ -83,7 +83,7 @@ export class Users {
     this.searchSubscription = this.api.search(this.searchForm.controls.search.value.trim()).pipe(
       finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
-      next: users => { if (key === accountKey(this.auth.session())) this.users.set(users.filter(user => this.isSuperAdmin() || !user.isAdmin)); },
+      next: users => { if (key === accountKey(this.auth.session())) this.users.set(users.filter(user => this.isSuperAdmin() || (user.isUser && !user.isAdmin && !user.isSuperAdmin))); },
       error: (error: unknown) => {
         if (key !== accountKey(this.auth.session())) return;
         this.users.set([]);
@@ -92,14 +92,17 @@ export class Users {
       },
     });
   }
+  canManage(user: ManagedUser) {
+    return !user.isSelf && !user.isSuperAdmin && (this.isSuperAdmin() ? user.isUser || user.isAdmin : user.isUser && !user.isAdmin);
+  }
   ask(action: Action, user: ManagedUser) {
-    if (this.actorKey === null || this.actorKey !== accountKey(this.auth.session()) || this.saving() || this.loading() || this.secret() || (action !== 'reset' && !this.isSuperAdmin())) return;
+    if (this.actorKey === null || this.actorKey !== accountKey(this.auth.session()) || this.saving() || this.loading() || this.secret() || !this.canManage(user) || (action !== 'reset' && !this.isSuperAdmin())) return;
     this.pending.set({ action, user }); this.notice.set(''); this.actionError.set('');
     this.confirmDialog().open();
   }
   execute() {
     const pending = this.pending();
-    if (!pending || this.actorKey === null || this.actorKey !== accountKey(this.auth.session()) || this.saving() || (pending.action !== 'reset' && !this.isSuperAdmin())) return;
+    if (!pending || this.actorKey === null || this.actorKey !== accountKey(this.auth.session()) || this.saving() || !this.canManage(pending.user) || (pending.action !== 'reset' && !this.isSuperAdmin())) return;
     this.pending.set(null); this.saving.set(true); this.actionError.set(''); this.notice.set('');
     const key = this.actorKey;
     const action: Observable<TemporaryPassword | void> = pending.action === 'reset' ? this.api.reset(pending.user) : pending.action === 'role' ? this.api.role(pending.user) : this.api.block(pending.user);

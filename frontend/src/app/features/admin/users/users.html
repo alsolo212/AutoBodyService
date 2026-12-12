@@ -22,9 +22,10 @@
     <ul class="user-list">
       @for (user of users(); track user.id) {
         <li class="user-card">
-          <div class="user-info"><h3>{{ user.name }}</h3><p>{{ user.phone }}</p>
-            <div class="badges"><span class="badge">{{ user.isAdmin ? 'Адміністратор' : 'Користувач' }}</span><span class="badge" [class.badge--blocked]="user.isBlocked">{{ user.isBlocked ? 'Заблоковано' : 'Активний' }}</span></div>
+          <div class="user-info"><h3>{{ user.name }} @if (user.isSelf) { <span class="badge">Ви</span> }</h3><p>{{ user.phone }}</p>
+            <div class="badges">@if (user.isUser) { <span class="badge">User</span> }@if (user.isAdmin) { <span class="badge">Admin</span> }@if (user.isSuperAdmin) { <span class="badge">SuperAdmin</span> }@if (!user.isUser && !user.isAdmin && !user.isSuperAdmin) { <span class="badge">Без ролі</span> }<span class="badge" [class.badge--blocked]="user.isBlocked">{{ user.isBlocked ? 'Заблоковано' : 'Активний' }}</span></div>
           </div>
+          @if (canManage(user)) {
           <div class="user-actions">
             <button class="button button--secondary" type="button" [disabled]="saving()" [attr.aria-label]="'Скинути пароль: ' + user.name" (click)="ask('reset', user)">Скинути пароль</button>
             @if (isSuperAdmin()) {
@@ -32,6 +33,7 @@
               <button class="button button--secondary" type="button" [disabled]="saving()" [attr.aria-label]="(user.isBlocked ? 'Розблокувати: ' : 'Заблокувати: ') + user.name" (click)="ask('block', user)">{{ user.isBlocked ? 'Розблокувати' : 'Заблокувати' }}</button>
             }
           </div>
+          }
         </li>
       }
     </ul>

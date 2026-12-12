@@ -79,7 +79,9 @@ test('Admin resets a User, cannot manage Admin and shows the temporary secret on
     await expect(customer.page).toHaveURL(/\/account\/change-temporary-password$/);
     for (const path of ['/account/book', '/account/appointments', '/account/profile', '/account/notifications']) {
       await customer.page.goto(path);
-      await expect(customer.page).toHaveURL(/\/account\/change-temporary-password$/);
+      await expect(customer.page).toHaveURL(path === '/account/book'
+        ? /\/account\/change-temporary-password\?returnTo=%2Faccount%2Fbook$/
+        : /\/account\/change-temporary-password$/);
     }
     const restricted = await customer.page.evaluate(async () => Promise.all(
       ['/api/profile', '/api/appointments/my', '/api/notifications'].map(async url => (await fetch(url)).status),

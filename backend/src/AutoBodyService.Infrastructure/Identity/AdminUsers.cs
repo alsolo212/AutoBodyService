@@ -25,10 +25,10 @@ public sealed class AdminUsers(ApplicationDbContext db, UserManager<ApplicationU
         var super = roles.Contains(ApplicationRoles.SuperAdmin);
         if (!super && !roles.Contains(ApplicationRoles.Admin)) return (AccountOperationResult.Forbidden, []);
 
-        var query = db.Users.AsNoTracking().Where(u =>
-            db.UserRoles.Any(m => m.UserId == u.Id && db.Roles.Any(r => r.Id == m.RoleId && (r.Name == ApplicationRoles.User || (super && r.Name == ApplicationRoles.Admin)))) &&
-            !db.UserRoles.Any(m => m.UserId == u.Id && db.Roles.Any(r => r.Id == m.RoleId && r.Name == ApplicationRoles.SuperAdmin)) &&
-            (super || !db.UserRoles.Any(m => m.UserId == u.Id && db.Roles.Any(r => r.Id == m.RoleId && r.Name == ApplicationRoles.Admin))));
+        var query = db.Users.AsNoTracking();
+        if (!super) query = query.Where(u =>
+            db.UserRoles.Any(m => m.UserId == u.Id && db.Roles.Any(r => r.Id == m.RoleId && r.Name == ApplicationRoles.User)) &&
+            !db.UserRoles.Any(m => m.UserId == u.Id && db.Roles.Any(r => r.Id == m.RoleId && (r.Name == ApplicationRoles.Admin || r.Name == ApplicationRoles.SuperAdmin))));
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -37,7 +37,10 @@ public sealed class AdminUsers(ApplicationDbContext db, UserManager<ApplicationU
         var rows = await query.OrderBy(u => u.Name).ThenBy(u => u.Id).Take(100).Select(u => new AdminUserItem(
             u.Id, u.Name, u.PhoneNormalized,
             db.UserRoles.Any(m => m.UserId == u.Id && db.Roles.Any(r => r.Id == m.RoleId && r.Name == ApplicationRoles.Admin)),
-            u.IsBlocked, u.ConcurrencyStamp!)).ToListAsync(cancellationToken);
+            u.IsBlocked, u.ConcurrencyStamp!,
+            db.UserRoles.Any(m => m.UserId == u.Id && db.Roles.Any(r => r.Id == m.RoleId && r.Name == ApplicationRoles.User)),
+            db.UserRoles.Any(m => m.UserId == u.Id && db.Roles.Any(r => r.Id == m.RoleId && r.Name == ApplicationRoles.SuperAdmin)),
+            u.Id == actor.Id)).ToListAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (AccountOperationResult.Success, rows);
     }

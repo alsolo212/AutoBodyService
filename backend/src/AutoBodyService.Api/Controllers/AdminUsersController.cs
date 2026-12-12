@@ -18,7 +18,7 @@ public sealed class AdminUsersController(IAdminUsers accounts, IOptions<Identity
     private AccountActor? Actor() => User.FindFirstValue(ClaimTypes.NameIdentifier) is { } id &&
         User.FindFirstValue(identity.Value.ClaimsIdentity.SecurityStampClaimType) is { } stamp ? new(id, stamp) : null;
 
-    /// <summary>Searches accounts the current administrator is permitted to manage.</summary>
+    /// <summary>Searches accounts visible to the current administrator.</summary>
     [HttpGet]
     public async Task<IActionResult> Search([FromQuery, StringLength(100)] string? search, CancellationToken ct)
     {

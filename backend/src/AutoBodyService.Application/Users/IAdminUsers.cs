@@ -1,7 +1,8 @@
 namespace AutoBodyService.Application.Users;
 
 public sealed record AccountActor(string Id, string SecurityStamp);
-public sealed record AdminUserItem(string Id, string Name, string Phone, bool IsAdmin, bool IsBlocked, string Version);
+public sealed record AdminUserItem(string Id, string Name, string Phone, bool IsAdmin, bool IsBlocked, string Version,
+    bool IsUser, bool IsSuperAdmin, bool IsSelf);
 public enum AccountOperationResult { Success, Forbidden, NotFound, Conflict }
 public sealed record AccountOperation(AccountOperationResult Result, string? TemporaryPassword = null);
 

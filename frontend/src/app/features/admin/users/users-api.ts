@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { switchMap } from 'rxjs';
 
-export interface ManagedUser { id: string; name: string; phone: string; isAdmin: boolean; isBlocked: boolean; version: string; }
+export interface ManagedUser { id: string; name: string; phone: string; isUser: boolean; isAdmin: boolean; isSuperAdmin: boolean; isSelf: boolean; isBlocked: boolean; version: string; }
 export interface TemporaryPassword { temporaryPassword: string; }
 
 @Injectable({ providedIn: 'root' })

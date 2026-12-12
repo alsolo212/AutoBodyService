@@ -67,9 +67,9 @@ public sealed class AdminUsersPostgresTests(PostgresIdentityFixture fixture) : I
         await Login(a, admin); await Login(s, super); await Login(u, customer);
         Assert.Equal(HttpStatusCode.Forbidden, (await u.GetAsync("/api/admin/users")).StatusCode);
         Assert.Empty((await (await a.GetAsync("/api/admin/users?search=" + Uri.EscapeDataString(admin.PhoneNormalized))).Content.ReadFromJsonAsync<JsonElement[]>())!);
-        Assert.Empty((await (await s.GetAsync("/api/admin/users?search=" + Uri.EscapeDataString(super.PhoneNormalized))).Content.ReadFromJsonAsync<JsonElement[]>())!);
+        var own = await Find(s, super); Assert.True(own.GetProperty("isSuperAdmin").GetBoolean()); Assert.True(own.GetProperty("isSelf").GetBoolean());
         var row = await Find(a, customer); var adminRow = await Find(s, admin);
-        Assert.Equal(new[] { "id", "isAdmin", "isBlocked", "name", "phone", "version" }, row.EnumerateObject().Select(p => p.Name).Order().ToArray());
+        Assert.Equal(new[] { "id", "isAdmin", "isBlocked", "isSelf", "isSuperAdmin", "isUser", "name", "phone", "version" }, row.EnumerateObject().Select(p => p.Name).Order().ToArray());
         Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsJsonAsync($"/api/admin/users/{admin.Id}/reset-password", new { version = Version(adminRow) })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await a.PutAsJsonAsync($"/api/admin/users/{customer.Id}/roles", new { version = Version(row), isAdmin = true })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await a.PatchAsJsonAsync($"/api/admin/users/{customer.Id}/block", new { version = Version(row), isBlocked = true })).StatusCode);
@@ -79,6 +79,78 @@ public sealed class AdminUsersPostgresTests(PostgresIdentityFixture fixture) : I
         Assert.Equal(HttpStatusCode.NotFound, (await s.PostAsJsonAsync($"/api/admin/users/{super.Id}/reset-password", new { version = super.ConcurrencyStamp })).StatusCode);
         s.DefaultRequestHeaders.Remove("RequestVerificationToken");
         Assert.Equal(HttpStatusCode.BadRequest, (await s.PatchAsJsonAsync($"/api/admin/users/{customer.Id}/block", new { version = Version(row), isBlocked = true })).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task SuperAdminSearchIncludesSelfAndMixedRolesWithoutGrantingManagement()
+    {
+        var super = await Create(ApplicationRoles.SuperAdmin); var other = await Create(ApplicationRoles.SuperAdmin);
+        var admin = await Create(ApplicationRoles.Admin); var customer = await Create(ApplicationRoles.User);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            Assert.True((await manager.AddToRolesAsync((await manager.FindByIdAsync(other.Id))!, [ApplicationRoles.User, ApplicationRoles.Admin])).Succeeded);
+        }
+        using var s = Client(); using var a = Client(); await Login(s, super); await Login(a, admin);
+        var self = await Find(s, super); var mixed = await Find(s, other); var ordinary = await Find(s, customer);
+        Assert.True(self.GetProperty("isSelf").GetBoolean()); Assert.True(self.GetProperty("isSuperAdmin").GetBoolean());
+        Assert.False(mixed.GetProperty("isSelf").GetBoolean()); Assert.True(mixed.GetProperty("isUser").GetBoolean());
+        Assert.True(mixed.GetProperty("isAdmin").GetBoolean()); Assert.True(mixed.GetProperty("isSuperAdmin").GetBoolean());
+        Assert.True(ordinary.GetProperty("isUser").GetBoolean()); Assert.False(ordinary.GetProperty("isAdmin").GetBoolean());
+        var byName = await s.GetFromJsonAsync<JsonElement[]>("/api/admin/users?search=" + Uri.EscapeDataString(other.Name));
+        Assert.Equal(other.Id, Assert.Single(byName!).GetProperty("id").GetString());
+        Assert.Empty((await a.GetFromJsonAsync<JsonElement[]>("/api/admin/users?search=" + Uri.EscapeDataString(other.PhoneNormalized)))!);
+        foreach (var item in new[] { self, mixed })
+        {
+            var id = item.GetProperty("id").GetString(); var version = Version(item);
+            Assert.Equal(HttpStatusCode.NotFound, (await s.PostAsJsonAsync($"/api/admin/users/{id}/reset-password", new { version })).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await s.PutAsJsonAsync($"/api/admin/users/{id}/roles", new { version, isAdmin = false })).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await s.PatchAsJsonAsync($"/api/admin/users/{id}/block", new { version, isBlocked = true })).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsJsonAsync($"/api/admin/users/{other.Id}/reset-password", new { version = Version(mixed) })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PutAsJsonAsync($"/api/admin/users/{other.Id}/roles", new { version = Version(mixed), isAdmin = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PatchAsJsonAsync($"/api/admin/users/{other.Id}/block", new { version = Version(mixed), isBlocked = true })).StatusCode);
+        await using var verify = factory.Services.CreateAsyncScope();
+        var users = verify.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var db = verify.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var persisted = (await users.FindByIdAsync(other.Id))!;
+        Assert.False(persisted.IsBlocked); Assert.False(persisted.MustChangePassword);
+        Assert.Equal(new[] { ApplicationRoles.Admin, ApplicationRoles.SuperAdmin, ApplicationRoles.User }, (await users.GetRolesAsync(persisted)).Order().ToArray());
+        Assert.False(await db.AdminAuditEvents.AnyAsync(x => x.ObjectId == super.Id || x.ObjectId == other.Id));
+    }
+
+    [PostgresFact]
+    public async Task SearchLimitAppliesAfterRoleAndSearchFiltersWithoutLosingTargetedSuperAdmins()
+    {
+        var super = await Create(ApplicationRoles.SuperAdmin); var admin = await Create(ApplicationRoles.Admin);
+        using var s = Client(); using var a = Client(); await Login(s, super); await Login(a, admin);
+        var key = "Limit" + Guid.NewGuid().ToString("N");
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var superRole = await db.Roles.Where(r => r.Name == ApplicationRoles.SuperAdmin).Select(r => r.Id).SingleAsync();
+        var userRole = await db.Roles.Where(r => r.Name == ApplicationRoles.User).Select(r => r.Id).SingleAsync();
+        var phonePrefix = RandomNumberGenerator.GetInt32(10000, 99999);
+        var seeded = Enumerable.Range(0, 111).Select(i => {
+            var phone = $"+380{phonePrefix:00000}{i:0000}";
+            return new ApplicationUser { Name = $"{key}-{i:000}", UserName = phone, NormalizedUserName = phone, PhoneNumber = phone, PhoneNormalized = phone };
+        }).ToArray();
+        db.Users.AddRange(seeded);
+        for (var i = 0; i < 110; i++) db.UserRoles.Add(new IdentityUserRole<string> { UserId = seeded[i].Id, RoleId = i < 105 ? superRole : userRole });
+        await db.SaveChangesAsync();
+        try
+        {
+            var path = "/api/admin/users?search=" + Uri.EscapeDataString(key);
+            var visible = (await s.GetFromJsonAsync<JsonElement[]>(path))!;
+            Assert.Equal(100, visible.Length);
+            Assert.Equal(seeded.Take(100).Select(x => x.Id), visible.Select(x => x.GetProperty("id").GetString()));
+            Assert.All(visible, item => Assert.True(item.GetProperty("isSuperAdmin").GetBoolean()));
+            var adminVisible = (await a.GetFromJsonAsync<JsonElement[]>(path))!;
+            Assert.Equal(seeded.Skip(105).Take(5).Select(x => x.Id), adminVisible.Select(x => x.GetProperty("id").GetString()));
+            var late = await Find(s, seeded[104]); Assert.True(late.GetProperty("isSuperAdmin").GetBoolean());
+            var roleless = await Find(s, seeded[110]);
+            Assert.False(roleless.GetProperty("isUser").GetBoolean()); Assert.False(roleless.GetProperty("isAdmin").GetBoolean()); Assert.False(roleless.GetProperty("isSuperAdmin").GetBoolean());
+            Assert.Empty((await a.GetFromJsonAsync<JsonElement[]>("/api/admin/users?search=" + Uri.EscapeDataString(seeded[110].PhoneNormalized)))!);
+        }
+        finally { db.Users.RemoveRange(seeded); await db.SaveChangesAsync(); }
     }
 
     [PostgresFact]

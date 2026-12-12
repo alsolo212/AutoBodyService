@@ -7,8 +7,8 @@ import { AuthService } from '../../../core/auth';
 import { ManagedUser } from './users-api';
 import { Users } from './users';
 
-const customer: ManagedUser = { id: 'user-1', name: 'Олена', phone: '+380000000001', isAdmin: false, isBlocked: false, version: 'v1' };
-const admin: ManagedUser = { id: 'admin-1', name: 'Адміністратор', phone: '+380000000002', isAdmin: true, isBlocked: false, version: 'v2' };
+const customer: ManagedUser = { id: 'user-1', name: 'Олена', phone: '+380000000001', isUser: true, isAdmin: false, isSuperAdmin: false, isSelf: false, isBlocked: false, version: 'v1' };
+const admin: ManagedUser = { id: 'admin-1', name: 'Адміністратор', phone: '+380000000002', isUser: true, isAdmin: true, isSuperAdmin: false, isSelf: false, isBlocked: false, version: 'v2' };
 const session = (role: string) => ({ name: 'Оператор', phone: '+380000000099', roles: [role], mustChangePassword: false });
 
 describe('Users', () => {
@@ -48,6 +48,31 @@ describe('Users', () => {
     const request = searchRequest(); expect(request.request.params.get('search')).toBe('+380000000001');
     request.flush([customer]); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain(customer.phone);
+  });
+  it('renders all actual roles and marks self while protecting every SuperAdmin', () => {
+    const self: ManagedUser = { ...admin, id: 'self', name: 'Оператор', isSuperAdmin: true, isSelf: true };
+    const other: ManagedUser = { ...customer, id: 'super-2', name: 'Інший', isSuperAdmin: true };
+    const roleless: ManagedUser = { ...customer, id: 'no-role', name: 'Без ролі', isUser: false };
+    const fixture = create('SuperAdmin', [customer, admin, self, other, roleless]);
+    const cards = fixture.nativeElement.querySelectorAll('.user-card') as NodeListOf<HTMLElement>;
+    expect(cards[0].querySelector('.badges')?.textContent).toContain('User');
+    expect(cards[1].querySelector('.badges')?.textContent).toContain('User');
+    expect(cards[1].querySelector('.badges')?.textContent).toContain('Admin');
+    for (const role of ['User', 'Admin', 'SuperAdmin']) expect(cards[2].querySelector('.badges')?.textContent).toContain(role);
+    expect(cards[2].querySelector('h3')?.textContent).toContain('Ви');
+    expect(cards[3].querySelector('h3')?.textContent).not.toContain('Ви');
+    expect(cards[4].querySelector('.badges')?.textContent).toContain('Без ролі');
+    for (const card of [cards[2], cards[3], cards[4]]) expect(card.querySelectorAll('.user-actions button')).toHaveLength(0);
+    for (const target of [self, other, roleless]) for (const action of ['reset', 'role', 'block'] as const) fixture.componentInstance.ask(action, target);
+    expect(fixture.componentInstance.pending()).toBeNull(); http.expectNone('/api/auth/antiforgery');
+  });
+  it('filters SuperAdmin accounts for an Admin even when they also have User and Admin roles', () => {
+    const elevated = { ...admin, id: 'super', isSuperAdmin: true };
+    const superUser = { ...customer, id: 'super-user', isSuperAdmin: true };
+    const fixture = create('Admin', [customer, admin, elevated, superUser]);
+    expect(fixture.componentInstance.users()).toEqual([customer]);
+    fixture.componentInstance.ask('reset', superUser);
+    expect(fixture.componentInstance.pending()).toBeNull(); http.expectNone('/api/auth/antiforgery');
   });
   it('confirms reset and displays the secret once without browser storage', () => {
     const fixture = create('Admin', [customer]);

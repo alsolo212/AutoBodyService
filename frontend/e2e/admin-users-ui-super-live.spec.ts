@@ -8,11 +8,16 @@ test('SuperAdmin manages an Admin while old windows, cookies and Hub sessions ar
   await expect(page).toHaveURL(/\/admin$/);
   const target = await register(browser, 'Адміністратор тест', '0000000063');
   try {
-    await page.goto('/admin/users'); await find(page, '0000000063');
+    await page.goto('/admin/users'); await find(page, process.env['E2E_ADMIN_PHONE']!);
+    const self = page.locator('.user-card').filter({ hasText: process.env['E2E_ADMIN_PHONE']! });
+    await expect(self.locator('h3')).toContainText('Ви');
+    await expect(self.locator('.badges .badge').filter({ hasText: /^SuperAdmin$/ })).toBeVisible();
+    await expect(self.locator('.user-actions button')).toHaveCount(0);
+    await find(page, '0000000063');
     const card = page.locator('.user-card').filter({ hasText: 'Адміністратор тест' });
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'Призначити адміністратором: Адміністратор тест' }).click(); await confirm(page);
-    await expect(card.locator('.badge').first()).toHaveText('Адміністратор');
+    await expect(card.locator('.badge').filter({ hasText: /^Admin$/ })).toBeVisible();
     await login(target.page, '0000000063', 'Example-password-123!'); await expect(target.page).toHaveURL(/\/admin$/);
     await target.page.goto('/admin/users');
     const secondWindow = await target.context.newPage(); await secondWindow.goto('/admin/users');
@@ -37,13 +42,13 @@ test('SuperAdmin manages an Admin while old windows, cookies and Hub sessions ar
     await card.getByRole('button', { name: 'Відкликати роль адміністратора: Адміністратор тест' }).click(); await confirm(page);
     await expect(page.getByRole('alert')).toContainText('Дані користувача змінилися');
     await card.getByRole('button', { name: 'Відкликати роль адміністратора: Адміністратор тест' }).click(); await confirm(page);
-    await expect(card).toContainText('Користувач'); await expect.poll(() => connection.state).not.toBe('Connected');
+    await expect(card.locator('.badge').filter({ hasText: /^User$/ })).toBeVisible(); await expect(card.locator('.badge').filter({ hasText: /^Admin$/ })).toHaveCount(0); await expect.poll(() => connection.state).not.toBe('Connected');
     expect((await request.get(`${baseURL}/api/auth/session`, { headers: { Cookie: oldCookie } })).status()).toBe(401);
     await expect(target.page).toHaveURL(/\/login$/); await connection.stop();
     await login(target.page, '0000000063', 'Another-password-123!'); await expect(target.page).toHaveURL(/\/account\/appointments$/);
     oldCookie = await cookie(target.context, baseURL!); connection = await hub(target.context, baseURL!);
     await card.getByRole('button', { name: 'Призначити адміністратором: Адміністратор тест' }).click(); await confirm(page);
-    await expect(card.locator('.badge').first()).toHaveText('Адміністратор'); await expect.poll(() => connection.state).not.toBe('Connected');
+    await expect(card.locator('.badge').filter({ hasText: /^Admin$/ })).toBeVisible(); await expect.poll(() => connection.state).not.toBe('Connected');
     expect((await request.get(`${baseURL}/api/auth/session`, { headers: { Cookie: oldCookie } })).status()).toBe(401);
     await connection.stop();
     await login(target.page, '0000000063', 'Another-password-123!'); await expect(target.page).toHaveURL(/\/admin$/);
