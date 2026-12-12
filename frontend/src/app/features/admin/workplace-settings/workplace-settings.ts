@@ -17,8 +17,19 @@ export class WorkplaceSettings {
   readonly displayedMonth = signal('');
   readonly loading = signal(false); readonly saving = signal(false);
   readonly error = signal(''); readonly message = signal('');
+  readonly weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
   private serial = 0;
   constructor() { this.load(); }
+  leadingDays(days: RepairCapacityOverview['days']): number[] {
+    if (!days.length) return [];
+    const weekday = new Date(`${days[0].date}T00:00:00Z`).getUTCDay();
+    return Array.from({ length: (weekday + 6) % 7 }, (_, index) => index);
+  }
+  dayLabel(day: RepairCapacityOverview['days'][number], workplaces: number | null): string {
+    const [year, month, date] = day.date.split('-');
+    const count = workplaces === null ? 'кількість місць не налаштовано' : `із ${workplaces} місць`;
+    return `${date}.${month}.${year}: заплановано ${day.reserved} ${count}${workplaces !== null && day.reserved > workplaces ? ', перевантаження' : ''}`;
+  }
   hasUnsavedChanges() { return this.capacityForm.dirty; }
   load() {
     if (this.monthForm.invalid || this.saving()) return;

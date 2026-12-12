@@ -43,8 +43,8 @@ test('workplaces and one-step repair planning work on mobile and desktop', async
   await expect(page.locator('.capacity-card')).toContainText('Зайнято 0 із 2');
   await expect(page.locator('.capacity-card')).toContainText('Вільних місць: 2');
   await page.locator('.capacity-card').getByRole('link').click();
-  await expect(page.getByText(/Фактично зайнято:/)).toBeVisible();
+  await expect(page.locator('.actual-capacity')).toContainText('Зайнято 0 із 2');
   await page.getByText('Показати планову зайнятість за днями').click();
-  await expect(page.getByText(/: 1 \/ 2/).first()).toBeVisible();
+  await expect(page.locator('.calendar-day strong').filter({ hasText: '1/2' }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

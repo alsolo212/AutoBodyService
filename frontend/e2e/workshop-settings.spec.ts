@@ -48,11 +48,11 @@ test('settings keep drafts across contexts and protect navigation and date reloa
   await page.getByLabel('Назва послуги').fill('Чернетка послуги');
   await page.getByRole('button', { name: 'Робочі місця' }).click();
   await page.getByLabel('Кількість робочих місць').fill('5');
+  await page.getByText('Показати планову зайнятість за днями').click();
   await page.getByLabel('Місяць планової зайнятості').fill('2026-12');
   await page.getByRole('button', { name: 'Показати місяць' }).click();
   await expect(page.getByLabel('Кількість робочих місць')).toHaveValue('5');
-  await page.getByText('Показати планову зайнятість за днями').click();
-  await expect(page.getByText(/2026-12-01: 4 \/ 3/)).toBeVisible();
+  await expect(page.getByLabel('01.12.2026: заплановано 4 із 3 місць, перевантаження')).toBeVisible();
   await page.getByRole('button', { name: 'Графік оглядів' }).click();
   await page.getByRole('button', { name: '+ Додати слот' }).click();
   await page.getByLabel('Дата для винятку').fill('2026-12-15');
@@ -144,6 +144,36 @@ test('settings contexts fit on a phone and remain keyboard accessible', async ({
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await expect(page.getByRole('heading', { name: 'Робочі дні та години' })).toBeVisible();
+});
+
+test('workplace capacity and calendar remain usable across screen sizes', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/admin/repair-capacity?*', route => {
+    const month = new URL(route.request().url()).searchParams.get('date')!.slice(0, 7);
+    const total = month === '2028-02' ? 29 : 31;
+    const days = Array.from({ length: total }, (_, i) => ({ date: `${month}-${String(i + 1).padStart(2, '0')}`, reserved: i === 0 ? 0 : i === 1 ? 3 : i === 2 ? 4 : 1 }));
+    return route.fulfill({ json: { workplaces: 3, inProgress: 2, days } });
+  });
+  for (const width of [1440, 768, 320]) {
+    await page.setViewportSize({ width, height: 900 }); await page.goto('/admin/prices?tab=workplaces');
+    const actual = page.locator('.actual-capacity'); const settings = page.locator('.capacity-form'); const plan = page.locator('.planned-capacity');
+    await expect(actual).toContainText('Зайнято 2 із 3');
+    await expect(page.getByLabel('Кількість робочих місць')).toHaveValue('3');
+    expect((await settings.boundingBox())!.y).toBeLessThan((await plan.boundingBox())!.y);
+    await expect(plan).not.toHaveAttribute('open', '');
+    await plan.locator('summary').focus(); await page.keyboard.press('Enter'); await expect(plan).toHaveAttribute('open', '');
+    await page.getByLabel('Місяць планової зайнятості').fill('2026-12');
+    await page.getByRole('button', { name: 'Показати місяць' }).click();
+    await expect(page.locator('.calendar-day')).toHaveCount(31);
+    await expect(page.getByLabel('03.12.2026: заплановано 4 із 3 місць, перевантаження')).toBeVisible();
+    await expect(page.getByLabel('02.12.2026: заплановано 3 із 3 місць')).not.toHaveClass(/overloaded/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: `/tmp/autobody-capacity-${width}.png`, fullPage: true });
+    await page.getByLabel('Місяць планової зайнятості').fill('2028-02');
+    await page.getByRole('button', { name: 'Показати місяць' }).click();
+    await expect(page.locator('.calendar-day')).toHaveCount(29);
+    await expect(page.getByLabel('29.02.2028: заплановано 1 із 3 місць')).toBeVisible();
+  }
 });
 
 test.describe('phone layout', () => {

@@ -1,4 +1,20 @@
-.month-picker { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; }
-.month-picker .field { min-width: 14rem; }
+.actual-capacity { padding: .85rem 1rem; border-radius: .5rem; background: #eaf1e7; color: #294335; }
+.actual-capacity p { margin: .25rem 0 0; }
+.actual-capacity .actual-capacity__label { margin: 0; font-size: .68rem; font-weight: 800; letter-spacing: .08em; }
+.hint { color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.capacity-warning { color: #8b1d16; font-weight: 700; }
+.capacity-form, .month-picker { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; margin-top: 1.25rem; }
+.capacity-form .field, .month-picker .field { flex: 1 1 12rem; max-width: 17rem; }
+.planned-capacity { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.planned-capacity summary { color: #28553a; font-weight: 700; cursor: pointer; line-height: 1.5; }
+.calendar-legend { color: var(--muted); font-size: .78rem; line-height: 1.5; margin: 1rem 0 .65rem; }
+.calendar-legend strong { color: #9a381c; }
+.calendar-weekdays, .capacity-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; max-width: 36rem; }
+.calendar-weekdays { text-align: center; color: var(--muted); font-size: .72rem; font-weight: 700; }
+.capacity-calendar { list-style: none; padding: 0; margin: .35rem 0 0; }
+.calendar-day { position: relative; display: flex; flex-direction: column; gap: .2rem; min-width: 0; min-height: 3.4rem; padding: .4rem; border: 1px solid var(--line); border-radius: .35rem; background: #f8faf6; font-size: .75rem; overflow-wrap: anywhere; }
+.calendar-day > span:first-child { color: var(--muted); }
+.calendar-day--overloaded { border-color: #c57a4a; background: #fff1e9; color: #812d15; }
+.calendar-warning { position: absolute; top: .25rem; right: .35rem; color: #9a381c; font-weight: 800; }
 .text-link { border: 0; background: transparent; color: #3d674a; text-decoration: underline; }
-@media (max-width: 600px) { .month-picker .field, .month-picker .button { width: 100%; min-width: 0; } }
+@media (max-width: 600px) { .capacity-form .field, .month-picker .field { flex-basis: 100%; max-width: none; }.capacity-form .button, .month-picker .button { width: 100%; }.calendar-weekdays, .capacity-calendar { gap: .2rem; }.calendar-day { padding: .25rem; font-size: .68rem; }.calendar-warning { top: .1rem; right: .2rem; } }
