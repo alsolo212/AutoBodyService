@@ -69,6 +69,48 @@ describe('Reports', () => {
     component.changeOrderPage(1); query = reportRequest(); expect(query.request.params.get('page')).toBe('2');
     query.flush({ ...report, page: 2, filteredCount: 11 }); expensesRequest().flush(expenses);
   });
+  it('requires both date boundaries, labels an applied cross-month range and resets to the selected month', () => {
+    const fixture = create(); const component = fixture.componentInstance;
+    component.periodForm.setValue({ year: 2026, month: 10 }); component.applyPeriod();
+    flushData({ ...report, year: 2026, month: 10 }, { ...expenses, year: 2026, month: 10 }); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#completed-title')?.textContent).toContain('Жовтень 2026');
+    expect(root.querySelector('#expenses-title')?.textContent).toContain('Жовтень 2026');
+    expect(root.querySelector('.summary-title')?.textContent).toContain('Жовтень 2026');
+    expect((root.querySelector('#order-filters') as HTMLElement).hidden).toBe(true);
+    component.filterForm.patchValue({ fromDate: '2026-09-30', toDate: '' }); component.applyFilters();
+    expect(component.rangeError()).toContain('обидві дати'); http.expectNone(req => req.url === '/api/admin/reports/finance');
+    component.filterForm.patchValue({ fromDate: '', toDate: '2026-11-01' }); component.applyFilters();
+    expect(component.rangeError()).toContain('обидві дати'); http.expectNone(req => req.url === '/api/admin/reports/finance');
+    component.filterForm.patchValue({ fromDate: '2026-11-02', toDate: '2026-11-01' }); component.applyFilters();
+    expect(component.rangeError()).toContain('порядок дат'); http.expectNone(req => req.url === '/api/admin/reports/finance');
+    component.filterForm.patchValue({ fromDate: '0001-01-01', toDate: '2026-11-01' }); component.applyFilters();
+    expect(component.rangeError()).toContain('допустимі роки'); http.expectNone(req => req.url === '/api/admin/reports/finance');
+    component.filterForm.patchValue({ fromDate: '2026-09-30', toDate: '2026-11-01', minAmount: '10', sort: 'amount', direction: 'asc' }); component.applyFilters();
+    const query = reportRequest(); expect(query.request.params.get('fromDate')).toBe('2026-09-30'); expect(query.request.params.get('toDate')).toBe('2026-11-01');
+    expect(query.request.params.get('month')).toBe('10'); query.flush(report);
+    const costs = expensesRequest(); expect(costs.request.params.get('month')).toBe('10'); costs.flush(expenses); fixture.detectChanges();
+    expect(root.querySelector('#completed-title')?.textContent).toContain('30.09.2026 — 01.11.2026');
+    expect(root.querySelector('.filter-status')?.textContent).toContain('Фільтри застосовано');
+    component.resetFilters(); const reset = reportRequest();
+    expect(reset.request.params.has('fromDate')).toBe(false); expect(reset.request.params.has('minAmount')).toBe(false);
+    expect(reset.request.params.get('sort')).toBe('date'); expect(reset.request.params.get('page')).toBe('1');
+    reset.flush(report); expensesRequest().flush(expenses); fixture.detectChanges();
+    expect(root.querySelector('#completed-title')?.textContent).toContain('Жовтень 2026');
+    expect(root.querySelector('.filter-status')).toBeNull();
+  });
+  it('returns to the new month when the report period changes and retains amount filters', () => {
+    const fixture = create(); const component = fixture.componentInstance;
+    component.filterForm.patchValue({ fromDate: '2026-09-30', toDate: '2026-11-01', minAmount: '20' }); component.applyFilters();
+    flushData();
+    component.periodForm.setValue({ year: 2027, month: 1 }); component.applyPeriod();
+    const next = reportRequest();
+    expect(next.request.params.get('year')).toBe('2027'); expect(next.request.params.get('month')).toBe('1');
+    expect(next.request.params.has('fromDate')).toBe(false); expect(next.request.params.has('toDate')).toBe(false);
+    expect(next.request.params.get('minAmount')).toBe('20'); next.flush(report); expensesRequest().flush(expenses); fixture.detectChanges();
+    expect(component.filterForm.controls.fromDate.value).toBe(''); expect(component.filterForm.controls.toDate.value).toBe('');
+    expect(fixture.nativeElement.querySelector('#completed-title').textContent).toContain('Січень 2027');
+  });
   it('records a new expense without a selected month and reports the server month', () => {
     const fixture = create(); const component = fixture.componentInstance;
     component.periodForm.setValue({ year: 2020, month: 2 }); component.applyPeriod(); flushData({ ...report, year: 2020, month: 2, orders: [] }, { ...expenses, year: 2020, month: 2, items: [], total: 0 });
@@ -102,12 +144,12 @@ describe('Reports', () => {
   });
   it('keeps filter controls usable after a 400 and presents empty monthly totals', () => {
     const fixture = create(); const component = fixture.componentInstance;
-    component.filterForm.patchValue({ fromDate: '2025-01-01' }); component.applyFilters();
+    component.filterForm.patchValue({ fromDate: '2025-01-01', toDate: '2025-01-31' }); component.applyFilters();
     reportRequest().flush(null, { status: 400, statusText: 'Bad Request' });
     expensesRequest().flush(expenses); fixture.detectChanges();
     expect(component.loadError()).toContain('Перевірте суму');
     expect(fixture.nativeElement.querySelector('#order-from')).not.toBeNull();
-    component.filterForm.patchValue({ fromDate: '' }); component.applyFilters();
+    component.filterForm.patchValue({ fromDate: '', toDate: '' }); component.applyFilters();
     flushData({ ...report, completedCount: 0, revenueExact: '0', expensesExact: '0', resultExact: '0', filteredCount: 0, orders: [] }, { ...expenses, total: 0, items: [] }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('0,00 ₴');
     expect(fixture.nativeElement.textContent).toContain('витрат немає');

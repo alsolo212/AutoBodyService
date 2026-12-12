@@ -28,20 +28,21 @@ public sealed class FinanceReports(ApplicationDbContext db, IAdminAuditWriter au
                            e.FromStatus == AppointmentStatus.AwaitingPayment && e.ToStatus == AppointmentStatus.Completed &&
                            e.ChangedAtUtc >= paid && e.ChangedAtUtc >= handed)
                            .Select(e => (DateTimeOffset?)e.ChangedAtUtc).Min()
-                       where appointment.Status == AppointmentStatus.Completed && completed >= start && completed < end
+                       where appointment.Status == AppointmentStatus.Completed && completed != null
                        select new { appointment.Id, appointment.Make, appointment.Model, plan.AgreedPrice, Completed = completed!.Value };
-        var count = await eligible.CountAsync(ct);
+        var monthly = eligible.Where(x => x.Completed >= start && x.Completed < end);
+        var count = await monthly.CountAsync(ct);
         // PostgreSQL numeric without declared precision has a much wider range than CLR decimal. Read its aggregate as text so
         // conversion to CLR decimal cannot silently round or overflow in the driver.
-        var revenueText = await eligible.GroupBy(_ => 1).Select(g => g.Sum(x => x.AgreedPrice).ToString()).SingleOrDefaultAsync(ct);
+        var revenueText = await monthly.GroupBy(_ => 1).Select(g => g.Sum(x => x.AgreedPrice).ToString()).SingleOrDefaultAsync(ct);
         var costsText = await db.MonthlyExpenses.Where(x => x.RecordedYear == year && x.RecordedMonth == month)
             .GroupBy(_ => 1).Select(g => g.Sum(x => x.Amount).ToString()).SingleOrDefaultAsync(ct);
         var revenue = ParseExactTotal(revenueText);
         var costs = ParseExactTotal(costsText);
         var result = SubtractExactly(revenue, costs);
-        var filtered = eligible;
-        if (filter.FromDate is { } from) { var bound = KyivMidnight(from); filtered = filtered.Where(x => x.Completed >= bound); }
-        if (filter.ToDate is { } to) { var bound = KyivMidnight(to.AddDays(1)); filtered = filtered.Where(x => x.Completed < bound); }
+        var listStart = filter.FromDate is { } from ? KyivMidnight(from) : start;
+        var listEnd = filter.ToDate is { } to ? KyivMidnight(to.AddDays(1)) : end;
+        var filtered = eligible.Where(x => x.Completed >= listStart && x.Completed < listEnd);
         if (filter.MinimumAmount is { } minimum) filtered = filtered.Where(x => x.AgreedPrice >= minimum);
         if (filter.MaximumAmount is { } maximum) filtered = filtered.Where(x => x.AgreedPrice <= maximum);
         var filteredCount = await filtered.CountAsync(ct);

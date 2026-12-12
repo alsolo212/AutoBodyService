@@ -8,8 +8,8 @@ function seedDisposableDatabase() {
   const label = execFileSync('docker', ['inspect', '--format', '{{index .Config.Labels "autobody.auth-e2e.disposable"}}', container], { encoding: 'utf8' }).trim();
   if (label !== 'true') throw new Error('Database is not the disposable test container');
   const sql = `BEGIN;
-    INSERT INTO "Appointments" ("Id", "UserId", "InspectionStartUtc", "Vin", "Make", "Model", "ProblemDescription", "Status", "CreatedAtUtc")
-    SELECT v.id::uuid, u."Id", v.slot::timestamptz, '1HGCM82633A123456', v.make, 'Тест', 'Тестова проблема', v.status, '2019-01-01T00:00:00Z'::timestamptz
+    INSERT INTO "Appointments" ("Id", "UserId", "CreatedById", "InspectionStartUtc", "Vin", "Make", "Model", "ProblemDescription", "Status", "CreatedAtUtc")
+    SELECT v.id::uuid, u."Id", u."Id", v.slot::timestamptz, '1HGCM82633A123456', v.make, 'Тест', 'Тестова проблема', v.status, '2019-01-01T00:00:00Z'::timestamptz
     FROM "AspNetUsers" u CROSS JOIN (VALUES
       ('11111111-1111-4111-8111-111111111111','2020-09-01T09:00:00Z','Вересневе',4),
       ('22222222-2222-4222-8222-222222222222','2020-09-01T10:00:00Z','Жовтневе',4),
@@ -68,6 +68,23 @@ test('finance tab respects Kyiv months, historical corrections and SuperAdmin ac
   await expect(orders).toContainText('Вересневе'); await expect(orders).not.toContainText('Жовтневе');
   const expenses = page.getByRole('region', { name: 'Таблиця витрат' });
   await expect(expenses).toContainText('Старі матеріали');
+  await expect(page.locator('#completed-title')).toContainText('Вересень 2020');
+  await expect(page.locator('.summary-title')).toContainText('Вересень 2020');
+  await expect(page.locator('#expenses-title')).toContainText('Вересень 2020');
+  const toggle = page.getByRole('button', { name: 'Фільтри', exact: true });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false'); await toggle.click();
+  await page.getByLabel('З дати').fill('2020-09-30');
+  await page.getByRole('button', { name: 'Застосувати фільтри' }).click();
+  await expect(page.getByRole('alert')).toContainText('Вкажіть обидві дати');
+  await page.getByLabel('До дати').fill('2020-10-01');
+  await page.getByRole('button', { name: 'Застосувати фільтри' }).click();
+  await expect(page.locator('#completed-title')).toContainText('30.09.2020 — 01.10.2020');
+  await expect(orders).toContainText('Вересневе'); await expect(orders).toContainText('Жовтневе');
+  await expect(summary).toContainText('10,10 ₴'); await expect(expenses).toContainText('Старі матеріали');
+  await toggle.click(); await expect(page.getByText('Фільтри застосовано')).toBeVisible();
+  await toggle.click(); await page.getByRole('button', { name: 'Скинути фільтри' }).click();
+  await expect(page.locator('#completed-title')).toContainText('Вересень 2020');
+  await expect(orders).toContainText('Вересневе'); await expect(orders).not.toContainText('Жовтневе');
   await page.getByLabel('Сортувати витрати за').selectOption('amount');
   await page.getByLabel('Порядок витрат').selectOption('asc'); await page.getByRole('button', { name: 'Сортувати', exact: true }).click();
   await expect(page.locator('#expenses-title')).toBeVisible();
@@ -110,6 +127,17 @@ test('finance tab respects Kyiv months, historical corrections and SuperAdmin ac
   await page.getByLabel('Місяць', { exact: true }).selectOption({ index: created.recordedMonth - 1 });
   await page.getByLabel('Рік', { exact: true }).fill(String(created.recordedYear)); await page.getByRole('button', { name: 'Показати' }).click();
   await expect(page.getByRole('region', { name: 'Таблиця витрат' })).toContainText('Нова поточна витрата');
+  for (const width of [1440, 768, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.getByLabel('Сума, ₴', { exact: true }).fill('0');
+    await page.getByRole('button', { name: 'Додати витрату', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Перевірте додатну суму' })).toBeVisible();
+    const amountBox = (await page.getByLabel('Сума, ₴', { exact: true }).boundingBox())!;
+    const descriptionBox = (await page.getByLabel('Опис (необов’язково)').boundingBox())!;
+    if (width > 550) expect(Math.abs(amountBox.y - descriptionBox.y)).toBeLessThanOrEqual(1);
+    else expect(descriptionBox.y).toBeGreaterThan(amountBox.y + amountBox.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const mobileRow = page.getByRole('row').filter({ hasText: 'Нова поточна витрата' });

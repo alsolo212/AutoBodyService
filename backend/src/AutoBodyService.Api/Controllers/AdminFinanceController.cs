@@ -16,7 +16,7 @@ namespace AutoBodyService.Api.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class AdminFinanceController(IFinanceReports finance) : ControllerBase
 {
-    /// <summary>Monthly completion-based totals and a page of included orders.</summary>
+    /// <summary>Monthly totals and completed orders for the month or an inclusive date range.</summary>
     [HttpGet("finance")]
     public async Task<ActionResult<FinanceReport>> Report([FromQuery] int? year, [FromQuery] int? month,
         [FromQuery] string sort = "date", [FromQuery] string direction = "desc", [FromQuery] int page = 1,
@@ -25,8 +25,9 @@ public sealed class AdminFinanceController(IFinanceReports finance) : Controller
     {
         if (!ValidQuery(year, month, sort, direction, page, pageSize)) return Invalid();
         if (!ExactDecimal.TryOptionalQuery(minAmount, out var minimum) || !ExactDecimal.TryOptionalQuery(maxAmount, out var maximum)) return Invalid();
-        if ((fromDate.HasValue && (fromDate.Value.Year != year || fromDate.Value.Month != month)) ||
-            (toDate.HasValue && (toDate.Value.Year != year || toDate.Value.Month != month)) ||
+        if (fromDate.HasValue != toDate.HasValue ||
+            (fromDate.HasValue && fromDate.Value.Year is < 2 or > 9998) ||
+            (toDate.HasValue && toDate.Value.Year is < 2 or > 9998) ||
             fromDate > toDate || minimum > maximum) return Invalid();
         try
         {

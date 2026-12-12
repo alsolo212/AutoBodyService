@@ -146,6 +146,43 @@ public sealed class FinanceReportsPostgresTests : IDisposable
     }
 
     [PostgresFact]
+    public async Task CustomOrderRangesCrossMonthsWhileTotalsAndExpensesStayMonthly()
+    {
+        var super = await CreateUser("SuperAdmin"); var admin = await CreateUser("Admin"); var user = await CreateUser("User");
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
+        DateTimeOffset Midnight(int year, int month, int day) => new(TimeZoneInfo.ConvertTimeToUtc(new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Unspecified), zone));
+        var october = Midnight(2086, 10, 1); var november = Midnight(2086, 11, 1);
+        var septemberLast = await Seed(user.Id, october.AddSeconds(-1), 10m);
+        var octoberFirst = await Seed(user.Id, october, 20m, duplicate: true);
+        var octoberLast = await Seed(user.Id, november.AddSeconds(-1), 30m);
+        var novemberFirst = await Seed(user.Id, november, 40m);
+        await Seed(user.Id, october.AddHours(1), 999m, AppointmentStatus.AwaitingPayment);
+        await Seed(user.Id, october.AddHours(2), 999m, confirmation: false);
+        clock.SetUtcNow(Midnight(2086, 9, 15));
+        using var client = await Login(super); using var restricted = await Login(admin);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/admin/reports/expenses", new { amount = 3m })).StatusCode);
+        const string path = "/api/admin/reports/finance?year=2086&month=9";
+        var monthly = await Json(await client.GetAsync(path));
+        Assert.Equal(1, monthly.GetProperty("completedCount").GetInt32()); Assert.Equal(10m, Number(monthly, "revenue"));
+        Assert.Equal(3m, Number(monthly, "expenses")); Assert.Equal(septemberLast, monthly.GetProperty("orders")[0].GetProperty("id").GetGuid());
+        var cross = await Json(await client.GetAsync(path + "&fromDate=2086-09-30&toDate=2086-10-01&sort=date&direction=asc"));
+        Assert.Equal(1, cross.GetProperty("completedCount").GetInt32()); Assert.Equal(10m, Number(cross, "revenue")); Assert.Equal(3m, Number(cross, "expenses"));
+        Assert.Equal(new[] { septemberLast, octoberFirst }, cross.GetProperty("orders").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()));
+        var firstPage = await Json(await client.GetAsync(path + "&fromDate=2086-10-01&toDate=2086-10-31&sort=amount&direction=desc&pageSize=1&page=1"));
+        var secondPage = await Json(await client.GetAsync(path + "&fromDate=2086-10-01&toDate=2086-10-31&sort=amount&direction=desc&pageSize=1&page=2"));
+        Assert.Equal(2, firstPage.GetProperty("filteredCount").GetInt32()); Assert.Equal(octoberLast, firstPage.GetProperty("orders")[0].GetProperty("id").GetGuid());
+        Assert.Equal(octoberFirst, secondPage.GetProperty("orders")[0].GetProperty("id").GetGuid());
+        var filtered = await Json(await client.GetAsync(path + "&fromDate=2086-10-01&toDate=2086-11-01&minAmount=30&maxAmount=40&sort=amount&direction=asc"));
+        Assert.Equal(new[] { octoberLast, novemberFirst }, filtered.GetProperty("orders").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()));
+        Assert.Equal(10m, Number(filtered, "revenue")); Assert.Equal(3m, Number(filtered, "expenses"));
+        foreach (var query in new[] { "&fromDate=2086-10-01", "&toDate=2086-10-01", "&fromDate=2086-11-01&toDate=2086-10-01", "&fromDate=0001-01-01&toDate=2086-10-01", "&fromDate=2086-10-01&toDate=9999-12-31" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(path + query)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await restricted.GetAsync(path + "&fromDate=2086-10-01&toDate=2086-11-01")).StatusCode);
+        var costs = await Json(await client.GetAsync("/api/admin/reports/expenses?year=2086&month=9"));
+        Assert.Equal(1, costs.GetProperty("total").GetInt32()); Assert.Equal(3m, costs.GetProperty("items")[0].GetProperty("amount").GetDecimal());
+    }
+
+    [PostgresFact]
     public async Task ExpenseCreationAndTwoCorrectionsKeepOriginalMonthAndAuditHistory()
     {
         var super = await CreateUser("SuperAdmin"); using var client = await Login(super);

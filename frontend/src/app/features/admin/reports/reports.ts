@@ -25,6 +25,7 @@ const positiveDecimal: ValidatorFn = control => {
 };
 const descriptionValidator: ValidatorFn = control => /\p{Cc}/u.test(String(control.value ?? '')) ? { invalid: true } : null;
 const integerValidator: ValidatorFn = control => Number.isInteger(control.value) ? null : { integer: true };
+const defaultFilters = { fromDate: '', toDate: '', minAmount: '', maxAmount: '', sort: 'date', direction: 'desc' };
 
 @Injectable({ providedIn: 'root' })
 export class ReportsContext {
@@ -69,12 +70,20 @@ export class Reports {
   readonly expenses = signal<ExpensePage | null>(null);
   readonly loading = signal(false); readonly expensesLoading = signal(false); readonly saving = signal(false);
   readonly loadError = signal(''); readonly expensesError = signal(''); readonly actionError = signal(''); readonly notice = signal('');
+  readonly filtersExpanded = signal(false); readonly rangeError = signal('');
   readonly editing = signal<Expense | null>(null); readonly conflict = signal(false);
   private orderPage = 1; private expensePage = 1;
-  private filters = { fromDate: '', toDate: '', minAmount: '', maxAmount: '', sort: 'date', direction: 'desc' };
+  readonly filters = signal({ ...defaultFilters });
   private expenseSort = { sort: 'date', direction: 'desc' };
   readonly money = formatUah;
   readonly date = (value: string) => kyivTime(value, true);
+  monthLabel() { const { year, month } = this.period(); return `${this.months[month - 1]} ${year}`; }
+  orderPeriod() {
+    const { fromDate, toDate } = this.filters();
+    const display = (value: string) => value.split('-').reverse().join('.');
+    return fromDate && toDate ? `${display(fromDate)} — ${display(toDate)}` : this.monthLabel();
+  }
+  hasFilters() { const f = this.filters(); return !!(f.fromDate || f.toDate || f.minAmount || f.maxAmount || f.sort !== 'date' || f.direction !== 'desc'); }
 
   constructor() {
     this.context.key = this.key; this.context.period = this.initial; this.context.tab = this.activeTab();
@@ -109,17 +118,27 @@ export class Reports {
     const { year, month } = this.periodForm.getRawValue();
     if (this.periodForm.invalid || !Number.isInteger(year) || !Number.isInteger(month)) return;
     this.period.set({ year, month }); this.context.period = { year, month }; this.context.save(); this.orderPage = this.expensePage = 1;
-    this.filterForm.patchValue({ fromDate: '', toDate: '' }); this.filters = { ...this.filters, fromDate: '', toDate: '' };
+    this.filterForm.patchValue({ fromDate: '', toDate: '' }); this.filters.update(filters => ({ ...filters, fromDate: '', toDate: '' })); this.rangeError.set('');
     this.editing.set(null); this.conflict.set(false); this.expenseForm.reset(); this.actionError.set(''); this.notice.set('');
     this.load();
   }
   applyFilters() {
     if (this.saving()) return;
     this.filterForm.markAllAsTouched();
+    this.rangeError.set('');
     if (this.filterForm.invalid) return;
     const raw = this.filterForm.getRawValue();
-    this.filters = { ...raw, minAmount: raw.minAmount.trim() ? decimalLiteral(raw.minAmount)! : '', maxAmount: raw.maxAmount.trim() ? decimalLiteral(raw.maxAmount)! : '' };
+    if (!!raw.fromDate !== !!raw.toDate) { this.rangeError.set('Вкажіть обидві дати або залиште обидві порожніми.'); return; }
+    if (raw.fromDate && (!/^\d{4}-\d{2}-\d{2}$/.test(raw.fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(raw.toDate) ||
+        raw.fromDate > raw.toDate || raw.fromDate < '0002-01-01' || raw.toDate > '9998-12-31')) {
+      this.rangeError.set('Перевірте порядок дат і допустимі роки: від 2 до 9998.'); return;
+    }
+    this.filters.set({ ...raw, minAmount: raw.minAmount.trim() ? decimalLiteral(raw.minAmount)! : '', maxAmount: raw.maxAmount.trim() ? decimalLiteral(raw.maxAmount)! : '' });
     this.orderPage = 1; this.load();
+  }
+  resetFilters() {
+    if (this.saving()) return;
+    this.filterForm.reset(defaultFilters); this.filters.set({ ...defaultFilters }); this.rangeError.set(''); this.orderPage = 1; this.load();
   }
   applyExpenseSort() {
     if (this.saving()) return;
@@ -134,7 +153,7 @@ export class Reports {
     this.report.set(null); this.expenses.set(null);
     const period = this.period(); const key = this.key; const sessionVersion = this.auth.sessionVersion();
     const current = () => key === actorKey(this.auth.session()) && sessionVersion === this.auth.sessionVersion();
-    this.request = this.api.report({ ...period, page: this.orderPage, ...this.filters }).pipe(
+    this.request = this.api.report({ ...period, page: this.orderPage, ...this.filters() }).pipe(
       finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: report => { if (current()) this.report.set(report); },
