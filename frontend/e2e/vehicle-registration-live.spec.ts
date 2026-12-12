@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('board button and drag open number entry, while numbered scheduled cards stay visible', async ({ page }) => {
+  test.setTimeout(90_000);
   test.skip(process.env['E2E_LIVE_API'] !== '1', 'Requires an isolated API and PostgreSQL.');
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/login');
@@ -43,7 +44,36 @@ test('board button and drag open number entry, while numbered scheduled cards st
   await page.getByRole('button', { name: 'Перевести: У роботі' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Змінити етап' }).click();
   await expect(page.getByText('Статус замовлення оновлено.')).toBeVisible();
+  const customer = page.locator('section[aria-labelledby="customer-heading"]');
+  await customer.getByRole('button', { name: 'Змінити номер автомобіля' }).click();
+  await customer.getByLabel('Номер автомобіля', { exact: true }).fill('AB 1234 CD');
+  const changed = page.waitForResponse(r => r.url().endsWith('/registration-number') && r.request().method() === 'PUT');
+  await customer.getByRole('button', { name: 'Зберегти номер' }).click();
+  expect((await changed).status()).toBe(204);
+  await expect(customer.locator('.vehicle-plate')).toHaveText('AB 1234 CD');
+  await page.reload(); await expect(customer.locator('.vehicle-plate')).toHaveText('AB 1234 CD');
+  await customer.getByRole('button', { name: 'Змінити номер автомобіля' }).click();
+  await customer.getByLabel('Номер автомобіля', { exact: true }).fill('');
+  const cleared = page.waitForResponse(r => r.url().endsWith('/registration-number') && r.request().method() === 'PUT');
+  await customer.getByRole('button', { name: 'Зберегти номер' }).click(); expect((await cleared).status()).toBe(204);
+  await expect(customer.locator('.vehicle-plate')).toHaveCount(0);
+  await customer.getByRole('button', { name: 'Додати номер автомобіля' }).click();
+  await customer.getByLabel('Номер автомобіля', { exact: true }).fill('TEST-Ä 42');
+  const added = page.waitForResponse(r => r.url().endsWith('/registration-number') && r.request().method() === 'PUT');
+  await customer.getByRole('button', { name: 'Зберегти номер' }).focus(); await page.keyboard.press('Enter');
+  expect((await added).status()).toBe(204);
+  await page.reload(); await expect(customer.locator('.vehicle-plate')).toHaveText('TEST-Ä 42');
+  await page.goto('/admin/assignments');
+  await expect(page.locator(`[data-order-id="${ids[0]}"] .vehicle-plate`)).toHaveText('TEST-Ä 42');
   await page.goto('/admin/appointments');
+  const savedCard = page.locator(`[data-card-id="${ids[0]}"]`);
+  await expect(savedCard.locator('.vehicle-plate')).toHaveText('TEST-Ä 42');
+  for (const width of [1600, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: `/tmp/autobody-vehicle-plate-${width}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1600, height: 900 });
   const source = page.locator(`[data-card-id="${ids[1]}"] .drag-handle`);
   const target = page.locator('[data-status="InProgress"]');
   await expect(source).toBeVisible(); await expect(target).toBeVisible();

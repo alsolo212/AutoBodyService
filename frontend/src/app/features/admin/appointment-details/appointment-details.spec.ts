@@ -224,6 +224,55 @@ describe('administrative appointment details', () => {
     request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, registrationNumber: 'NEW-42', version: 42 });
   });
 
+  it.each([
+    { status: 'InProgress' as const, previous: null, value: ' ZZ-42 ', expected: 'ZZ-42' },
+    { status: 'Paused' as const, previous: 'OLD-42', value: ' TEST-Ä 42 ', expected: 'TEST-Ä 42' },
+  ])('submits the visible registration form for $status', ({ status, previous, value, expected }) => {
+    const fixture = create({ ...base, status, registrationNumber: previous });
+    const open = Array.from(fixture.nativeElement.querySelectorAll('section[aria-labelledby="customer-heading"] button') as NodeListOf<HTMLButtonElement>)
+      .find(button => button.textContent?.includes('номер автомобіля'))!;
+    open.click(); fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#registration-edit') as HTMLInputElement;
+    input.value = value; input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    token();
+    const request = http.expectOne('/api/admin/appointments/order-1/registration-number');
+    expect(request.request.body).toEqual({ version: 41, registrationNumber: expected });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status, registrationNumber: expected, version: 42 });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('section[aria-labelledby="customer-heading"]').textContent).toContain(expected);
+  });
+
+  it('retains a registration draft and shows a local conflict before retrying with the latest version', () => {
+    const fixture = create({ ...base, status: 'InProgress', registrationNumber: 'OLD' });
+    fixture.componentInstance.editRegistration(); fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#registration-edit') as HTMLInputElement;
+    input.value = 'NEW-42'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); token();
+    http.expectOne('/api/admin/appointments/order-1/registration-number').flush(null, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', registrationNumber: 'OTHER', version: 42 });
+    fixture.detectChanges();
+    const restored = fixture.nativeElement.querySelector('#registration-edit') as HTMLInputElement;
+    expect(restored.value).toBe('NEW-42');
+    expect(restored.closest('form')!.querySelector('[role="alert"]')!.textContent).toContain('Замовлення змінилося');
+    restored.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); token();
+    const retry = http.expectOne('/api/admin/appointments/order-1/registration-number');
+    expect(retry.request.body).toEqual({ version: 42, registrationNumber: 'NEW-42' });
+    retry.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', registrationNumber: 'NEW-42', version: 43 });
+  });
+
+  it('shows a failed registration save beside the editor without losing the entered number', () => {
+    const fixture = create({ ...base, status: 'InProgress', registrationNumber: null });
+    fixture.componentInstance.editRegistration(); fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#registration-edit') as HTMLInputElement;
+    input.value = 'TEST-42'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); token();
+    http.expectOne('/api/admin/appointments/order-1/registration-number').flush(null, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+    expect(input.value).toBe('TEST-42');
+    expect(input.closest('form')!.querySelector('[role="alert"]')!.textContent).toContain('Не вдалося виконати дію');
+  });
+
   it('sends the exact decimal literal and rejects values outside decimal precision', () => {
     const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan }); const component = fixture.componentInstance;
     component.editPlan();

@@ -18,7 +18,7 @@
         }
       </div>
       @if (notice()) { <p class="profile-success" role="status">{{ notice() }}</p> }
-      @if (conflict()) { <div class="auth-alert" role="alert">Замовлення або зайнятість змінилися чи вільного робочого місця немає. Час огляду також може бути зайнятий або недоступний — оберіть інший. Перевірте актуальні дані та повторіть дію. @if (editingPlan()) { Введені дані плану збережено у формі. } @if (canCancel() && cancelForm.dirty) { Причину скасування збережено у формі. }</div> }
+      @if (conflict() && !registrationConflict()) { <div class="auth-alert" role="alert">Замовлення або зайнятість змінилися чи вільного робочого місця немає. Час огляду також може бути зайнятий або недоступний — оберіть інший. Перевірте актуальні дані та повторіть дію. @if (editingPlan()) { Введені дані плану збережено у формі. } @if (canCancel() && cancelForm.dirty) { Причину скасування збережено у формі. }</div> }
       @if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }}</div> }
       @if (saving()) { <p role="status">Зберігаємо зміни…</p> }
       @if (item.dateConflict) { <div class="date-conflict" role="alert"><strong>Конфлікт дати</strong><p>План потребує узгодження з клієнтом. @if (item.alternativeStart) { Найближчий варіант: {{ item.alternativeStart }}. } @else { Вільний варіант поки не знайдено. }</p></div> }
@@ -38,12 +38,12 @@
           <div><dt>Телефон</dt><dd><a class="phone" [href]="'tel:' + item.customerPhone">{{ item.customerPhone }}</a> <button class="inline-button" type="button" (click)="copy(item.customerPhone, 'phone')">Копіювати телефон</button>@if (copyMessage() && copyLocation() === 'phone') { <span role="status">{{ copyMessage() }}</span> }</dd></div>
           <div><dt>Автомобіль</dt><dd>{{ item.make }} {{ item.model }}</dd></div>
           @if (item.vin) { <div><dt>VIN</dt><dd>{{ item.vin }}</dd></div> }
-          @if (item.registrationNumber) { <div><dt>Номер автомобіля</dt><dd>{{ item.registrationNumber }}</dd></div> }
+          @if (item.registrationNumber) { <div><dt>Номер автомобіля</dt><dd><span class="vehicle-plate"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span></dd></div> }
           <div><dt>Огляд за Києвом</dt><dd><time [attr.datetime]="item.inspectionStartUtc">{{ format(item.inspectionStartUtc) }}</time></dd></div>
           <div class="full"><dt>Опис проблеми</dt><dd class="problem">{{ item.problemDescription }}</dd></div>
         </dl>
         @if (!editingRegistration()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="editRegistration()">{{ item.registrationNumber ? 'Змінити номер автомобіля' : 'Додати номер автомобіля' }}</button> }
-        @else { <form class="profile-form" (ngSubmit)="saveRegistration()"><div class="field"><label class="field__label" for="registration-edit">Номер автомобіля</label><input class="field__input" id="registration-edit" maxlength="32" [formControl]="registrationNumber" /><span class="field__hint">Допустимі іноземні та нестандартні номери. Очистіть поле, щоб видалити номер.</span></div><div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Зберегти номер</button><button class="button button--secondary" type="button" (click)="editingRegistration.set(false)">Закрити</button></div></form> }
+        @else { <form class="profile-form" [formGroup]="registrationForm" (ngSubmit)="saveRegistration()" novalidate><div class="field"><label class="field__label" for="registration-edit">Номер автомобіля</label><input class="field__input" id="registration-edit" maxlength="32" formControlName="registrationNumber" /><span class="field__hint">Допустимі іноземні та нестандартні номери. Очистіть поле, щоб видалити номер.</span></div>@if (registrationConflict()) { <p class="field__error" role="alert">Замовлення змінилося. Перевірте актуальні дані та повторіть збереження номера; введений номер збережено у формі.</p> } @if (registrationError()) { <p class="field__error" role="alert">{{ registrationError() }}</p> }<div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Зберегти номер</button><button class="button button--secondary" type="button" (click)="closeRegistration()">Закрити</button></div></form> }
       </section>
 
       <section class="profile-panel" aria-labelledby="plan-heading"><div class="section-heading"><div><h2 id="plan-heading">Вартість і терміни</h2><p>Узгоджуються з клієнтом після огляду.</p></div>

@@ -66,7 +66,10 @@ export class AppointmentDetailsAdmin {
   private readonly previewRequests = new Subject<{ start: string; duration: number; recommend: boolean }>();
   readonly transitionForm = this.fb.group({ inspectionPerformed: [false], paymentReceived: [false], vehicleHandedOver: [false], registrationNumber: ['', Validators.maxLength(32)] });
   readonly registrationNumber = this.fb.control('', Validators.maxLength(32));
+  readonly registrationForm = this.fb.group({ registrationNumber: this.registrationNumber });
   readonly editingRegistration = signal(false);
+  readonly registrationConflict = signal(false);
+  readonly registrationError = signal('');
   readonly cancelForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]] });
   readonly pauseForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], durationDays: [1, [Validators.required, Validators.min(1)]], workplaceReleased: [false] });
   readonly customerAgreed = this.fb.control(false);
@@ -187,11 +190,13 @@ export class AppointmentDetailsAdmin {
     } else this.availabilityError.set('Оберіть дату та додатну цілу тривалість.');
   }
   useNearest() { const date = this.availability()?.nearestStart; if (date) this.scheduleForm.controls.start.setValue(date); }
-  editRegistration() { this.registrationNumber.setValue(this.item()?.registrationNumber ?? ''); this.editingRegistration.set(true); }
+  editRegistration() { this.registrationError.set(''); this.registrationConflict.set(false); this.registrationNumber.setValue(this.item()?.registrationNumber ?? ''); this.editingRegistration.set(true); }
+  closeRegistration() { this.editingRegistration.set(false); this.registrationError.set(''); if (this.registrationConflict()) this.conflict.set(false); this.registrationConflict.set(false); }
   saveRegistration() {
     const item = this.item(); if (!item || this.saving()) return;
-    if (this.registrationNumber.invalid || /[\x00-\x1f\x7f-\x9f]/.test(this.registrationNumber.value)) { this.actionError.set('Перевірте номер автомобіля (до 32 символів, без керівних символів).'); return; }
-    this.run(this.api.setRegistrationNumber(this.id, item.version, this.registrationNumber.value.trim() || null), 'Номер автомобіля збережено.', () => this.editingRegistration.set(false));
+    if (this.registrationNumber.invalid || /[\x00-\x1f\x7f-\x9f]/.test(this.registrationNumber.value)) { this.registrationError.set('Перевірте номер автомобіля (до 32 символів, без керівних символів).'); return; }
+    this.registrationError.set('');
+    this.run(this.api.setRegistrationNumber(this.id, item.version, this.registrationNumber.value.trim() || null), 'Номер автомобіля збережено.', () => this.editingRegistration.set(false), () => this.registrationConflict.set(true), message => this.registrationError.set(message));
   }
   schedule() {
     const item = this.item(); if (!item || this.saving()) return;
@@ -345,14 +350,14 @@ export class AppointmentDetailsAdmin {
     try { await navigator.clipboard.writeText(value); this.copyMessage.set('Скопійовано.'); }
     catch { this.copyMessage.set('Не вдалося скопіювати. Виділіть текст і скопіюйте вручну.'); }
   }
-  private run(action: Observable<void>, message: string, onSuccess?: () => void) {
-    const id = this.id; this.saving.set(true); this.actionError.set(''); this.notice.set(''); this.conflict.set(false);
+  private run(action: Observable<void>, message: string, onSuccess?: () => void, onConflict?: () => void, onError?: (message: string) => void) {
+    const id = this.id; this.saving.set(true); this.actionError.set(''); this.notice.set(''); this.conflict.set(false); this.registrationConflict.set(false);
     action.pipe(finalize(() => { if (this.id === id) this.saving.set(false); }), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => { if (this.id !== id) return; onSuccess?.(); this.notice.set(message); this.editingPlan.set(false); this.load(); },
       error: (error: unknown) => {
         if (this.id !== id) return;
         if (error instanceof HttpErrorResponse && error.status === 409) {
-          this.conflict.set(true); this.transitionForm.reset(); this.load(true);
+          this.conflict.set(true); onConflict?.(); this.transitionForm.reset(); this.load(true);
           if (this.editingPlan()) this.previewSchedule();
           if (this.correcting() && this.correctionForm.controls.date.value) this.loadCorrectionSlots();
           return;
@@ -360,10 +365,11 @@ export class AppointmentDetailsAdmin {
         if (error instanceof HttpErrorResponse && [401, 403, 404].includes(error.status)) {
           this.item.set(null); this.error.set(this.loadError(error)); return;
         }
-        this.actionError.set(error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ заборонено.' :
+        const errorMessage = error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ заборонено.' :
           error instanceof HttpErrorResponse && error.status === 404 ? 'Замовлення не знайдено.' :
           error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.' :
-          error instanceof HttpErrorResponse && error.status === 400 ? 'Перевірте введені дані.' : 'Не вдалося виконати дію. Перевірте стан замовлення та з’єднання.');
+          error instanceof HttpErrorResponse && error.status === 400 ? 'Перевірте введені дані.' : 'Не вдалося виконати дію. Перевірте стан замовлення та з’єднання.';
+        if (onError) onError(errorMessage); else this.actionError.set(errorMessage);
       },
     });
   }

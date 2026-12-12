@@ -11,7 +11,7 @@
       <div class="source-list" id="assignment-source" cdkDropList [cdkDropListData]="orders()" [cdkDropListSortingDisabled]="true">
         @for (order of orders(); track order.id) {
           <article class="order-card" cdkDrag [cdkDragData]="order" [cdkDragDisabled]="saving()" [attr.data-order-id]="order.id">
-            <div class="order-top">@if (order.registrationNumber) { <span class="registration" [attr.aria-label]="'Номер автомобіля: ' + order.registrationNumber">{{ order.registrationNumber }}</span> }<span class="drag-handle" cdkDragHandle aria-hidden="true" title="Перетягнути до працівника">⠿</span></div>
+            <div class="order-top">@if (order.registrationNumber) { <span class="registration vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + order.registrationNumber"><span class="vehicle-plate__number">{{ order.registrationNumber }}</span></span> }<span class="drag-handle" cdkDragHandle aria-hidden="true" title="Перетягнути до працівника">⠿</span></div>
             <h3><a [routerLink]="['/admin/appointments', order.id]">{{ order.make }} {{ order.model }}</a></h3>
             <p class="card-meta">{{ order.customerName }}</p>@if (order.vin) { <p class="card-meta">VIN {{ order.vin }}</p> }
           </article>
@@ -28,7 +28,7 @@
               @for (assignment of assignmentsFor(employee.id); track assignment.id) {
                 @if (order(assignment.appointmentId); as car) {
                   <article class="assigned-card" [class.assigned-card--paused]="car.status === 'Paused'" [attr.data-assignment-id]="assignment.id">
-                    @if (car.registrationNumber) { <span class="registration" [attr.aria-label]="'Номер автомобіля: ' + car.registrationNumber">{{ car.registrationNumber }}</span> }
+                    @if (car.registrationNumber) { <span class="registration vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + car.registrationNumber"><span class="vehicle-plate__number">{{ car.registrationNumber }}</span></span> }
                     <h4><a [routerLink]="['/admin/appointments', car.id]">{{ car.make }} {{ car.model }}</a></h4>
                     @if (car.status === 'Paused') { <strong class="paused-label">Призупинено</strong> }
                     <div class="assigned-footer"><p class="card-meta">{{ car.customerName }}</p>

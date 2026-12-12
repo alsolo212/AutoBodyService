@@ -24,6 +24,9 @@ button { cursor: pointer; }
 .button--outline:hover, .button--secondary:hover { background: #eef2eb; }
 .button--danger { background: var(--danger); color: white; }
 .button:disabled { opacity: .5; cursor: not-allowed; }
+.vehicle-plate { display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0; overflow: hidden; border: 1.5px solid #252b29; border-radius: .25rem; background: #fff; color: #17221f; box-shadow: inset 0 0 0 1px #fff; vertical-align: middle; }
+.vehicle-plate::before { content: ''; flex: 0 0 .55rem; background: linear-gradient(to bottom, #2360ad 0 50%, #f3cf39 50% 100%); }
+.vehicle-plate__number { min-width: 0; padding: .18rem .42rem; font-family: 'Arial Narrow', Arial, sans-serif; font-size: .82rem; font-weight: 800; letter-spacing: .035em; line-height: 1.25; overflow-wrap: anywhere; }
 .field { display: grid; gap: .45rem; }
 .field__label { font-size: .84rem; font-weight: 700; }
 .field__input { width: 100%; min-height: 3rem; padding: .75rem .9rem; border: 1px solid #cbd4cb; border-radius: var(--radius); color: var(--ink); background: var(--surface); }
