@@ -20,11 +20,13 @@ export class AssignmentBoard {
   readonly employees = signal<Employee[]>([]);
   readonly assignments = signal<ActiveAssignment[]>([]);
   readonly loading = signal(false);
+  readonly hasLoaded = signal(false);
   readonly saving = signal(false);
   readonly error = signal('');
   readonly actionError = signal('');
   readonly notice = signal('');
   readonly selections = signal<Record<string, string>>({});
+  readonly openWorker = signal<string | null>(null);
 
   constructor() { this.load(); }
   load() {
@@ -42,7 +44,7 @@ export class AssignmentBoard {
         this.pausedOrders.set([...new Map(data.paused.filter(order => order.status === 'Paused').map(order => [order.id, order])).values()]);
         const assignedWorkers = new Set(data.assignments.map(assignment => assignment.employeeId));
         this.employees.set(data.employees.filter(employee => employee.isActive || assignedWorkers.has(employee.id)));
-        this.assignments.set(data.assignments); this.selections.set({});
+        this.assignments.set(data.assignments); this.selections.set({}); this.hasLoaded.set(true);
       },
       error: (error: unknown) => { this.orders.set([]); this.pausedOrders.set([]); this.employees.set([]); this.assignments.set([]); this.error.set(this.message(error, 'Не вдалося завантажити розподіл робіт.')); },
     });
@@ -51,6 +53,10 @@ export class AssignmentBoard {
   order(id: string) { return this.orders().find(order => order.id === id) ?? this.pausedOrders().find(order => order.id === id); }
   available(employeeId: string) { return this.orders().filter(order => this.canAssign(order, employeeId)); }
   select(employeeId: string, orderId: string) { this.selections.update(values => ({ ...values, [employeeId]: orderId })); }
+  toggleAssignment(employeeId: string) {
+    this.openWorker.update(current => current === employeeId ? null : employeeId);
+    this.select(employeeId, '');
+  }
   canAssign(order: AdminBoardCard, employeeId: string) {
     return order.status === 'InProgress' && this.orders().some(item => item.id === order.id) &&
       this.employees().some(employee => employee.id === employeeId && employee.isActive) &&
@@ -70,7 +76,7 @@ export class AssignmentBoard {
     if (this.loading() || this.saving() || !this.canAssign(order, employee.id)) return;
     this.saving.set(true); this.actionError.set(''); this.notice.set('');
     this.employeesApi.assign(order.id, employee.id).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.notice.set('Працівника призначено.'); this.load(); },
+      next: () => { this.openWorker.set(null); this.notice.set('Працівника призначено.'); this.load(); },
       error: (error: unknown) => { this.actionError.set(this.message(error, 'Не вдалося призначити працівника.')); this.load(); },
     });
   }

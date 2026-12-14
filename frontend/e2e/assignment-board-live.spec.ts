@@ -77,6 +77,7 @@ test('board copies an order to two workers, releases one and preserves customer 
     expect((await firstAssignment).status()).toBe(201);
     await expect(workerOne.locator('.assigned-card')).toContainText('Тест У роботі');
     await expect(order).toBeVisible();
+    await workerTwo.getByRole('button', { name: /Додати призначення/ }).click();
     await workerTwo.locator('select').selectOption(orders[0]);
     const secondAssignment = page.waitForResponse(r => r.url().endsWith('/api/admin/assignments') && r.request().method() === 'POST');
     await workerTwo.getByRole('button', { name: /Призначити/ }).focus(); await page.keyboard.press('Enter');
@@ -106,7 +107,8 @@ test('board copies an order to two workers, releases one and preserves customer 
     }, setup.employees[1].id);
     expect(deactivated).toBe(200); await page.reload();
     await expect(workerTwo).toContainText('Неактивний працівник');
-    await expect(workerTwo.locator('select')).toBeDisabled();
+    await expect(workerTwo.getByRole('button', { name: /Додати призначення/ })).toBeDisabled();
+    await workerOne.getByRole('button', { name: /Додати призначення/ }).click();
     for (const worker of [workerOne, workerTwo]) {
       await expect(worker.locator('.assigned-card')).toContainText('Призупинено');
       await expect(worker.locator('.assigned-card')).toHaveCSS('background-color', 'rgb(255, 245, 206)');
@@ -138,6 +140,7 @@ test('board copies an order to two workers, releases one and preserves customer 
     }, { appointmentId: orders[0], employeeId: setup.employees[0].id });
     expect(concurrent).toBe(201);
     await expect(workerOne.locator('.assigned-card')).toHaveCount(0);
+    await workerOne.getByRole('button', { name: /Додати призначення/ }).click();
     await workerOne.locator('select').selectOption(orders[0]);
     const conflict = page.waitForResponse(r => r.url().endsWith('/api/admin/assignments') && r.request().method() === 'POST');
     await workerOne.getByRole('button', { name: /Призначити/ }).click();

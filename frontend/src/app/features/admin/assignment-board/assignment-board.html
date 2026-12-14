@@ -1,44 +1,55 @@
 <div class="workspace-heading"><div><h1 class="workspace-page-title">Розподіл робіт</h1><p class="workspace-page-intro">Перетягніть автомобіль до працівника або скористайтеся кнопкою призначення.</p></div><a class="button button--secondary" routerLink="/admin/employees">Працівники →</a></div>
-@if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }}</div> }
-@if (notice()) { <p class="profile-success" role="status">{{ notice() }}</p> }
-@if (saving()) { <p role="status">Зберігаємо призначення…</p> }
-@if (loading()) { <section class="workspace-panel workspace-first-section" role="status" aria-busy="true">Завантажуємо розподіл робіт…</section> }
+<div class="board-feedback">
+  @if (actionError()) { <div class="auth-alert feedback-message" role="alert"><span>{{ actionError() }}</span><button type="button" aria-label="Закрити повідомлення" (click)="actionError.set('')">×</button></div> }
+  @if (notice()) { <div class="profile-success feedback-message" role="status"><span>{{ notice() }}</span><button type="button" aria-label="Закрити повідомлення" (click)="notice.set('')">×</button></div> }
+  @if (saving() || (loading() && hasLoaded())) { <p class="board-progress" role="status">Оновлюємо призначення…</p> }
+</div>
+@if (loading() && !hasLoaded()) { <section class="workspace-panel workspace-first-section" role="status" aria-busy="true">Завантажуємо розподіл робіт…</section> }
 @else if (error()) { <section class="workspace-panel workspace-first-section"><div class="auth-alert" role="alert">{{ error() }} <button class="retry" type="button" (click)="load()">Спробувати ще раз</button></div></section> }
 @else {
-  <div cdkDropListGroup>
+  <div cdkDropListGroup [attr.aria-busy]="loading() || saving()">
     <section class="workspace-panel workspace-first-section" aria-labelledby="orders-title"><div class="panel-heading"><div><p class="panel-eyebrow">АВТОМОБІЛІ В РОБОТІ</p><h2 id="orders-title">Усі замовлення в роботі</h2></div></div>
-      <p class="hint">Автомобіль залишається у цьому списку після призначення та може мати кількох працівників.</p>
+      <p class="hint">Автомобіль залишається у списку та може бути призначений кільком працівникам.</p>
       <div class="source-list" id="assignment-source" cdkDropList [cdkDropListData]="orders()" [cdkDropListSortingDisabled]="true">
         @for (order of orders(); track order.id) {
-          <article class="order-card" cdkDrag [cdkDragData]="order" [cdkDragDisabled]="saving()" [attr.data-order-id]="order.id">
+          <article class="order-card" cdkDrag [cdkDragData]="order" [cdkDragDisabled]="saving() || loading()" [attr.data-order-id]="order.id">
             <div class="order-top">@if (order.registrationNumber) { <span class="registration vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + order.registrationNumber"><span class="vehicle-plate__number">{{ order.registrationNumber }}</span></span> }<span class="drag-handle" cdkDragHandle aria-hidden="true" title="Перетягнути до працівника">⠿</span></div>
             <h3><a [routerLink]="['/admin/appointments', order.id]">{{ order.make }} {{ order.model }}</a></h3>
-            <p class="card-meta">{{ order.customerName }}</p>@if (order.vin) { <p class="card-meta">VIN {{ order.vin }}</p> }
           </article>
         } @empty { <p class="empty">Замовлень у роботі немає.</p> }
       </div>
     </section>
     <section class="workspace-panel" aria-labelledby="workers-title"><div class="panel-heading"><div><p class="panel-eyebrow">КОМАНДА</p><h2 id="workers-title">Працівники</h2></div></div>
-      <p class="hint">Неактивні працівники показані, доки мають незавершені призначення; нові призначення для них недоступні.</p>
+      <p class="hint">Неактивні працівники з незавершеними призначеннями залишаються у списку, але нові призначення недоступні.</p>
       <div class="worker-grid">
         @for (employee of employees(); track employee.id) {
           <section class="worker" [attr.aria-labelledby]="'worker-' + employee.id" [attr.data-employee-id]="employee.id">
-            <header class="worker-heading"><h3 [id]="'worker-' + employee.id">{{ employee.fullName }}</h3><p class="specialization">{{ employee.specialization }}</p>@if (!employee.isActive) { <p class="inactive-label">Неактивний працівник</p> }</header>
+            <header class="worker-heading">
+              <div class="worker-identity"><h3 [id]="'worker-' + employee.id">{{ employee.fullName }}</h3><p class="specialization">{{ employee.specialization }}</p>@if (!employee.isActive) { <p class="inactive-label">Неактивний працівник</p> }</div>
+              <button class="assignment-toggle" type="button" [disabled]="!employee.isActive || saving() || loading()" [attr.aria-label]="(openWorker() === employee.id ? 'Закрити призначення: ' : 'Додати призначення: ') + employee.fullName" [attr.aria-expanded]="openWorker() === employee.id" [attr.aria-controls]="openWorker() === employee.id ? 'assignment-control-' + employee.id : null" (click)="toggleAssignment(employee.id)"><span aria-hidden="true">{{ openWorker() === employee.id ? '−' : '+' }}</span></button>
+            </header>
+            @if (openWorker() === employee.id && employee.isActive) {
+              <div class="assignment-control" [id]="'assignment-control-' + employee.id">
+                <label [attr.for]="'order-' + employee.id">Автомобіль для призначення</label>
+                <select class="field__input" [id]="'order-' + employee.id" [value]="selections()[employee.id] || ''" (change)="select(employee.id, $any($event.target).value)" [disabled]="saving() || loading() || !available(employee.id).length"><option value="">Оберіть автомобіль</option>@for (car of available(employee.id); track car.id) { <option [value]="car.id">{{ car.registrationNumber || 'Без номера' }} — {{ car.make }} {{ car.model }}</option> }</select>
+                @if (!available(employee.id).length) { <p class="empty assignment-empty">Немає доступних автомобілів.</p> }
+                <button class="button button--primary" type="button" [disabled]="saving() || loading() || !selections()[employee.id]" [attr.aria-label]="'Призначити: ' + employee.fullName" (click)="assignSelected(employee)">Призначити</button>
+              </div>
+            }
             <div class="worker-drop" cdkDropList [cdkDropListData]="employee" [cdkDropListEnterPredicate]="canDrop" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="dropped($event)">
               @for (assignment of assignmentsFor(employee.id); track assignment.id) {
                 @if (order(assignment.appointmentId); as car) {
                   <article class="assigned-card" [class.assigned-card--paused]="car.status === 'Paused'" [attr.data-assignment-id]="assignment.id">
-                    @if (car.registrationNumber) { <span class="registration vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + car.registrationNumber"><span class="vehicle-plate__number">{{ car.registrationNumber }}</span></span> }
-                    <h4><a [routerLink]="['/admin/appointments', car.id]">{{ car.make }} {{ car.model }}</a></h4>
-                    @if (car.status === 'Paused') { <strong class="paused-label">Призупинено</strong> }
-                    <div class="assigned-footer"><p class="card-meta">{{ car.customerName }}</p>
-                      <button class="button button--secondary release-button" type="button" [disabled]="saving()" [attr.aria-label]="'Зняти призначення: ' + car.make + ' ' + car.model + ', ' + employee.fullName" (click)="release(assignment)">Зняти</button></div>
+                    <div class="assigned-details">
+                      @if (car.registrationNumber) { <span class="registration vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + car.registrationNumber"><span class="vehicle-plate__number">{{ car.registrationNumber }}</span></span> }
+                      <h4><a [routerLink]="['/admin/appointments', car.id]">{{ car.make }} {{ car.model }}</a></h4>
+                      @if (car.status === 'Paused') { <strong class="paused-label">Призупинено</strong> }
+                    </div>
+                    <button class="button button--secondary release-button" type="button" [disabled]="saving() || loading()" [attr.aria-label]="'Зняти призначення: ' + car.make + ' ' + car.model + ', ' + employee.fullName" (click)="release(assignment)">Зняти</button>
                   </article>
                 }
               } @empty { <p class="empty">Немає активних призначень.</p> }
             </div>
-            <div class="assignment-control"><label [attr.for]="'order-' + employee.id">Автомобіль для призначення</label><select class="field__input" [id]="'order-' + employee.id" [value]="selections()[employee.id] || ''" (change)="select(employee.id, $any($event.target).value)" [disabled]="saving() || !available(employee.id).length"><option value="">Оберіть автомобіль</option>@for (car of available(employee.id); track car.id) { <option [value]="car.id">{{ car.make }} {{ car.model }} — {{ car.customerName }}</option> }</select>
-              <button class="button button--primary" type="button" [disabled]="saving() || !selections()[employee.id]" [attr.aria-label]="'Призначити: ' + employee.fullName" (click)="assignSelected(employee)">Призначити</button></div>
           </section>
         } @empty { <p class="empty">Активних працівників немає.</p> }
       </div>

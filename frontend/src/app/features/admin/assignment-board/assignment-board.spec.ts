@@ -65,7 +65,8 @@ describe('AssignmentBoard', () => {
     const worker = fixture.nativeElement.querySelector(`[data-employee-id="${inactive.id}"]`) as HTMLElement;
     expect(worker.textContent).toContain('Неактивний працівник');
     expect(worker.textContent).toContain('Призупинено');
-    expect((worker.querySelector('select') as HTMLSelectElement).disabled).toBe(true);
+    expect((worker.querySelector('.assignment-toggle') as HTMLButtonElement).disabled).toBe(true);
+    expect(worker.querySelector('select')).toBeNull();
     expect(fixture.componentInstance.canAssign(car, inactive.id)).toBe(false);
     expect(worker.querySelector('[data-assignment-id="assignment-1"] button')).not.toBeNull();
   });
@@ -90,6 +91,47 @@ describe('AssignmentBoard', () => {
     expect(fixture.nativeElement.querySelector('[data-order-id="order-1"] .registration').getAttribute('aria-label')).toBe('Номер автомобіля: TEST-42');
     expect(fixture.nativeElement.querySelector('[data-assignment-id="assignment-1"] h4').textContent).toContain('Test Car');
     expect(fixture.nativeElement.querySelector('[data-employee-id="worker-1"] .worker-heading').textContent).toContain('Маляр');
+    expect(fixture.nativeElement.querySelector('[data-order-id="order-1"]').textContent).not.toContain('Client');
+    expect(fixture.nativeElement.querySelector('[data-order-id="order-1"]').textContent).not.toContain('VIN');
+    expect(fixture.nativeElement.querySelector('[data-assignment-id="assignment-1"]').textContent).not.toContain('Client');
+  });
+  it('opens the worker form above assignments and enables the action after selection', () => {
+    const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();
+    const other = { ...car, id: 'order-2', registrationNumber: 'TEST-42' };
+    flush([car, other], [first], [one]); fixture.detectChanges();
+    const worker = fixture.nativeElement.querySelector('[data-employee-id="worker-1"]') as HTMLElement;
+    const toggle = worker.querySelector('.assignment-toggle') as HTMLButtonElement;
+    expect(worker.querySelector('select')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click(); fixture.detectChanges();
+    const form = worker.querySelector('.assignment-control') as HTMLElement;
+    const select = form.querySelector('select') as HTMLSelectElement;
+    const button = form.querySelector('button') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(form.nextElementSibling?.classList.contains('worker-drop')).toBe(true);
+    expect(button.disabled).toBe(true);
+    expect(select.options.length).toBe(2);
+    expect(select.options[1].textContent).toContain('TEST-42 — Test Car');
+    expect(select.textContent).not.toContain('Client');
+    select.value = other.id; select.dispatchEvent(new Event('change')); fixture.detectChanges();
+    expect(button.disabled).toBe(false);
+    toggle.click(); fixture.detectChanges();
+    expect(worker.querySelector('select')).toBeNull();
+    toggle.click(); fixture.detectChanges();
+    expect((worker.querySelector('.assignment-control button') as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('keeps the board mounted during a post-drag refresh', () => {
+    const fixture = create(); const component = fixture.componentInstance;
+    const board = fixture.nativeElement.querySelector('#assignment-source');
+    const drop = { previousContainer: { id: 'assignment-source' }, container: { data: first }, item: { data: car }, isPointerOverContainer: true } as unknown as CdkDragDrop<Employee, AdminBoardCard[], AdminBoardCard>;
+    component.dropped(drop); http.expectOne('/api/auth/antiforgery').flush(null);
+    http.expectOne('/api/admin/assignments').flush(one); fixture.detectChanges();
+    expect(component.loading()).toBe(true);
+    expect(fixture.nativeElement.querySelector('#assignment-source')).toBe(board);
+    expect(fixture.nativeElement.querySelector('[data-employee-id="worker-1"]')).not.toBeNull();
+    flush([car], [first, second], [one]); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#assignment-source')).toBe(board);
+    expect(fixture.nativeElement.querySelector('[data-assignment-id="assignment-1"]')).not.toBeNull();
   });
   it('loads all pages, keeps assigned orders in the source and hides inactive workers', () => {
     const fixture = TestBed.createComponent(AssignmentBoard); fixture.detectChanges();
