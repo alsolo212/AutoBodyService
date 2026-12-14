@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const id = '00000000-0000-0000-0000-000000000001';
 const firstSections: Record<string, string> = {
-  '/admin': '.quick-links', '/admin/appointments': '.filters', '/admin/assignments': '.workspace-first-section',
+  '/admin': '.summary', '/admin/appointments': '.filters', '/admin/assignments': '.workspace-first-section',
   '/admin/inspection-calendar': '.calendar-panel', '/admin/employees': '.workspace-first-section',
   '/admin/prices': '.settings-tabs', '/admin/users': '.workspace-first-section', '/admin/reports': '.report-tabs',
   '/admin/notifications': '.inbox__filters', '/admin/profile': '.workspace-first-section',
@@ -46,12 +46,12 @@ for (const { label, width, fontScale } of [
         const breadcrumbs = main.querySelector('.breadcrumbs');
         const title = main.querySelector('h1.workspace-page-title');
         const intro = main.querySelector('.workspace-page-intro, .detail-heading .status');
-        if (!breadcrumbs || !title || !intro) return null;
+        if (!breadcrumbs || !title || (!intro && !title.closest('app-admin-dashboard'))) return null;
         const base = parseFloat(getComputedStyle(document.documentElement).fontSize);
         const style = getComputedStyle(title);
         return {
           titleGap: title.getBoundingClientRect().top - breadcrumbs.getBoundingClientRect().bottom,
-          introGap: intro.getBoundingClientRect().top - title.getBoundingClientRect().bottom,
+          introGap: intro ? intro.getBoundingClientRect().top - title.getBoundingClientRect().bottom : null,
           align: title.getBoundingClientRect().left - breadcrumbs.getBoundingClientRect().left,
           expectedTitleGap: base * 2.5, expectedIntroGap: base * .75,
           style: [style.fontFamily, style.fontSize, style.lineHeight, style.fontWeight, style.letterSpacing],
@@ -59,7 +59,7 @@ for (const { label, width, fontScale } of [
       });
       expect(measure, `${heading}: breadcrumb, heading and description`).not.toBeNull();
       expect(measure!.titleGap, heading).toBeCloseTo(measure!.expectedTitleGap, 1);
-      expect(measure!.introGap, heading).toBeCloseTo(measure!.expectedIntroGap, 1);
+      if (url !== '/admin') expect(measure!.introGap!, heading).toBeCloseTo(measure!.expectedIntroGap, 1);
       expect(measure!.align, heading).toBeCloseTo(0, 1);
       titleStyle ??= measure!.style;
       expect(measure!.style, heading).toEqual(titleStyle);
@@ -70,7 +70,7 @@ for (const { label, width, fontScale } of [
       // On narrow screens the heading action wraps between the description and content.
       if (!(width <= 560 && ['/admin/assignments', '/admin/employees', '/admin/inspection-calendar', '/admin/notifications'].includes(url))) {
         const first = await page.locator('main').evaluate((main, selector) => {
-          const intro = main.querySelector(selector === '.quick-links' ? '.workspace-heading' : '.workspace-page-intro, .detail-heading .status');
+          const intro = main.querySelector(selector === '.summary' ? '.workspace-heading' : '.workspace-page-intro, .detail-heading .status');
           const section = main.querySelector(selector);
           return intro && section ? { gap: section.getBoundingClientRect().top - intro.getBoundingClientRect().bottom, expected: parseFloat(getComputedStyle(document.documentElement).fontSize) * 2 } : null;
         }, firstSections[url]);

@@ -202,7 +202,7 @@ test('administrator creates a guest booking through the real API without adding 
     const intervals = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(dayOfWeek => ({ dayOfWeek, start: '09:00', end: '10:00' }));
     return (await fetch('/api/admin/inspection-schedule', { method: 'PUT', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ version: schedule.version, intervals }) })).status;
   });
-  expect(status).toBe(204); await page.getByRole('navigation', { name: 'Швидкі переходи' }).getByRole('link', { name: 'Записати клієнта' }).click();
+  expect(status).toBe(204); await page.locator('.booking-link').click();
   const phone = '000' + String(randomInt(10_000_000)).padStart(7, '0');
   await page.getByLabel('Ім’я клієнта').fill('Тестовий клієнт'); await page.getByLabel('Телефон клієнта').fill(phone);
   await page.getByLabel('Дата', { exact: true }).fill(date); await page.getByLabel('09:00', { exact: true }).check();

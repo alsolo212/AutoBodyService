@@ -48,15 +48,14 @@ test('common dashboard reflects real orders and manual contacts for Admin and Su
   let dashboardRequests = 0;
   page.on('request', request => { if (request.url().endsWith('/api/admin/dashboard') && request.method() === 'GET') dashboardRequests++; });
   await page.goto('/admin');
-  await expect(page.getByRole('heading', { name: 'Замовлення в роботі' })).toBeVisible();
-  await expect(page.locator('.summary-grid strong')).toHaveText(['1', '1', '1', '1']);
+  await expect(page.getByRole('heading', { name: 'Робочий простір' })).toBeVisible();
+  await expect(page.locator('.summary-grid strong')).toHaveText(['0', '1', '1', '1']);
   expect(dashboardRequests).toBe(1);
   const dashboard = page.getByRole('main');
-  await expect(dashboard.getByRole('heading', { name: 'Найближчі огляди' })).toBeVisible();
-  await expect(dashboard.getByRole('heading', { name: 'Нові записи' })).toBeVisible();
+  await expect(dashboard.getByRole('heading', { name: 'Огляди сьогодні' })).toBeVisible();
+  await expect(dashboard.getByRole('heading', { name: 'Останні записи' })).toBeVisible();
   await expect(dashboard.getByRole('heading', { name: 'Скасування' })).toBeVisible();
   await expect(dashboard.locator('section[aria-labelledby="cancel-title"]')).toContainText('Dashboard4');
-  await expect(dashboard).toContainText('09:00');
   await expect(dashboard).not.toContainText('1 299');
   const container = process.env['PROFILE_VERIFY_CONTAINER'] ?? '';
   if (!/^autobody-ui-verify-[a-f0-9]+$/.test(container)) throw new Error('Expected the disposable E2E database container');
@@ -78,16 +77,16 @@ test('common dashboard reflects real orders and manual contacts for Admin and Su
   await contactDialog.getByRole('button', { name: 'Позначити, що зв’язалися' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Ручний контакт відмічено' })).toBeVisible();
   expect((await refresh).status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'Ручний зв’язок' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Зв’язок із клієнтами' })).toBeVisible();
   await expect(task).toHaveCount(0);
   expect(contactState()).toEqual({ unread: 1, contacts: 1 });
   expect(dashboardRequests).toBe(2);
   const details = await page.evaluate(async id => (await (await fetch(`/api/appointments/${id}`)).json()).manualContacts, ids[0]);
   expect(details.some((event: { reason: string; actorName: string; recordedAtUtc: string }) => event.reason === 'NewAppointment' && event.actorName === 'E2E test' && !!event.recordedAtUtc)).toBe(true);
   for (const [path, label] of [['assignments', 'Розподіл робіт'], ['employees', 'Працівники'], ['prices', 'Налаштування майстерні']]) {
-    await page.goto('/admin'); await expect(page.getByRole('heading', { name: 'Замовлення в роботі' })).toBeVisible();
+    await page.goto('/admin'); await expect(page.getByRole('heading', { name: 'Робочий простір' })).toBeVisible();
     const beforePlaceholder = dashboardRequests;
-    await page.locator('.quick-links').getByRole('link', { name: new RegExp(label) }).click();
+    await page.locator('aside.sidebar').getByRole('link', { name: path === 'prices' ? 'Налаштування' : label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/${path}$`));
     if (path === 'employees') await expect(page.getByRole('heading', { name: 'Список працівників' })).toBeVisible();
     else if (path === 'assignments') await expect(page.getByRole('heading', { name: 'Усі замовлення в роботі' })).toBeVisible();
@@ -96,7 +95,7 @@ test('common dashboard reflects real orders and manual contacts for Admin and Su
     expect(dashboardRequests).toBe(beforePlaceholder);
   }
   await page.goto('/admin');
-  await page.getByRole('link', { name: /Дошка замовлень/ }).click(); await expect(page).toHaveURL(/\/admin\/appointments$/);
+  await page.locator('aside.sidebar').getByRole('link', { name: 'Замовлення', exact: true }).click(); await expect(page).toHaveURL(/\/admin\/appointments$/);
   await page.goto('/admin');
   await page.getByRole('link', { name: /Календар оглядів/ }).first().click(); await expect(page).toHaveURL(/\/admin\/inspection-calendar$/);
 
@@ -116,7 +115,7 @@ test('common dashboard reflects real orders and manual contacts for Admin and Su
   const adminContext = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const admin = await adminContext.newPage(); await login(admin, '0000000098', 'Example-password-123!');
-    await expect(admin.locator('.summary-grid strong')).toHaveText(['1', '1', '1', '1']);
+    await expect(admin.locator('.summary-grid strong')).toHaveText(['0', '1', '1', '1']);
     const response = await admin.evaluate(async () => { const r = await fetch('/api/admin/dashboard'); return { status: r.status, body: await r.text() }; });
     expect(response.status).toBe(200); expect(response.body).not.toMatch(/agreedPrice|revenue|expenses|password|audit/i);
     await expect(admin.getByRole('main')).not.toContainText('1 299');

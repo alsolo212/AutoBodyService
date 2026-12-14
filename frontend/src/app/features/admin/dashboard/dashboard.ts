@@ -10,10 +10,13 @@ import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dia
 import { RepairOffer } from '../repair-offer/repair-offer';
 import { RepairCapacityApi, RepairCapacityOverview } from '../repair-capacity-api';
 import { DashboardPager } from './dashboard-pager/dashboard-pager';
+import { CalendarAppointment, InspectionCalendarApi } from '../inspection-calendar/inspection-calendar-api';
+import { kyivTime } from '../../../shared/time/kyiv-time';
 
 interface ListState<T> { items: T[]; offset: number; hasMore: boolean; loading: boolean; error: string; retryOffset: number; }
 const pageSize = 3;
 const preview = <T>(items: T[]): ListState<T> => ({ items: items.slice(0, pageSize), offset: 0, hasMore: items.length > pageSize, loading: false, error: '', retryOffset: 0 });
+const shortDate = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit' });
 
 const reasons: Record<ContactReason, string> = {
   NewAppointment: 'Нова заявка', ScheduleConflictOrReschedule: 'Конфлікт або перенесення огляду',
@@ -21,10 +24,12 @@ const reasons: Record<ContactReason, string> = {
   RepairDateConflict: 'Конфлікт дати ремонту',
 };
 
-@Component({ selector: 'app-admin-dashboard', imports: [RouterLink, ManualContactDialog, RepairOffer, DashboardPager], templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
+@Component({ selector: 'app-admin-dashboard', imports: [RouterLink, ManualContactDialog, RepairOffer, DashboardPager],
+  host: { '(window:focus)': 'refreshDayIfNeeded()' }, templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
 export class Dashboard {
   private readonly api = inject(AdminAppointmentApi);
   private readonly capacityApi = inject(RepairCapacityApi);
+  private readonly calendarApi = inject(InspectionCalendarApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly contactDialog = viewChild.required(ManualContactDialog);
   readonly data = signal<AdminDashboard | null>(null);
@@ -38,12 +43,38 @@ export class Dashboard {
   readonly upcoming = signal<ListState<DashboardItem>>(preview([]));
   readonly recent = signal<ListState<DashboardItem>>(preview([]));
   readonly cancellations = signal<ListState<DashboardItem>>(preview([]));
+  readonly today = signal('');
+  readonly inspections = signal<CalendarAppointment[] | null>(null);
+  readonly inspectionsLoading = signal(false);
+  readonly inspectionsError = signal('');
+  readonly slots = signal<{ startUtc: string; endUtc: string }[] | null>(null);
+  readonly slotsLoading = signal(false);
+  readonly slotsError = signal('');
   private revision = 0;
   readonly format = kyivWithOffset;
   readonly statusLabel = statusLabel;
+  readonly formatTime = kyivTime;
+  readonly formatCancellation = (value: string) => `${shortDate.format(new Date(value))} · ${kyivTime(value)}`;
   reason(reason: ContactReason) { return reasons[reason] ?? 'Ручний контакт'; }
 
-  constructor() { this.reload(); this.loadCapacity(); }
+  constructor() { this.reload(); this.loadCapacity(); this.loadToday(); }
+  private todayKyiv() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  refreshDayIfNeeded() { if (this.today() !== this.todayKyiv()) this.loadToday(); }
+  loadToday() {
+    if (this.inspectionsLoading() || this.slotsLoading()) return;
+    const date = this.todayKyiv();
+    this.today.set(date);
+    this.inspections.set(null); this.inspectionsError.set(''); this.inspectionsLoading.set(true);
+    this.slots.set(null); this.slotsError.set(''); this.slotsLoading.set(true);
+    this.calendarApi.appointments(date).pipe(finalize(() => this.inspectionsLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: items => this.inspections.set(items.filter(item => item.status === 'AwaitingInspection')),
+      error: () => this.inspectionsError.set('Не вдалося завантажити огляди на сьогодні.'),
+    });
+    this.calendarApi.available(date).pipe(finalize(() => this.slotsLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: result => this.slots.set(result.slots),
+      error: () => this.slotsError.set('Не вдалося завантажити вільний час.'),
+    });
+  }
   loadCapacity() {
     if (this.capacityLoading()) return;
     this.capacityLoading.set(true); this.capacityError.set('');

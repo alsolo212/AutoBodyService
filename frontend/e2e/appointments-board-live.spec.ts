@@ -190,7 +190,7 @@ test('board uses real guarded transitions, server pages and confirmation forms',
     expect(item.after).toBe(item.before); expect(item.afterContacts).toBe(item.beforeContacts); expect(item.afterVersion).toBe(item.beforeVersion);
   }
   await page.goto('/admin');
-  await expect(page.getByRole('heading', { name: 'Ручний зв’язок' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Зв’язок із клієнтами' })).toBeVisible();
   const contactPages = page.getByRole('navigation', { name: 'Сторінки завдань зв’язку' });
   for (let pageIndex = 0; pageIndex < 10; pageIndex++) {
     await expect(page.locator('.contact-entry').filter({ hasText: 'Board0' })).toHaveCount(0);

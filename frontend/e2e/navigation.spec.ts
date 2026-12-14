@@ -222,10 +222,10 @@ test('booking navigation selects only the booking link and overview leads with i
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: 'Робочий простір', exact: true })).toBeVisible();
   await expect(page).toHaveTitle('Робочий простір — AutoBodyService');
-  const quick = page.getByRole('navigation', { name: 'Швидкі переходи' });
-  await expect(quick.locator('a').first()).toHaveText(/Записати клієнта/);
-  await expect(quick.locator('a').first()).toHaveAttribute('href', '/admin/appointments/new');
-  expect(await quick.locator('a').first().evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(await quick.locator('a').nth(1).evaluate(element => getComputedStyle(element).backgroundColor));
+  const booking = page.locator('.booking-link');
+  await expect(booking).toHaveText('Записати клієнта');
+  await expect(booking).toHaveAttribute('href', '/admin/appointments/new');
+  await expect(page.locator('.quick-links')).toHaveCount(0);
   await expect(page.locator('.workspace-topbar__label')).toHaveText('Панель керування');
   await expect(page.locator('.workspace-topbar a[href="/"]')).toHaveCount(1);
   await page.locator('.workspace-book').click();

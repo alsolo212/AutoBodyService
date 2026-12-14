@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
 import { PauseOffer, PlanningOrder, PlanningOverview, RepairPlanningApi } from '../repair-planning-api';
 
-@Component({ selector: 'app-repair-offer', imports: [RouterLink, ConfirmDialog, ManualContactDialog], templateUrl: './repair-offer.html' })
+@Component({ selector: 'app-repair-offer', imports: [RouterLink, ConfirmDialog, ManualContactDialog], templateUrl: './repair-offer.html', styleUrl: './repair-offer.scss' })
 export class RepairOffer implements OnChanges {
   @Input() pauseId: string | null = null;
   private readonly api = inject(RepairPlanningApi);
