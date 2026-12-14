@@ -270,11 +270,27 @@ describe('administrative board', () => {
     component.applyFilters(); const filtered = http.expectOne(r => r.url === '/api/admin/appointments');
     expect(filtered.request.params.get('status')).toBe('Completed'); expect(filtered.request.params.get('search')).toBe('VIN');
     expect(filtered.request.params.get('from')).toBe('2026-01-01'); expect(filtered.request.params.get('to')).toBe('2026-12-31');
-    expect(filtered.request.params.get('sort')).toBe('created'); expect(filtered.request.params.get('direction')).toBe('desc'); expect(filtered.request.params.get('pageSize')).toBe('10');
+    expect(filtered.request.params.get('sort')).toBe('lateststatus'); expect(filtered.request.params.get('direction')).toBe('desc'); expect(filtered.request.params.get('pageSize')).toBe('10');
     filtered.flush({ items: [card('Completed')], page: 1, pageSize: 10, total: 1 }); fixture.detectChanges();
     expect(component.columns().filter(c => c.filtered)).toHaveLength(statuses.length - 1); expect(component.columns().find(c => c.status === 'Completed')!.items).toHaveLength(1);
     component.filterForm.patchValue({ from: '2026-12-31', to: '2026-01-01' }); component.applyFilters();
     expect(component.error()).toContain('діапазон дат'); http.expectNone(r => r.url === '/api/admin/appointments');
+  });
+
+  it('requests newest status events only for completed and cancelled columns', () => {
+    const fixture = create(); const component = fixture.componentInstance;
+    component.filterForm.patchValue({ sort: 'created', direction: 'asc', search: 'VIN' });
+    component.applyFilters();
+    const pages = http.match(r => r.url === '/api/admin/appointments');
+    expect(pages).toHaveLength(6);
+    for (const request of pages) {
+      const status = request.request.params.get('status');
+      const terminal = status === 'Completed' || status === 'Cancelled';
+      expect(request.request.params.get('sort')).toBe(terminal ? 'lateststatus' : 'created');
+      expect(request.request.params.get('direction')).toBe(terminal ? 'desc' : 'asc');
+      expect(request.request.params.get('search')).toBe('VIN');
+      request.flush({ items: [], page: 1, pageSize: 5, total: 0 });
+    }
   });
 
   it('shows an error and no stale cards when loading is forbidden', () => {

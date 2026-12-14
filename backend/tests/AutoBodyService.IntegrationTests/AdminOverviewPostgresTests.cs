@@ -83,6 +83,44 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
     }
 
     [PostgresFact]
+    public async Task TerminalColumnsSortByLatestStatusChangeAcrossPages()
+    {
+        var name = "TerminalOrder" + Guid.NewGuid().ToString("N");
+        var owner = await User("User", name); var admin = await User("Admin", "Terminal Admin");
+        using var actor = await Login(admin.Phone);
+        var slot = Now.AddDays(200).AddSeconds(RandomNumberGenerator.GetInt32(1, 100_000));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        foreach (var status in new[] { AppointmentStatus.Completed, AppointmentStatus.Cancelled })
+        {
+            var ids = new List<Guid>();
+            for (var i = 0; i < 5; i++)
+                ids.Add(await Add(owner.Id, status, slot.AddMinutes(i), Now.AddDays(-10 + i), admin.Id));
+            var from = status == AppointmentStatus.Completed ? AppointmentStatus.AwaitingPayment : AppointmentStatus.Scheduled;
+            var reason = status == AppointmentStatus.Cancelled ? "reason" : null;
+            db.AppointmentStatusEvents.Add(AppointmentStatusEvent.ForTransition(ids[0], from, status, admin.Id, Now.AddHours(-5), reason));
+            db.AppointmentStatusEvents.Add(AppointmentStatusEvent.ForTransition(ids[0], from, status, admin.Id, Now.AddHours(4), reason));
+            db.AppointmentStatusEvents.Add(AppointmentStatusEvent.ForTransition(ids[1], from, status, admin.Id, Now.AddHours(3), reason));
+            db.AppointmentStatusEvents.Add(AppointmentStatusEvent.ForTransition(ids[2], from, status, admin.Id, Now.AddHours(3), reason));
+            db.AppointmentStatusEvents.Add(AppointmentStatusEvent.ForTransition(ids[3], from, status, admin.Id, Now.AddHours(2), reason));
+            await db.SaveChangesAsync();
+            var expected = new[] { ids[0] }.Concat(new[] { ids[1], ids[2] }.OrderBy(id => id.ToString(), StringComparer.Ordinal)).Concat(new[] { ids[3], ids[4] }).ToArray();
+            var actual = new List<Guid>();
+            for (var page = 1; page <= 3; page++)
+            {
+                var data = await Read(await actor.GetAsync($"/api/admin/appointments?status={status}&search={name}&sort=lateststatus&direction=desc&pageSize=2&page={page}"));
+                Assert.Equal(5, data.GetProperty("total").GetInt32());
+                actual.AddRange(data.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()));
+            }
+            Assert.Equal(expected, actual);
+            Assert.Equal(5, actual.Distinct().Count());
+            slot = slot.AddDays(1);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await actor.GetAsync("/api/admin/appointments?status=InProgress&sort=lateststatus&direction=desc")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await actor.GetAsync("/api/admin/appointments?status=Completed&sort=lateststatus&direction=asc")).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task CombinedWorkingPagesSortAndFilterBothStatusesWithoutDuplicates()
     {
         var name = "MixedBoard" + Guid.NewGuid().ToString("N");

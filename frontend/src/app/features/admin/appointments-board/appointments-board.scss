@@ -4,6 +4,7 @@
 .search { min-width: 0; }.filters .button { min-height: 3rem; }
 .advanced-filters { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
 .advanced-filters[hidden] { display: none; }
+.terminal-sort-hint { grid-column: 1 / -1; margin: 0; }
 .filter-toggle { position: relative; gap: .5rem; white-space: nowrap; }
 .filter-icon { width: 1.1rem; height: 1.1rem; flex: none; }
 .filter-indicator { position: absolute; top: .25rem; right: .25rem; width: .5rem; height: .5rem; border-radius: 50%; background: #426146; }

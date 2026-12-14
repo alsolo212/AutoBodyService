@@ -95,7 +95,8 @@ export class AppointmentsBoard {
       const columns = this.columns();
       return forkJoin(columns.map(column => this.selectedStatus && column.status !== this.selectedStatus && !(column.status === 'InProgress' && this.selectedStatus === 'Paused')
         ? of({ status: column.status, page: null })
-        : this.api.list(column.status === 'InProgress' && this.selectedStatus === 'Paused' ? 'Paused' : column.status, column.page, this.filter,
+        : this.api.list(column.status === 'InProgress' && this.selectedStatus === 'Paused' ? 'Paused' : column.status, column.page,
+          column.status === 'Completed' || column.status === 'Cancelled' ? { ...this.filter, sort: 'lateststatus', direction: 'desc' } : this.filter,
           column.status === 'InProgress' && this.selectedStatus === '').pipe(map(page => ({ status: column.status, page }))))).pipe(
         catchError((error: unknown) => {
           this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ до замовлень заборонено.' :

@@ -33,6 +33,10 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         var total = await query.CountAsync(cancellationToken);
         query = (filter.Sort, filter.Descending) switch
         {
+            ("lateststatus", true) => query
+                .OrderByDescending(x => x.Appointment.StatusEvents.Any(e => e.ToStatus == x.Appointment.Status))
+                .ThenByDescending(x => x.Appointment.StatusEvents.Where(e => e.ToStatus == x.Appointment.Status).Max(e => (DateTimeOffset?)e.ChangedAtUtc))
+                .ThenBy(x => x.Appointment.Id),
             ("created", false) => query.OrderBy(x => x.Appointment.CreatedAtUtc).ThenBy(x => x.Appointment.Id),
             ("created", true) => query.OrderByDescending(x => x.Appointment.CreatedAtUtc).ThenBy(x => x.Appointment.Id),
             ("customer", false) => query.OrderBy(x => x.Customer).ThenBy(x => x.Appointment.Id),

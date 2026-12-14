@@ -41,7 +41,8 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         sort = (sort ?? "inspection").ToLowerInvariant();
         direction = (direction ?? "asc").ToLowerInvariant();
         if ((status.HasValue && !Enum.IsDefined(status.Value)) || (includePaused && status != AppointmentStatus.InProgress) || search?.Length > 100 ||
-            sort is not ("inspection" or "created" or "customer") || direction is not ("asc" or "desc") ||
+            sort is not ("inspection" or "created" or "customer" or "lateststatus") || direction is not ("asc" or "desc") ||
+            (sort == "lateststatus" && (status is not (AppointmentStatus.Completed or AppointmentStatus.Cancelled) || direction != "desc")) ||
             page is < 1 or > 1000000 || pageSize is < 1 or > 100 ||
             (from.HasValue && from.Value.Year is < 2 or > 9998) || (to.HasValue && to.Value.Year is < 2 or > 9998) ||
             (from.HasValue && to.HasValue && from.Value > to.Value))
