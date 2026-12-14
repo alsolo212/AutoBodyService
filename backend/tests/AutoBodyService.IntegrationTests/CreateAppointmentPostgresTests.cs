@@ -46,6 +46,8 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
         Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, forbiddenOwner)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(FirstDate, 9, 0), vin = "invalid", make = "Test", model = "Model", problemDescription = "Issue" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(FirstDate, 9, 0), vin = "1HGCM82633A12345I", make = "Test", model = "Model", problemDescription = "Issue" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, Payload(Start(FirstDate, 9, 0), "TEST\u0001-42"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, Payload(Start(FirstDate, 9, 0), new string('X', 33)))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(FirstDate, 9, 0), vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(FirstDate, 9, 0), vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "  " })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await userClient.PostAsJsonAsync(Url, Payload(Start(FirstDate, 9, 15)))).StatusCode);
@@ -53,7 +55,7 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
         var created = new List<(Guid Id, string Owner)>();
         foreach (var (client, owner, time) in new[] { (userClient, user, Start(FirstDate, 9, 0)), (adminClient, admin, Start(FirstDate, 9, 30)), (superClient, super, Start(FirstDate, 10, 0)) })
         {
-            using var response = await client.PostAsJsonAsync(Url, Payload(time));
+            using var response = await client.PostAsJsonAsync(Url, Payload(time, owner == user ? $"  {new string('X', 32)}  " : null));
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal(new[] { "id", "inspectionStartUtc", "status" }, body.EnumerateObject().Select(p => p.Name).OrderBy(x => x).ToArray());
@@ -69,6 +71,7 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
         {
             var appointment = await db.Appointments.SingleAsync(a => a.Id == id);
             Assert.Equal(owner, appointment.UserId);
+            Assert.Equal(owner == user ? new string('X', 32) : null, appointment.RegistrationNumber);
             var history = await db.AppointmentStatusEvents.SingleAsync(e => e.AppointmentId == id);
             Assert.Equal(owner, history.ActorId);
             Assert.Null(history.FromStatus);
@@ -230,5 +233,5 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
         client.DefaultRequestHeaders.Add("RequestVerificationToken", Uri.UnescapeDataString(cookie.Split(';')[0]["XSRF-TOKEN=".Length..]));
     }
     private static DateTimeOffset Start(DateOnly date, int hour, int minute) => new DateTimeOffset(date.ToDateTime(new TimeOnly(hour, minute)), Zone.GetUtcOffset(date.ToDateTime(new TimeOnly(hour, minute)))).ToUniversalTime();
-    private static object Payload(DateTimeOffset start) => new { inspectionStartUtc = start, vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "Issue" };
+    private static object Payload(DateTimeOffset start, string? registrationNumber = null) => new { inspectionStartUtc = start, registrationNumber, vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "Issue" };
 }

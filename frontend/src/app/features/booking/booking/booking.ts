@@ -33,6 +33,7 @@ export class Booking {
   readonly form = this.fb.group({
     date: ['', [Validators.required, control => control.value && (control.value < this.today || control.value > this.maxDate) ? { range: true } : null]],
     slot: ['', [Validators.required]],
+    registrationNumber: ['', [Validators.maxLength(32), control => /[\x00-\x1f\x7f-\x9f]/.test(String(control.value ?? '').trim()) ? { invalidText: true } : null]],
     vin: ['', [Validators.pattern(/^[A-HJ-NPR-Z0-9]{17}$/)]],
     customerName: ['', this.guestMode ? [nonBlank, Validators.maxLength(200), control => /\p{Cc}/u.test(String(control.value ?? '')) ? { invalidText: true } : null] : []],
     customerPhone: ['', this.guestMode ? [Validators.required, phoneValidator] : []],
@@ -70,7 +71,7 @@ export class Booking {
   }
   hasCurrentSlot(): boolean { return this.slots().some(s => s.startUtc === this.form.controls.slot.value && new Date(s.startUtc).getTime() > Date.now()); }
   next(): void {
-    const fields = this.step() === 1 ? (this.guestMode ? ['customerName', 'customerPhone', 'date', 'slot'] as const : ['date', 'slot'] as const) : this.step() === 2 ? ['vin', 'make', 'model'] as const : ['problem'] as const;
+    const fields = this.step() === 1 ? (this.guestMode ? ['customerName', 'customerPhone', 'date', 'slot'] as const : ['date', 'slot'] as const) : this.step() === 2 ? ['registrationNumber', 'vin', 'make', 'model'] as const : ['problem'] as const;
     fields.forEach(name => this.form.controls[name].markAsTouched());
     const invalid = fields.find(name => this.form.controls[name].invalid);
     if (invalid || (this.step() === 1 && (this.loading() || !this.hasCurrentSlot()))) {
@@ -83,10 +84,10 @@ export class Booking {
   private focus(selector: string): void { setTimeout(() => (this.element.nativeElement as HTMLElement).querySelector<HTMLElement>(selector)?.focus()); }
   submit(): void {
     if (this.submitting() || this.form.invalid) return;
-    const { slot, vin, make, model, problem, customerName, customerPhone } = this.form.getRawValue();
+    const { slot, registrationNumber, vin, make, model, problem, customerName, customerPhone } = this.form.getRawValue();
     this.submitting.set(true); this.submitError.set('');
     this.http.get<void>('/api/auth/antiforgery').pipe(
-      switchMap(() => this.http.post<CreatedAppointment>(this.guestMode ? '/api/admin/appointments/guest' : '/api/appointments', { inspectionStartUtc: slot, vin: vin.trim() || null, make: make.trim(), model: model.trim(), problemDescription: problem.trim(), ...(this.guestMode ? { customerName: customerName.trim(), customerPhone } : {}) })),
+      switchMap(() => this.http.post<CreatedAppointment>(this.guestMode ? '/api/admin/appointments/guest' : '/api/appointments', { inspectionStartUtc: slot, registrationNumber: registrationNumber.trim() || null, vin: vin.trim() || null, make: make.trim(), model: model.trim(), problemDescription: problem.trim(), ...(this.guestMode ? { customerName: customerName.trim(), customerPhone } : {}) })),
       finalize(() => this.submitting.set(false)), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: result => { if (this.guestMode) { this.guestCreated.set(result.id); this.focus('[data-success-heading]'); } else void this.router.navigate(['/account/book/success'], { state: { inspectionStartUtc: result.inspectionStartUtc } }); },

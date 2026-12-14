@@ -11,7 +11,7 @@ import { vi } from 'vitest';
 const item = { id: 'one', customerName: 'Клієнт', make: 'Тест', model: 'Авто', status: 'Scheduled' as const,
   inspectionStartUtc: '2026-07-01T09:00:00Z', inspectionStartLocal: '2026-07-01T12:00:00+03:00', occurredAtUtc: '2026-01-01T09:00:00Z' };
 const task = { appointmentId: 'one', customerName: 'Клієнт', make: 'Тест', model: 'Авто', reason: 'Agreement' as const, triggeredAtUtc: '2026-01-01T09:00:00Z' };
-const dashboard: AdminDashboard = { counts: { awaitingInspection: 1, scheduled: 2, inProgress: 3, awaitingPayment: 4 }, upcomingInspections: [item], newAppointments: [item], cancellations: [item], contactTasks: [task] };
+const dashboard: AdminDashboard = { counts: { awaitingInspection: 5, scheduled: 2, inProgress: 3, awaitingPayment: 4 }, upcomingInspections: [item], newAppointments: [item], cancellations: [item], contactTasks: [task] };
 const details = { ...item, customerPhone: '+380000000001', version: 41, manualContacts: [], history: [], repairPlan: null, assignments: null, participants: null };
 
 describe('Dashboard', () => {
@@ -40,15 +40,35 @@ describe('Dashboard', () => {
   it('loads one real dashboard, renders all four counts, events, Kyiv times and protected links without financial fields', () => {
     const fixture = create(); const element = fixture.nativeElement as HTMLElement;
     const numbers = [...element.querySelectorAll('.summary-grid strong')].map(node => node.textContent?.trim());
-    expect(numbers).toEqual(['1', '2', '3', '4']);
+    expect(numbers).toEqual(['5', '2', '3', '4']);
     expect([...element.querySelectorAll<HTMLAnchorElement>('.summary-grid a')].map(link => link.getAttribute('href'))).toEqual([
-      '/admin/inspection-calendar', '/admin/appointments?status=Scheduled',
+      '/admin/appointments?status=AwaitingInspection', '/admin/appointments?status=Scheduled',
       '/admin/appointments?status=InProgress', '/admin/appointments?status=AwaitingPayment',
     ]);
     for (const text of ['Огляди сьогодні', 'Останні записи', 'Скасування', 'Зв’язок із клієнтами', 'Клієнт', 'Тест Авто', '12:00', '11:00']) expect(element.textContent).toContain(text);
     for (const url of ['/admin/appointments/one', '/admin/inspection-calendar', '/admin/appointments/new']) expect(element.querySelector(`a[href="${url}"]`)).not.toBeNull();
     expect(element.textContent).not.toMatch(/фінанс|прибут|витрат|аудит/i);
     http.expectNone('/api/admin/dashboard');
+  });
+  it('shows the total awaiting inspection separately from today and updates the today count with the list', () => {
+    const fixture = create(); const component = fixture.componentInstance;
+    const heading = () => fixture.nativeElement.querySelector('#upcoming-title').textContent.replace(/\s+/g, ' ').trim();
+    expect(fixture.nativeElement.querySelector('.summary-grid a').textContent).toContain('Очікують огляду');
+    expect(heading()).toBe('Огляди сьогодні · 1');
+    expect(fixture.nativeElement.querySelectorAll('.inspection-entry')).toHaveLength(1);
+    component.loadToday(); fixture.detectChanges();
+    expect(heading()).toBe('Огляди сьогодні');
+    http.expectOne(r => r.url === '/api/admin/inspection-calendar').flush([{ ...item, status: 'Scheduled' }]);
+    http.expectOne(r => r.url === '/api/inspection-slots').flush({ slots: [] }); fixture.detectChanges();
+    expect(heading()).toBe('Огляди сьогодні · 0');
+    expect(fixture.nativeElement.querySelectorAll('.inspection-entry')).toHaveLength(0);
+    expect(fixture.nativeElement.querySelector('.summary-grid strong').textContent.trim()).toBe('5');
+    component.loadToday();
+    http.expectOne(r => r.url === '/api/admin/inspection-calendar').flush(null, { status: 500, statusText: 'Error' });
+    http.expectOne(r => r.url === '/api/inspection-slots').flush({ slots: [] }); fixture.detectChanges();
+    expect(heading()).toBe('Огляди сьогодні');
+    expect(fixture.nativeElement.querySelector('.inspections-panel [role="alert"]').textContent).toContain('Не вдалося завантажити');
+    expect(fixture.nativeElement.querySelector('.summary-grid strong').textContent.trim()).toBe('5');
   });
   it('renders truthful empty states for every event list', () => {
     const fixture = create({ ...dashboard, upcomingInspections: [], newAppointments: [], cancellations: [], contactTasks: [] });
@@ -106,7 +126,7 @@ describe('Dashboard', () => {
   });
   it('counts today awaiting inspections, filters other statuses and displays available slots', () => {
     const fixture = create(); const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('.summary-grid strong')?.textContent?.trim()).toBe('1');
+    expect(element.querySelector('#upcoming-title')?.textContent).toContain('· 1');
     expect(element.querySelectorAll('.inspection-entry')).toHaveLength(1);
     expect(element.querySelector('.free-slots')?.textContent).toContain('11:00');
     expect(element.querySelector('.inspection-entry')?.textContent).toContain('12:00');
@@ -133,7 +153,7 @@ describe('Dashboard', () => {
     const entries = Array.from({ length: 5 }, (_, i) => ({ ...item, id: `today-${i}`, status: 'AwaitingInspection' }));
     http.expectOne(r => r.url === '/api/admin/inspection-calendar').flush(entries);
     http.expectOne(r => r.url === '/api/inspection-slots').flush({ date: component.today(), slots: [] }); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.summary-grid strong').textContent.trim()).toBe('5');
+    expect(fixture.nativeElement.querySelector('#upcoming-title').textContent).toContain('· 5');
     expect(fixture.nativeElement.querySelectorAll('.inspection-entry')).toHaveLength(5);
   });
   it('reports inspection and slot failures separately and reloads the correct day', () => {
@@ -141,12 +161,12 @@ describe('Dashboard', () => {
     component.loadToday();
     http.expectOne(r => r.url === '/api/admin/inspection-calendar').flush(null, { status: 500, statusText: 'Error' });
     http.expectOne(r => r.url === '/api/inspection-slots').flush(null, { status: 500, statusText: 'Error' }); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.summary-grid strong').textContent.trim()).toBe('—');
+    expect(fixture.nativeElement.querySelector('#upcoming-title').textContent.trim()).toBe('Огляди сьогодні');
     expect(fixture.nativeElement.textContent).toContain('Не вдалося завантажити огляди');
     expect(fixture.nativeElement.textContent).toContain('Не вдалося завантажити вільний час');
     component.loadToday(); http.expectOne(r => r.url === '/api/admin/inspection-calendar').flush([]);
     http.expectOne(r => r.url === '/api/inspection-slots').flush({ date: component.today(), slots: [] }); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.summary-grid strong').textContent.trim()).toBe('0');
+    expect(fixture.nativeElement.querySelector('#upcoming-title').textContent).toContain('· 0');
     expect(fixture.nativeElement.textContent).toContain('на сьогодні немає');
   });
   it('shows actual and free workplaces separately from planned load', () => {

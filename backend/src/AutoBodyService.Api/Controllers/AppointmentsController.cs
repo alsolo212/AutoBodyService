@@ -93,7 +93,7 @@ public sealed class AppointmentsController(ICreateAppointmentService service, IA
     {
         var owner = users.GetUserId(User);
         if (owner is null) return Unauthorized();
-        var result = await service.CreateAsync(new(owner, request.InspectionStartUtc!.Value, request.Vin, request.Make, request.Model, request.ProblemDescription), cancellationToken);
+        var result = await service.CreateAsync(new(owner, request.InspectionStartUtc!.Value, request.Vin, request.Make, request.Model, request.ProblemDescription, RegistrationNumber: request.RegistrationNumber), cancellationToken);
         return result.Status switch
         {
             CreateAppointmentStatus.Created => Created($"/api/appointments/{result.Id}", new AppointmentCreatedResponse(result.Id!.Value, result.InspectionStartUtc!.Value, "AwaitingInspection")),
@@ -110,6 +110,7 @@ public sealed class AppointmentsController(ICreateAppointmentService service, IA
 public sealed record CreateAppointmentRequest
 {
     [Required] public required DateTimeOffset? InspectionStartUtc { get; init; }
+    public string? RegistrationNumber { get; init; }
     [StringLength(19)] public string? Vin { get; init; }
     [Required, StringLength(200)] public required string Make { get; init; }
     [Required, StringLength(200)] public required string Model { get; init; }

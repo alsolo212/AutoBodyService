@@ -60,7 +60,7 @@ public sealed class BookingRulesPostgresTests(PostgresIdentityFixture fixture)
             Enum.GetValues<DayOfWeek>().Select(day => new WeeklyInterval(day, new TimeOnly(9, 0), new TimeOnly(18, 0))).ToArray(), default));
     }
     private static object Payload(DateTimeOffset time, string? vin = null) => new { inspectionStartUtc = time, vin, make = "Test", model = "Car", problemDescription = "Пошкоджено двері" };
-    private static object Guest(DateTimeOffset time, string phone) => new { inspectionStartUtc = time, customerName = "Тестовий клієнт", customerPhone = phone, vin = (string?)null, make = "Test", model = "Car", problemDescription = "Пошкоджено двері" };
+    private static object Guest(DateTimeOffset time, string phone, string? registrationNumber = null) => new { inspectionStartUtc = time, customerName = "Тестовий клієнт", customerPhone = phone, registrationNumber, vin = (string?)null, make = "Test", model = "Car", problemDescription = "Пошкоджено двері" };
 
     [PostgresFact]
     public async Task KyivMonthBoundaryAndConcurrentSlotAreEnforcedWithOptionalVin()
@@ -145,7 +145,9 @@ public sealed class BookingRulesPostgresTests(PostgresIdentityFixture fixture)
         Assert.Equal(HttpStatusCode.BadRequest, (await staff.PostAsJsonAsync("/api/admin/appointments/guest", Guest(slot, guestPhone))).StatusCode);
         await Token(staff);
         Assert.Equal(HttpStatusCode.BadRequest, (await staff.PostAsJsonAsync("/api/admin/appointments/guest", Guest(slot, "invalid"))).StatusCode);
-        using var created = await staff.PostAsJsonAsync("/api/admin/appointments/guest", Guest(slot, guestPhone));
+        Assert.Equal(HttpStatusCode.BadRequest, (await staff.PostAsJsonAsync("/api/admin/appointments/guest", Guest(slot, guestPhone, "TEST\u0001-42"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await staff.PostAsJsonAsync("/api/admin/appointments/guest", Guest(slot, guestPhone, new string('X', 33)))).StatusCode);
+        using var created = await staff.PostAsJsonAsync("/api/admin/appointments/guest", Guest(slot, guestPhone, "  ZZ-42  "));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.Conflict, (await super.PostAsJsonAsync("/api/admin/appointments/guest", Guest(slot, guestPhone))).StatusCode);
@@ -158,6 +160,7 @@ public sealed class BookingRulesPostgresTests(PostgresIdentityFixture fixture)
         Assert.Contains(dashboard.GetProperty("newAppointments").EnumerateArray(), x => x.GetProperty("id").GetGuid() == id);
         var details = await staff.GetFromJsonAsync<JsonElement>($"/api/appointments/{id}");
         Assert.Equal(guestPhone, details.GetProperty("customerPhone").GetString()); Assert.Equal("Тестовий клієнт", details.GetProperty("customerName").GetString());
+        Assert.Equal("ZZ-42", details.GetProperty("registrationNumber").GetString());
         var calendar = await staff.GetFromJsonAsync<JsonElement[]>("/api/admin/inspection-calendar?date=2045-01-18");
         Assert.Contains(calendar!, x => x.GetProperty("id").GetGuid() == id && x.GetProperty("customerName").GetString() == "Тестовий клієнт");
         Assert.Equal(HttpStatusCode.NotFound, (await regular.GetAsync($"/api/appointments/{id}")).StatusCode);
@@ -167,7 +170,7 @@ public sealed class BookingRulesPostgresTests(PostgresIdentityFixture fixture)
         Assert.Equal(HttpStatusCode.NoContent, (await staff.PostAsJsonAsync($"/api/admin/appointments/{id}/cancel", new { version = details.GetProperty("version").GetUInt32(), confirmed = true, reason = "Тестова причина" })).StatusCode);
         await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var record = await db.Appointments.SingleAsync(x => x.Id == id);
-        Assert.Null(record.UserId); Assert.Equal(admin.Id, record.CreatedById); Assert.Null(record.Vin);
+        Assert.Null(record.UserId); Assert.Equal(admin.Id, record.CreatedById); Assert.Null(record.Vin); Assert.Equal("ZZ-42", record.RegistrationNumber);
         Assert.Equal(admin.Id, (await db.AppointmentStatusEvents.SingleAsync(x => x.AppointmentId == id && x.FromStatus == null)).ActorId);
         Assert.DoesNotContain(await db.Notifications.Where(x => x.AppointmentId == id).ToListAsync(), x => x.Audience == AutoBodyService.Infrastructure.Notifications.NotificationAudience.Personal);
         Assert.DoesNotContain(await db.ScheduledReminders.Where(x => x.AppointmentId == id).ToListAsync(), x => x.Type.StartsWith("Client"));

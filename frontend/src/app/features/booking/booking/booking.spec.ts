@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { problemDescriptionValidator } from './problem-description-validator';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { Booking } from './booking';
 import { AvailabilityCalendar } from '../availability-calendar/availability-calendar';
@@ -20,9 +20,10 @@ class CalendarStub {
 describe('Booking', () => {
   let http: HttpTestingController;
   const slot = '2027-10-15T08:00:00Z';
-  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2027-10-01T00:00:00Z')); TestBed.configureTestingModule({ imports: [Booking], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] }).overrideComponent(Booking, { remove: { imports: [AvailabilityCalendar] }, add: { imports: [CalendarStub] } }); http = TestBed.inject(HttpTestingController); });
-  afterEach(() => { http.verify(); vi.useRealTimers(); });
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2027-10-01T00:00:00Z')); TestBed.configureTestingModule({ imports: [Booking], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] }).overrideComponent(Booking, { remove: { imports: [AvailabilityCalendar] }, add: { imports: [CalendarStub] } }); });
+  afterEach(() => { http?.verify(); vi.useRealTimers(); });
   function setup() {
+    http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(Booking);
     const component = fixture.componentInstance;
     component.form.controls.date.setValue('2027-10-15');
@@ -46,7 +47,7 @@ describe('Booking', () => {
     const { component } = setup(); const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true); fill(component); component.submit();
     http.expectOne('/api/auth/antiforgery').flush(null);
     const request = http.expectOne('/api/appointments');
-    expect(request.request.body).toEqual({ inspectionStartUtc: slot, vin: '1HGCM82633A004352', make: 'Test', model: 'Model', problemDescription: 'Опис' });
+    expect(request.request.body).toEqual({ inspectionStartUtc: slot, registrationNumber: null, vin: '1HGCM82633A004352', make: 'Test', model: 'Model', problemDescription: 'Опис' });
     request.flush({ id: 'id', inspectionStartUtc: slot, status: 'AwaitingInspection' });
     expect(navigate).toHaveBeenCalledWith(['/account/book/success'], { state: { inspectionStartUtc: slot } });
   });
@@ -55,8 +56,33 @@ describe('Booking', () => {
     component.form.patchValue({ vin: '', make: 'Test', model: 'Car', problem: 'Пошкоджено двері' }); component.next(); component.next(); fixture.detectChanges();
     expect(component.step()).toBe(4); expect(fixture.nativeElement.querySelector('.summary')?.textContent).not.toContain('VIN');
     component.submit(); http.expectOne('/api/auth/antiforgery').flush(null);
-    const request = http.expectOne('/api/appointments'); expect(request.request.body.vin).toBeNull();
+    const request = http.expectOne('/api/appointments'); expect(request.request.body.vin).toBeNull(); expect(request.request.body.registrationNumber).toBeNull();
     request.flush({ id: 'id', inspectionStartUtc: slot, status: 'AwaitingInspection' });
+  });
+  it.each([false, true])('shows and submits an optional vehicle number in booking mode guest=%s', guest => {
+    if (guest) TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { data: { guestBooking: true } } } });
+    const { fixture, component } = setup();
+    if (guest) component.form.patchValue({ customerName: 'Клієнт', customerPhone: '+380000000001' });
+    else vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    component.form.controls.slot.setValue(slot); component.next(); fixture.detectChanges();
+    const inputs = Array.from(fixture.nativeElement.querySelectorAll('[formcontrolname]') as NodeListOf<HTMLElement>).map(input => input.getAttribute('formcontrolname'));
+    expect(inputs).toEqual(['registrationNumber', 'vin', 'make', 'model']);
+    expect(fixture.nativeElement.textContent).toContain('Номер автомобіля (необов’язково)');
+    expect(fixture.nativeElement.textContent).toContain('VIN-код (необов’язково)');
+    component.form.patchValue({ registrationNumber: '  ZZ-42  ', make: 'Test', model: 'Car', problem: 'Пошкоджено двері' });
+    component.next(); component.next(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.summary')?.textContent).toContain('ZZ-42');
+    component.submit(); http.expectOne('/api/auth/antiforgery').flush(null);
+    const request = http.expectOne(guest ? '/api/admin/appointments/guest' : '/api/appointments');
+    expect(request.request.body.registrationNumber).toBe('ZZ-42');
+    request.flush({ id: 'id', inspectionStartUtc: slot, status: 'AwaitingInspection' });
+  });
+  it('rejects invalid registration numbers before continuing', () => {
+    const { component } = setup(); component.form.controls.slot.setValue(slot); component.next();
+    component.form.patchValue({ registrationNumber: 'TEST\u0001-42', make: 'Test', model: 'Car' }); component.next();
+    expect(component.step()).toBe(2);
+    component.form.controls.registrationNumber.setValue('X'.repeat(33)); component.next(); expect(component.step()).toBe(2);
+    component.form.controls.registrationNumber.setValue(''); component.next(); expect(component.step()).toBe(3);
   });
   it('blocks duplicate submissions while pending and permits retry after a network failure', () => {
     const { component } = setup();

@@ -25,7 +25,7 @@
   @if (!loading()) {
     <section class="summary workspace-first-section" aria-label="Поточний стан замовлень">
       <div class="summary-grid">
-        <a routerLink="/admin/inspection-calendar"><span>Очікують огляду сьогодні</span><strong>@if (inspections(); as items) { {{ items.length }} } @else { — }</strong><span class="visually-hidden">@if (inspectionsLoading()) { Завантаження } @else if (inspectionsError()) { Дані недоступні }</span></a>
+        <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingInspection' }"><span>Очікують огляду</span><strong>{{ dashboard.counts.awaitingInspection }}</strong></a>
         <a routerLink="/admin/appointments" [queryParams]="{ status: 'Scheduled' }"><span>Заплановано</span><strong>{{ dashboard.counts.scheduled }}</strong></a>
         <a routerLink="/admin/appointments" [queryParams]="{ status: 'InProgress' }"><span>У роботі</span><strong>{{ dashboard.counts.inProgress }}</strong></a>
         <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingPayment' }"><span>Очікує оплати</span><strong>{{ dashboard.counts.awaitingPayment }}</strong></a>
@@ -33,7 +33,7 @@
     </section>
     <div class="dashboard-grid">
       <section class="dashboard-panel inspections-panel" aria-labelledby="upcoming-title">
-        <div class="section-heading"><h2 id="upcoming-title">Огляди сьогодні</h2><a class="section-action" routerLink="/admin/inspection-calendar">Календар →</a></div>
+        <div class="section-heading"><h2 id="upcoming-title">Огляди сьогодні @if (inspections(); as items) { · {{ items.length }} }</h2><a class="section-action" routerLink="/admin/inspection-calendar">Календар →</a></div>
         @if (inspectionsLoading()) { <p class="empty" role="status">Завантажуємо огляди…</p> }
         @else if (inspectionsError()) { <p class="empty" role="alert">{{ inspectionsError() }} <button type="button" class="retry" (click)="loadToday()" [disabled]="slotsLoading()">Спробувати ще раз</button></p> }
         @else if (inspections(); as items) {

@@ -23,7 +23,7 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actor is null) return Unauthorized();
         var result = await creation.CreateAsync(new(actor, request.InspectionStartUtc!.Value, request.Vin, request.Make,
-            request.Model, request.ProblemDescription, request.CustomerName, request.CustomerPhone), cancellationToken);
+            request.Model, request.ProblemDescription, request.CustomerName, request.CustomerPhone, request.RegistrationNumber), cancellationToken);
         return result.Status switch
         {
             CreateAppointmentStatus.Created => Created($"/api/appointments/{result.Id}", new AppointmentCreatedResponse(result.Id!.Value, result.InspectionStartUtc!.Value, "AwaitingInspection")),
@@ -170,6 +170,7 @@ public sealed record CreateGuestAppointmentRequest
     [Required, StringLength(200)] public required string CustomerName { get; init; }
     [Required, StringLength(32)] public required string CustomerPhone { get; init; }
     [Required] public required DateTimeOffset? InspectionStartUtc { get; init; }
+    public string? RegistrationNumber { get; init; }
     [StringLength(19)] public string? Vin { get; init; }
     [Required, StringLength(200)] public required string Make { get; init; }
     [Required, StringLength(200)] public required string Model { get; init; }

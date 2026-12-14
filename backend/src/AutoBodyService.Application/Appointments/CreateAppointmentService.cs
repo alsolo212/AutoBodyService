@@ -25,12 +25,18 @@ public sealed class CreateAppointmentService(IAppointmentCreationStore store, Ti
     public static Appointment Build(CreateAppointmentCommand command, DateTimeOffset now)
     {
         if (command.GuestName is null && command.GuestPhone is null)
-            return new Appointment(Guid.NewGuid(), command.OwnerId, command.InspectionStartUtc, command.Vin, command.Make, command.Model, command.ProblemDescription, now);
+        {
+            var appointment = new Appointment(Guid.NewGuid(), command.OwnerId, command.InspectionStartUtc, command.Vin, command.Make, command.Model, command.ProblemDescription, now);
+            appointment.SetRegistrationNumber(command.RegistrationNumber);
+            return appointment;
+        }
         var name = command.GuestName?.Trim();
         var phone = PhoneNumberNormalizer.Normalize(command.GuestPhone ?? "");
         if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || name.Any(char.IsControl) || phone is null)
             throw new ArgumentException("Invalid guest contact details.");
-        return Appointment.ForGuest(Guid.NewGuid(), command.OwnerId, name, phone, command.InspectionStartUtc,
+        var guestAppointment = Appointment.ForGuest(Guid.NewGuid(), command.OwnerId, name, phone, command.InspectionStartUtc,
             command.Vin, command.Make, command.Model, command.ProblemDescription, now);
+        guestAppointment.SetRegistrationNumber(command.RegistrationNumber);
+        return guestAppointment;
     }
 }
