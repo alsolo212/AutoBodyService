@@ -49,6 +49,48 @@ describe('administrative appointment details', () => {
   }
   function token() { http.expectOne('/api/auth/antiforgery').flush(null); }
 
+  it('keeps the overview above tabs and preserves the existing contact and history blocks', () => {
+    const fixture = create({ ...base, status: 'InProgress', repairPlan: plan });
+    const root = fixture.nativeElement as HTMLElement;
+    const tabs = root.querySelector('[role="tablist"]')!;
+    expect(root.querySelector('section[aria-labelledby="customer-heading"]')!.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(Array.from(root.querySelectorAll('[role="tab"]')).map(tab => tab.textContent?.trim())).toEqual(['Дії', 'Ручний зв’язок', 'Історія']);
+    const actions = root.querySelector('#detail-panel-actions')!;
+    expect(Array.from(actions.querySelectorAll('section > h2, section > .section-heading h2')).map(h => h.id)).toEqual(['next-heading', 'plan-heading', 'delay-heading', 'pause-heading', 'correction-heading']);
+    expect((root.querySelector('#detail-panel-contact') as HTMLElement).hidden).toBe(true);
+    expect(root.querySelector('#detail-panel-contact #contact-heading')).not.toBeNull();
+    expect(root.querySelector('#detail-panel-history #assignments-heading')).not.toBeNull();
+    expect(root.querySelector('#detail-panel-history #history-heading')).not.toBeNull();
+  });
+
+  it('preserves the open repair form and entered values when switching tabs', () => {
+    const fixture = create({ ...base, status: 'InProgress', repairPlan: plan });
+    const component = fixture.componentInstance; component.editPlan(); component.planForm.controls.price.setValue('4321'); fixture.detectChanges();
+    component.selectTab('history'); fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#detail-panel-actions') as HTMLElement).hidden).toBe(true);
+    component.selectTab('actions'); fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#plan-price') as HTMLInputElement).value).toBe('4321');
+  });
+
+  it('edits guest contacts while registered orders never send account contact fields', () => {
+    const guest = create({ ...base, isGuest: true }); guest.componentInstance.editDetails(); guest.detectChanges();
+    expect(guest.nativeElement.querySelector('#detail-customer-name')).not.toBeNull();
+    guest.componentInstance.detailsForm.patchValue({ vin: '1hgcm82633a123456', customerName: 'Інше ім’я', customerPhone: '0501234567' });
+    guest.componentInstance.saveDetails(); token();
+    const guestRequest = http.expectOne('/api/admin/appointments/order-1/details');
+    expect(guestRequest.request.body).toMatchObject({ vin: '1HGCM82633A123456', customerName: 'Інше ім’я', customerPhone: '0501234567' });
+    guestRequest.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, isGuest: true, version: 42 });
+    guest.destroy();
+    const registered = create({ ...base, isGuest: false }); registered.componentInstance.editDetails(); registered.detectChanges();
+    expect(registered.nativeElement.querySelector('#detail-customer-name')).toBeNull();
+    expect(registered.nativeElement.querySelector('#detail-customer-phone')).toBeNull();
+    registered.componentInstance.saveDetails(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/details');
+    expect(request.request.body).not.toHaveProperty('customerName'); expect(request.request.body).not.toHaveProperty('customerPhone');
+    expect(request.request.body).not.toHaveProperty('inspectionStartUtc');
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, version: 42 });
+  });
+
   it('schedules the agreed plan with one confirmation and the exact price', () => {
     vi.useFakeTimers();
     const fixture = create(); const component = fixture.componentInstance; component.editPlan();
@@ -230,14 +272,14 @@ describe('administrative appointment details', () => {
   ])('submits the visible registration form for $status', ({ status, previous, value, expected }) => {
     const fixture = create({ ...base, status, registrationNumber: previous });
     const open = Array.from(fixture.nativeElement.querySelectorAll('section[aria-labelledby="customer-heading"] button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('номер автомобіля'))!;
+      .find(button => button.textContent?.includes('Редагувати дані'))!;
     open.click(); fixture.detectChanges();
-    const input = fixture.nativeElement.querySelector('#registration-edit') as HTMLInputElement;
+    const input = fixture.nativeElement.querySelector('#detail-registration') as HTMLInputElement;
     input.value = value; input.dispatchEvent(new Event('input', { bubbles: true }));
     input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     token();
-    const request = http.expectOne('/api/admin/appointments/order-1/registration-number');
-    expect(request.request.body).toEqual({ version: 41, registrationNumber: expected });
+    const request = http.expectOne('/api/admin/appointments/order-1/details');
+    expect(request.request.body).toMatchObject({ version: 41, registrationNumber: expected, make: base.make, model: base.model });
     request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status, registrationNumber: expected, version: 42 });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('section[aria-labelledby="customer-heading"]').textContent).toContain(expected);
@@ -245,29 +287,29 @@ describe('administrative appointment details', () => {
 
   it('retains a registration draft and shows a local conflict before retrying with the latest version', () => {
     const fixture = create({ ...base, status: 'InProgress', registrationNumber: 'OLD' });
-    fixture.componentInstance.editRegistration(); fixture.detectChanges();
-    const input = fixture.nativeElement.querySelector('#registration-edit') as HTMLInputElement;
+    fixture.componentInstance.editDetails(); fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#detail-registration') as HTMLInputElement;
     input.value = 'NEW-42'; input.dispatchEvent(new Event('input', { bubbles: true }));
     input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); token();
-    http.expectOne('/api/admin/appointments/order-1/registration-number').flush(null, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/admin/appointments/order-1/details').flush(null, { status: 409, statusText: 'Conflict' });
     http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', registrationNumber: 'OTHER', version: 42 });
     fixture.detectChanges();
-    const restored = fixture.nativeElement.querySelector('#registration-edit') as HTMLInputElement;
+    const restored = fixture.nativeElement.querySelector('#detail-registration') as HTMLInputElement;
     expect(restored.value).toBe('NEW-42');
     expect(restored.closest('form')!.querySelector('[role="alert"]')!.textContent).toContain('Замовлення змінилося');
     restored.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); token();
-    const retry = http.expectOne('/api/admin/appointments/order-1/registration-number');
-    expect(retry.request.body).toEqual({ version: 42, registrationNumber: 'NEW-42' });
+    const retry = http.expectOne('/api/admin/appointments/order-1/details');
+    expect(retry.request.body).toMatchObject({ version: 42, registrationNumber: 'NEW-42' });
     retry.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', registrationNumber: 'NEW-42', version: 43 });
   });
 
   it('shows a failed registration save beside the editor without losing the entered number', () => {
     const fixture = create({ ...base, status: 'InProgress', registrationNumber: null });
-    fixture.componentInstance.editRegistration(); fixture.detectChanges();
-    const input = fixture.nativeElement.querySelector('#registration-edit') as HTMLInputElement;
+    fixture.componentInstance.editDetails(); fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#detail-registration') as HTMLInputElement;
     input.value = 'TEST-42'; input.dispatchEvent(new Event('input', { bubbles: true }));
     input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); token();
-    http.expectOne('/api/admin/appointments/order-1/registration-number').flush(null, { status: 500, statusText: 'Error' });
+    http.expectOne('/api/admin/appointments/order-1/details').flush(null, { status: 500, statusText: 'Error' });
     fixture.detectChanges();
     expect(input.value).toBe('TEST-42');
     expect(input.closest('form')!.querySelector('[role="alert"]')!.textContent).toContain('Не вдалося виконати дію');

@@ -13,6 +13,7 @@ public interface IAdminAuditWriter
     void RecordDateExceptionChange(string actorId, DateOnly date, InspectionException? before, InspectionException? after);
     void RecordAppointmentStatusChange(string actorId, Guid appointmentId, AppointmentStatus from, AppointmentStatus to, Guid? statusEventId = null);
     void RecordRegistrationNumberChange(string actorId, Guid appointmentId);
+    void RecordAppointmentDetailsChange(string actorId, Guid appointmentId);
     void RecordAssignmentChange(string actorId, Guid assignmentId, Guid appointmentId, Guid employeeId, bool released, bool automatic);
     Task<AuditPage> ReadAsync(AuditQuery query, CancellationToken cancellationToken);
     void RecordRepairPlanChange(string actorId, Guid appointmentId, bool priceChanged, bool datesChanged);

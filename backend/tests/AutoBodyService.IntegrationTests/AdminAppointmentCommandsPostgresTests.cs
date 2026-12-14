@@ -80,6 +80,56 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         client.PostAsJsonAsync(Url(id) + "/schedule", new { version, price = 100m, start = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PlanStart, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime), durationDays = 1, inspectionPerformed = true });
 
     [PostgresFact]
+    public async Task CorrectRegisteredDetailsEnforcesRoleCsrfVersionAndAccountContacts()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id, AppointmentStatus.InProgress);
+        using var actor = await Login(admin.Phone); using var customer = await Login(owner.Phone);
+        var original = await Details(actor, id); var version = original.GetProperty("version").GetUInt32();
+        Assert.False(original.GetProperty("isGuest").GetBoolean());
+        object Request(uint v) => new { version = v, make = "Corrected", model = "Model", vin = "1HGCM82633A123456", registrationNumber = "TEST-42", problemDescription = "Corrected problem" };
+        using var forbidden = await customer.PutAsJsonAsync(Url(id) + "/details", Request(version));
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        actor.DefaultRequestHeaders.Remove("RequestVerificationToken");
+        using var csrf = await actor.PutAsJsonAsync(Url(id) + "/details", Request(version));
+        Assert.Equal(HttpStatusCode.BadRequest, csrf.StatusCode); await Token(actor);
+        using var contacts = await actor.PutAsJsonAsync(Url(id) + "/details", new { version, make = "Corrected", model = "Model", vin = "1HGCM82633A123456", registrationNumber = "TEST-42", problemDescription = "Corrected problem", customerName = "Other", customerPhone = "+380000000001" });
+        Assert.Equal(HttpStatusCode.BadRequest, contacts.StatusCode);
+        using var success = await actor.PutAsJsonAsync(Url(id) + "/details", Request(version));
+        Assert.Equal(HttpStatusCode.NoContent, success.StatusCode);
+        using var stale = await actor.PutAsJsonAsync(Url(id) + "/details", Request(version));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        var updated = await Details(actor, id);
+        Assert.Equal("Corrected", updated.GetProperty("make").GetString());
+        Assert.Equal(original.GetProperty("inspectionStartUtc").GetString(), updated.GetProperty("inspectionStartUtc").GetString());
+        Assert.Equal(original.GetProperty("customerPhone").GetString(), updated.GetProperty("customerPhone").GetString());
+        await using var scope = factory.Services.CreateAsyncScope();
+        var audit = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().AdminAuditEvents.AsNoTracking()
+            .SingleAsync(e => e.ObjectId == id.ToString() && e.Action == "AppointmentDetailsChanged");
+        Assert.DoesNotContain("Corrected problem", audit.Details); Assert.DoesNotContain(owner.Phone, audit.Details);
+    }
+
+    [PostgresFact]
+    public async Task CorrectGuestDetailsAddsVinAndUpdatesGuestContacts()
+    {
+        var admin = await User("Admin"); var id = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Appointments.Add(Appointment.ForGuest(id, admin.Id, "Guest", "+380000000001", PlanStart.AddSeconds(RandomNumberGenerator.GetInt32(1, 10_000_000)), null, "Old", "Model", "Issue", DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+        }
+        using var actor = await Login(admin.Phone); var before = await Details(actor, id);
+        Assert.True(before.GetProperty("isGuest").GetBoolean());
+        using var response = await actor.PutAsJsonAsync(Url(id) + "/details", new { version = before.GetProperty("version").GetUInt32(), make = "New", model = "Model", vin = "1HGCM82633A123456", registrationNumber = "TEST-42", problemDescription = "Issue updated", customerName = "Guest updated", customerPhone = "0501234567" });
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var updated = await Details(actor, id);
+        Assert.Equal("1HGCM82633A123456", updated.GetProperty("vin").GetString());
+        Assert.Equal("Guest updated", updated.GetProperty("customerName").GetString());
+        Assert.Equal("+380501234567", updated.GetProperty("customerPhone").GetString());
+        Assert.Equal(before.GetProperty("inspectionStartUtc").GetString(), updated.GetProperty("inspectionStartUtc").GetString());
+    }
+
+    [PostgresFact]
     public async Task RegistrationNumberIsOptionalWhenSchedulingAndRequiredWhenStarting()
     {
         var owner = await User("User"); var admin = await User("Admin");

@@ -7,6 +7,7 @@ public sealed record RepairPlanCommand(decimal Price, DateTimeOffset PlannedStar
 public sealed record TransitionCommand(AppointmentStatus Target, bool InspectionPerformed, bool PaymentReceived, bool VehicleHandedOver, string? RegistrationNumber = null);
 public sealed record ScheduleRepairCommand(DateOnly Start, int DurationDays, decimal Price, bool InspectionPerformed, string? PriceReason = null, string? RegistrationNumber = null);
 public sealed record PauseRepairCommand(string Reason, int DurationDays, bool WorkplaceReleased);
+public sealed record CorrectAppointmentDetailsCommand(string Make, string Model, string? Vin, string? RegistrationNumber, string ProblemDescription, string? CustomerName, string? CustomerPhone);
 
 public interface IAdminAppointmentCommands
 {
@@ -20,12 +21,13 @@ public interface IAdminAppointmentCommands
     Task<AdminAppointmentResult> AcceptEarlierAsync(Guid id, uint version, string actorId, Guid? pauseId, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> CorrectStatusAsync(Guid id, uint version, string actorId, AppointmentStatus target, string reason, bool confirmed, DateTimeOffset? inspectionStartUtc, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> SetRegistrationNumberAsync(Guid id, uint version, string actorId, string? registrationNumber, CancellationToken cancellationToken);
+    Task<AdminAppointmentResult> CorrectDetailsAsync(Guid id, uint version, string actorId, CorrectAppointmentDetailsCommand command, CancellationToken cancellationToken);
 }
 
 /// <summary>Describes writes staged together with one appointment change.</summary>
 public sealed record AdminAppointmentMutation(AdminAppointmentResult Result, AppointmentStatusEvent? StatusEvent = null,
     PaymentHandoverConfirmation? Confirmation = null, bool PriceChanged = false, bool DatesChanged = false, RepairPause? Pause = null,
-    string? DelayToken = null, Guid? OfferPauseId = null, bool EarlyOffer = false, RepairPriceChange? PriceChange = null, bool RegistrationNumberChanged = false);
+    string? DelayToken = null, Guid? OfferPauseId = null, bool EarlyOffer = false, RepairPriceChange? PriceChange = null, bool RegistrationNumberChanged = false, bool DetailsChanged = false);
 
 /// <summary>Loads and locks an appointment and commits all staged writes atomically.</summary>
 public interface IAdminAppointmentStore

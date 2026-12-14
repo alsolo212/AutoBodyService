@@ -44,7 +44,7 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
                          join owner in db.Users.AsNoTracking() on a.UserId equals owner.Id into owners
                          from owner in owners.DefaultIfEmpty()
                          where a.Id == id
-                         select new { a.Id, a.Vin, a.RegistrationNumber, a.Make, a.Model, a.ProblemDescription, a.InspectionStartUtc, a.Status,
+                         select new { a.Id, a.Vin, a.RegistrationNumber, a.Make, a.Model, a.ProblemDescription, a.InspectionStartUtc, a.Status, IsGuest = a.UserId == null,
                              Version = EF.Property<uint>(a, "Version"),
                              Plan = a.RepairPlan == null ? null : new AgreedRepairDetails(a.RepairPlan.AgreedPrice, a.RepairPlan.Currency, a.RepairPlan.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc, a.RepairPlan.CalendarDatesOnly),
                              CustomerName = owner != null ? owner.Name : a.CustomerName!, CustomerPhone = owner != null ? owner.PhoneNormalized : a.CustomerPhone! })
@@ -83,7 +83,7 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
         return new AdminAppointmentDetails(row.Id, row.Vin, row.Make, row.Model, row.ProblemDescription, row.InspectionStartUtc,
             row.Status, row.CustomerName, row.CustomerPhone, history, row.Plan, participants, row.Version,
             row.Status == AppointmentStatus.Completed ? payment.FirstOrDefault() : null, contacts, assignments, pause, conflict is not null, conflict?.AlternativeStart, pauseHistory,
-            payment, await PricesAsync(id, cancellationToken), row.RegistrationNumber);
+            payment, await PricesAsync(id, cancellationToken), row.RegistrationNumber, row.IsGuest);
     }
     private async Task<IReadOnlyList<PriceChangeDetails>> PricesAsync(Guid id, CancellationToken ct) =>
         await db.RepairPriceChanges.AsNoTracking().Where(p => p.AppointmentId == id).OrderByDescending(p => p.ChangedAtUtc).ThenByDescending(p => p.Id)

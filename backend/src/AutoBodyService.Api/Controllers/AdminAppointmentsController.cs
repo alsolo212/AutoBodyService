@@ -104,6 +104,16 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         return Result(await commands.SetRegistrationNumberAsync(id, request.Version!.Value, actor, request.RegistrationNumber, cancellationToken));
     }
 
+    /// <summary>Correct order and guest contact details using the current version.</summary>
+    [HttpPut("{id:guid}/details")]
+    public async Task<IActionResult> CorrectDetails(Guid id, CorrectAppointmentDetailsRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        return Result(await commands.CorrectDetailsAsync(id, request.Version!.Value, actor,
+            new(request.Make, request.Model, request.Vin, request.RegistrationNumber, request.ProblemDescription, request.CustomerName, request.CustomerPhone), cancellationToken));
+    }
+
     /// <summary>Pause a repair and record its expected return and workspace state.</summary>
     [HttpPost("{id:guid}/pause")]
     public async Task<IActionResult> Pause(Guid id, PauseRepairRequest request, CancellationToken cancellationToken)
@@ -223,6 +233,20 @@ public sealed record RegistrationNumberRequest
 {
     [Required] public required uint? Version { get; init; }
     [JsonRequired, StringLength(32)] public required string? RegistrationNumber { get; init; }
+}
+
+/// <summary>Correctable appointment fields and guest-only contact details.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CorrectAppointmentDetailsRequest
+{
+    [Required] public required uint? Version { get; init; }
+    [Required, StringLength(200)] public required string Make { get; init; }
+    [Required, StringLength(200)] public required string Model { get; init; }
+    [JsonRequired, StringLength(17)] public required string? Vin { get; init; }
+    [JsonRequired, StringLength(32)] public required string? RegistrationNumber { get; init; }
+    [Required, StringLength(5000)] public required string ProblemDescription { get; init; }
+    [StringLength(200)] public string? CustomerName { get; init; }
+    [StringLength(32)] public string? CustomerPhone { get; init; }
 }
 
 /// <summary>Required facts about a temporary interruption.</summary>

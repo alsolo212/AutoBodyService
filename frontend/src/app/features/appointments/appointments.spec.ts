@@ -76,6 +76,18 @@ describe('personal appointments pages', () => {
     for (const value of ['1HGCM82633A004352', 'Опис проблеми', 'Очікує огляду', 'Майстер', 'Маляр', '11:00', '10:00', '₴']) expect(text).toContain(value);
     expect(text).not.toContain('СЕКРЕТ'); expect(text).not.toContain('ВНУТРІШНЄ');
   });
+  it('keeps customer details and participants visible while histories are expandable', () => {
+    const fixture = TestBed.createComponent(AppointmentDetail); fixture.detectChanges();
+    http.expectOne('/api/appointments/my').flush([]);
+    http.expectOne('/api/appointments/my/one').flush({ ...detail, priceChanges: [{ oldPriceExact: '100', newPriceExact: '150', reason: 'Додаткові роботи', changedAtUtc: '2026-12-01T08:00:00Z' }] }); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const sections = Array.from(root.querySelectorAll('section.profile-panel h2')).map(h => h.textContent?.trim());
+    expect(sections).toEqual(['Автомобіль та огляд', 'Узгоджені вартість і терміни', 'Працівники']);
+    const histories = Array.from(root.querySelectorAll('details.customer-history')) as HTMLDetailsElement[];
+    expect(histories.map(d => d.querySelector('summary')?.textContent?.trim())).toEqual(['Історія статусів', 'Зміни вартості']);
+    expect(histories.every(d => !d.open)).toBe(true);
+    histories[1].open = true; expect(histories[1].textContent).toContain('Додаткові роботи');
+  });
   it('shows the owner the reason and amounts for a repair price change', () => {
     const fixture = TestBed.createComponent(AppointmentDetail); fixture.detectChanges();
     http.expectOne('/api/appointments/my').flush([]);
@@ -122,7 +134,7 @@ describe('personal appointments pages', () => {
     expect(action.available()).toBe(true); action.confirm();
     http.expectOne('/api/auth/antiforgery').flush(null); http.expectOne('/api/appointments/one/cancel').flush(null);
     http.expectOne('/api/appointments/my/one').flush({ ...detail, inspectionStartUtc: '2099-01-01T00:00:00Z', status: 'Cancelled' }); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Скасовано'); expect(fixture.nativeElement.querySelector('summary')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Скасовано'); expect(fixture.nativeElement.querySelector('app-cancel-appointment summary')).toBeNull();
   });
 
 });

@@ -1,4 +1,5 @@
 using AutoBodyService.Domain.Appointments;
+using AutoBodyService.Application.Authentication;
 
 namespace AutoBodyService.Application.Appointments;
 
@@ -147,6 +148,19 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             var previous = appointment.RegistrationNumber;
             appointment.SetRegistrationNumber(registrationNumber);
             return new(AdminAppointmentResult.Success, RegistrationNumberChanged: previous != appointment.RegistrationNumber);
+        }), cancellationToken);
+
+    public Task<AdminAppointmentResult> CorrectDetailsAsync(Guid id, uint version, string actorId, CorrectAppointmentDetailsCommand command, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
+        {
+            if (appointment.UserId is not null && (command.CustomerName is not null || command.CustomerPhone is not null))
+                return new(AdminAppointmentResult.Invalid);
+            var phone = appointment.UserId is null ? PhoneNumberNormalizer.Normalize(command.CustomerPhone ?? "") : null;
+            if (appointment.UserId is null && phone is null) return new(AdminAppointmentResult.Invalid);
+            var before = (appointment.Make, appointment.Model, appointment.Vin, appointment.RegistrationNumber, appointment.ProblemDescription, appointment.CustomerName, appointment.CustomerPhone);
+            appointment.CorrectDetails(command.Make, command.Model, command.Vin, command.RegistrationNumber, command.ProblemDescription, command.CustomerName, phone);
+            var after = (appointment.Make, appointment.Model, appointment.Vin, appointment.RegistrationNumber, appointment.ProblemDescription, appointment.CustomerName, appointment.CustomerPhone);
+            return new(AdminAppointmentResult.Success, DetailsChanged: before != after);
         }), cancellationToken);
 
     private static AdminAppointmentMutation Guard(Func<AdminAppointmentMutation> action)

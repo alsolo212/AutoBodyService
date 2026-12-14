@@ -53,6 +53,16 @@ export class AppointmentDetailsAdmin {
   readonly conflict = signal(false);
   readonly pendingTransition = signal<{ id: string; version: number; target: AppointmentStatus } | null>(null);
   readonly editingPlan = signal(false);
+  readonly activeTab = signal<'actions' | 'contact' | 'history'>('actions');
+  readonly editingDetails = signal(false);
+  readonly detailsError = signal('');
+  readonly detailsConflict = signal(false);
+  readonly detailsForm = this.fb.group({
+    make: ['', [Validators.required, Validators.maxLength(200)]], model: ['', [Validators.required, Validators.maxLength(200)]],
+    vin: ['', Validators.maxLength(17)], registrationNumber: ['', Validators.maxLength(32)],
+    problemDescription: ['', [Validators.required, Validators.maxLength(5000)]],
+    customerName: ['', Validators.maxLength(200)], customerPhone: ['', Validators.maxLength(32)],
+  });
   readonly copyMessage = signal('');
   readonly copyLocation = signal<'phone' | 'text'>('phone');
   readonly planForm = this.fb.group({
@@ -166,7 +176,7 @@ export class AppointmentDetailsAdmin {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       this.id = params.get('id') ?? '';
       this.boardActionHandled = false;
-      this.notice.set(''); this.conflict.set(false); this.actionError.set(''); this.editingPlan.set(false); this.saving.set(false);
+      this.notice.set(''); this.conflict.set(false); this.actionError.set(''); this.editingPlan.set(false); this.editingDetails.set(false); this.activeTab.set('actions'); this.saving.set(false);
       this.correcting.set(false); this.correctionSlots.set([]); this.slotMessage.set(''); this.correctionForm.reset();
       this.load();
     });
@@ -190,6 +200,39 @@ export class AppointmentDetailsAdmin {
     } else this.availabilityError.set('Оберіть дату та додатну цілу тривалість.');
   }
   useNearest() { const date = this.availability()?.nearestStart; if (date) this.scheduleForm.controls.start.setValue(date); }
+  selectTab(tab: 'actions' | 'contact' | 'history', focus = false) {
+    this.activeTab.set(tab);
+    if (focus) this.document.getElementById(`detail-tab-${tab}`)?.focus();
+  }
+  tabKey(event: KeyboardEvent) {
+    const tabs = ['actions', 'contact', 'history'] as const;
+    const index = tabs.indexOf(this.activeTab());
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+      event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : -1;
+    if (next >= 0) { event.preventDefault(); this.selectTab(tabs[next], true); }
+  }
+  editDetails() {
+    const item = this.item(); if (!item || this.saving()) return;
+    this.detailsForm.reset({ make: item.make, model: item.model, vin: item.vin ?? '', registrationNumber: item.registrationNumber ?? '',
+      problemDescription: item.problemDescription, customerName: item.customerName, customerPhone: item.customerPhone });
+    this.detailsError.set(''); this.detailsConflict.set(false); this.editingDetails.set(true);
+  }
+  closeDetails() { this.editingDetails.set(false); this.detailsError.set(''); this.detailsConflict.set(false); this.conflict.set(false); }
+  saveDetails() {
+    const item = this.item(); if (!item || this.saving()) return;
+    this.detailsForm.markAllAsTouched(); const data = this.detailsForm.getRawValue();
+    const vin = data.vin.trim().toUpperCase();
+    if (this.detailsForm.invalid || !data.make.trim() || !data.model.trim() || !data.problemDescription.trim() ||
+        (vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) || (item.isGuest && (!data.customerName.trim() || !data.customerPhone.trim()))) {
+      this.detailsError.set('Перевірте дані автомобіля, VIN, опис проблеми та контактні дані.'); return;
+    }
+    const body = { version: item.version, make: data.make.trim(), model: data.model.trim(), vin: vin || null,
+      registrationNumber: data.registrationNumber.trim() || null, problemDescription: data.problemDescription.trim(),
+      ...(item.isGuest ? { customerName: data.customerName.trim(), customerPhone: data.customerPhone.trim() } : {}) };
+    this.detailsError.set('');
+    this.run(this.api.correctDetails(this.id, body), 'Дані замовлення збережено.', () => this.editingDetails.set(false),
+      () => this.detailsConflict.set(true), message => this.detailsError.set(message));
+  }
   editRegistration() { this.registrationError.set(''); this.registrationConflict.set(false); this.registrationNumber.setValue(this.item()?.registrationNumber ?? ''); this.editingRegistration.set(true); }
   closeRegistration() { this.editingRegistration.set(false); this.registrationError.set(''); if (this.registrationConflict()) this.conflict.set(false); this.registrationConflict.set(false); }
   saveRegistration() {

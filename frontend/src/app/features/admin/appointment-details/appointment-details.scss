@@ -1,4 +1,9 @@
 .detail-heading, .section-heading { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
+.detail-tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 2rem; border-bottom: 1px solid var(--line); }
+.detail-tabs button { padding: .8rem 1rem; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.detail-tabs button[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--accent); }
+.detail-tabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+[role='tabpanel'][hidden] { display: none; }
 .detail-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .section-heading p { margin: .5rem 0 0; color: var(--muted); font-size: .88rem; line-height: 1.5; }
 .status { display: inline-block; margin: .75rem 0 0; padding: .45rem .7rem; background: #e4eddb; border-radius: 2rem; color: #405c3a; font-size: .8rem; font-weight: 700; }

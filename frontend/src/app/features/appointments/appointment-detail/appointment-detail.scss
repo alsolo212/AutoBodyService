@@ -2,3 +2,7 @@
 
 .detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1rem 0 .5rem; }
 .detail-heading h1 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.status--paused { background: #ffe7a3; color: #624400; }
+.customer-history summary { cursor: pointer; font-size: 1.15rem; font-weight: 700; }
+.customer-history summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.customer-current { border-color: #b8cead; background: #f5f8f1; }

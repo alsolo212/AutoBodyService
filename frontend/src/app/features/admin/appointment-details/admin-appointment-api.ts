@@ -9,6 +9,7 @@ export interface ManualContact { reason: ContactReason; actorName: string; recor
 export interface PaymentConfirmation { actorName: string; paidAtUtc: string; handedOverAtUtc: string; }
 export interface AdminAppointment extends Omit<AppointmentDetails, 'history'> {
   registrationNumber?: string | null;
+  isGuest?: boolean;
   customerName: string; customerPhone: string; version: number; history: AdminStatusHistory[];
   paymentConfirmation: PaymentConfirmation | null; manualContacts: ManualContact[];
   paymentHistory?: PaymentConfirmation[];
@@ -67,6 +68,9 @@ export class AdminAppointmentApi {
   }
   transition(id: string, body: TransitionChange) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/transition`, body))); }
   setRegistrationNumber(id: string, version: number, registrationNumber: string | null) { return this.token().pipe(switchMap(() => this.http.put<void>(`${this.path(id)}/registration-number`, { version, registrationNumber }))); }
+  correctDetails(id: string, body: { version: number; make: string; model: string; vin: string | null; registrationNumber: string | null; problemDescription: string; customerName?: string; customerPhone?: string }) {
+    return this.token().pipe(switchMap(() => this.http.put<void>(`${this.path(id)}/details`, body)));
+  }
   pause(id: string, body: { version: number; reason: string; durationDays: number; workplaceReleased: boolean }) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/pause`, body))); }
   resume(id: string, version: number) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/resume`, { version }))); }
   cancel(id: string, version: number, reason: string) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/cancel`, { version, confirmed: true, reason }))); }

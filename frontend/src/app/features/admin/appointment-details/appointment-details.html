@@ -18,20 +18,11 @@
         }
       </div>
       @if (notice()) { <p class="profile-success" role="status">{{ notice() }}</p> }
-      @if (conflict() && !registrationConflict()) { <div class="auth-alert" role="alert">Замовлення або зайнятість змінилися чи вільного робочого місця немає. Час огляду також може бути зайнятий або недоступний — оберіть інший. Перевірте актуальні дані та повторіть дію. @if (editingPlan()) { Введені дані плану збережено у формі. } @if (canCancel() && cancelForm.dirty) { Причину скасування збережено у формі. }</div> }
+      @if (conflict() && !registrationConflict() && !detailsConflict()) { <div class="auth-alert" role="alert">Замовлення або зайнятість змінилися чи вільного робочого місця немає. Час огляду також може бути зайнятий або недоступний — оберіть інший. Перевірте актуальні дані та повторіть дію. @if (editingPlan()) { Введені дані плану збережено у формі. } @if (canCancel() && cancelForm.dirty) { Причину скасування збережено у формі. }</div> }
       @if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }}</div> }
       @if (saving()) { <p role="status">Зберігаємо зміни…</p> }
       @if (item.dateConflict) { <div class="date-conflict" role="alert"><strong>Конфлікт дати</strong><p>План потребує узгодження з клієнтом. @if (item.alternativeStart) { Найближчий варіант: {{ item.alternativeStart }}. } @else { Вільний варіант поки не знайдено. }</p></div> }
       @if (item.activePause; as pause) { <section class="profile-panel workspace-first-section" aria-labelledby="pause-details"><h2 id="pause-details">Пауза ремонту</h2><p>Причина: {{ pause.reason }}</p><p>Орієнтовне повернення: {{ pause.expectedReturn }}. {{ pause.workplaceReleased ? 'Робоче місце звільнено.' : 'Автомобіль займає робоче місце.' }}</p></section> }
-      @if (item.activePause; as pause) { @if (pause.workplaceReleased) { <app-repair-offer [pauseId]="pause.id" /> } }
-      @if ((item.status === 'InProgress' || item.status === 'Paused') && item.repairPlan) { <section class="profile-panel workspace-first-section" aria-labelledby="delay-heading"><h2 id="delay-heading">Затримка ремонту</h2><p>Вкажіть нове орієнтовне завершення, щоб перевірити наступні замовлення.</p><div class="field"><label class="field__label" for="delay-finish">Нова дата завершення</label><input id="delay-finish" class="field__input" type="date" [formControl]="delayFinish" (change)="delayPreview.set(null)" /></div><button class="button button--secondary" type="button" [disabled]="delayLoading() || !delayFinish.value" (click)="previewDelay()">Перевірити вплив</button>
-        @if (delayPreview(); as preview) { <p>Орієнтовне завершення: {{ preview.finish }}.</p>@if (preview.conflicts.length) { <p>Ці замовлення потребують узгодження:</p><ul>@for (affected of preview.conflicts; track affected.id) { <li><a [routerLink]="['/admin/appointments', affected.id]">{{ affected.make }} {{ affected.model }}</a> · {{ affected.customerName }} · <a [href]="'tel:' + affected.customerPhone">{{ affected.customerPhone }}</a> · було {{ affected.start }} · @if (affected.alternativeStart) { можливий початок {{ affected.alternativeStart }} } @else { альтернативу не знайдено }</li> }</ul> } @else { <p>Конфліктів не знайдено.</p> }<button class="button button--primary" type="button" [disabled]="saving()" (click)="saveDelay()">Підтвердити затримку</button> }
-      </section> }
-      @if (item.status === 'InProgress') { <section class="profile-panel workspace-first-section" aria-labelledby="pause-heading"><h2 id="pause-heading">Призупинити ремонт</h2>
-        @if (!editingPause()) { <button type="button" class="button button--secondary" (click)="editingPause.set(true)">Призупинити</button> }
-        @else { <form class="profile-form" [formGroup]="pauseForm" (ngSubmit)="pauseRepair()"><div class="field"><label class="field__label" for="pause-reason">Причина паузи</label><textarea id="pause-reason" class="field__input" maxlength="500" formControlName="reason"></textarea></div><div class="field"><label class="field__label" for="pause-days">Орієнтовна тривалість, календарних днів</label><input id="pause-days" class="field__input" type="number" min="1" step="1" formControlName="durationDays" /></div><label class="check"><input type="checkbox" formControlName="workplaceReleased" /> Автомобіль прибрано з робочого місця</label><div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Підтвердити паузу</button><button class="button button--secondary" type="button" (click)="editingPause.set(false)">Закрити</button></div></form> }
-      </section> }
-
       <section class="profile-panel workspace-first-section" aria-labelledby="customer-heading"><h2 id="customer-heading">Огляд і клієнт</h2>
         <dl class="detail-grid">
           <div><dt>Клієнт</dt><dd>{{ item.customerName }}</dd></div>
@@ -42,9 +33,34 @@
           <div><dt>Огляд за Києвом</dt><dd><time [attr.datetime]="item.inspectionStartUtc">{{ format(item.inspectionStartUtc) }}</time></dd></div>
           <div class="full"><dt>Опис проблеми</dt><dd class="problem">{{ item.problemDescription }}</dd></div>
         </dl>
-        @if (!editingRegistration()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="editRegistration()">{{ item.registrationNumber ? 'Змінити номер автомобіля' : 'Додати номер автомобіля' }}</button> }
-        @else { <form class="profile-form" [formGroup]="registrationForm" (ngSubmit)="saveRegistration()" novalidate><div class="field"><label class="field__label" for="registration-edit">Номер автомобіля</label><input class="field__input" id="registration-edit" maxlength="32" formControlName="registrationNumber" /><span class="field__hint">Допустимі іноземні та нестандартні номери. Очистіть поле, щоб видалити номер.</span></div>@if (registrationConflict()) { <p class="field__error" role="alert">Замовлення змінилося. Перевірте актуальні дані та повторіть збереження номера; введений номер збережено у формі.</p> } @if (registrationError()) { <p class="field__error" role="alert">{{ registrationError() }}</p> }<div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Зберегти номер</button><button class="button button--secondary" type="button" (click)="closeRegistration()">Закрити</button></div></form> }
+        @if (!editingDetails()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="editDetails()">Редагувати дані</button> }
+        @if (editingDetails()) { <form class="profile-form" [formGroup]="detailsForm" (ngSubmit)="saveDetails()" novalidate>
+          @if (item.isGuest) { <div class="field"><label class="field__label" for="detail-customer-name">Ім’я клієнта</label><input id="detail-customer-name" class="field__input" maxlength="200" formControlName="customerName" /></div><div class="field"><label class="field__label" for="detail-customer-phone">Телефон клієнта</label><input id="detail-customer-phone" type="tel" class="field__input" maxlength="32" formControlName="customerPhone" /></div> }
+          <div class="field"><label class="field__label" for="detail-make">Марка автомобіля</label><input id="detail-make" class="field__input" maxlength="200" formControlName="make" /></div>
+          <div class="field"><label class="field__label" for="detail-model">Модель автомобіля</label><input id="detail-model" class="field__input" maxlength="200" formControlName="model" /></div>
+          <div class="field"><label class="field__label" for="detail-vin">VIN (необов’язково)</label><input id="detail-vin" class="field__input" maxlength="17" formControlName="vin" /><span class="field__hint">17 символів; літери I, O та Q не використовуються.</span></div>
+          <div class="field"><label class="field__label" for="detail-registration">Номер автомобіля</label><input id="detail-registration" class="field__input" maxlength="32" formControlName="registrationNumber" /></div>
+          <div class="field"><label class="field__label" for="detail-problem">Опис проблеми</label><textarea id="detail-problem" class="field__input" maxlength="5000" formControlName="problemDescription"></textarea></div>
+          @if (detailsConflict()) { <p class="field__error" role="alert">Замовлення змінилося. Перевірте актуальні дані та повторіть збереження; введені дані збережено у формі.</p> }
+          @if (detailsError()) { <p class="field__error" role="alert">{{ detailsError() }}</p> }
+          <div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Зберегти дані</button><button class="button button--secondary" type="button" [disabled]="saving()" (click)="closeDetails()">Закрити</button></div>
+        </form> }
       </section>
+
+      <div class="detail-tabs" role="tablist" aria-label="Розділи замовлення" (keydown)="tabKey($event)">
+        <button id="detail-tab-actions" type="button" role="tab" aria-controls="detail-panel-actions" [attr.aria-selected]="activeTab() === 'actions'" [attr.tabindex]="activeTab() === 'actions' ? 0 : -1" (click)="selectTab('actions')">Дії</button>
+        <button id="detail-tab-contact" type="button" role="tab" aria-controls="detail-panel-contact" [attr.aria-selected]="activeTab() === 'contact'" [attr.tabindex]="activeTab() === 'contact' ? 0 : -1" (click)="selectTab('contact')">Ручний зв’язок</button>
+        <button id="detail-tab-history" type="button" role="tab" aria-controls="detail-panel-history" [attr.aria-selected]="activeTab() === 'history'" [attr.tabindex]="activeTab() === 'history' ? 0 : -1" (click)="selectTab('history')">Історія</button>
+      </div>
+      <div id="detail-panel-actions" role="tabpanel" aria-labelledby="detail-tab-actions" [hidden]="activeTab() !== 'actions'">
+      @if (nextStatus(); as next) { <section class="profile-panel" aria-labelledby="next-heading"><h2 id="next-heading" tabindex="-1">Наступний етап</h2><p>Доступний перехід: {{ status(item.status) }} → {{ status(next) }}.</p>
+        <form class="profile-form" [formGroup]="transitionForm" (ngSubmit)="requestAdvance()">
+          @if (item.status === 'Scheduled' && !item.registrationNumber) { <div class="field"><label class="field__label" for="transition-registration">Номер автомобіля (обов’язково)</label><input class="field__input" id="transition-registration" maxlength="32" formControlName="registrationNumber" /><span class="field__hint">Можна вказати іноземний або нестандартний номер.</span></div> }
+          @if (next === 'Completed') { <fieldset><legend>Підтвердіть обидва факти</legend><label class="check"><input type="checkbox" formControlName="paymentReceived" /> Оплату отримано</label><label class="check"><input type="checkbox" formControlName="vehicleHandedOver" /> Автомобіль передано клієнту</label></fieldset> }
+          <button class="button button--primary" type="submit" [disabled]="saving()">{{ item.status === 'Paused' ? 'Відновити роботу' : next === 'Scheduled' ? 'Запланувати ремонт' : 'Перевести: ' + status(next) }}</button>
+        </form>
+      </section> }
+      <app-confirm-dialog #transitionDialog dialogId="detail-transition" title="Змінити етап замовлення?" [description]="'Замовлення перейде зі статусу «' + status(item.status) + '» до «' + status(nextStatus() || item.status) + '».'" confirmLabel="Змінити етап" confirmStyle="primary" (confirmed)="confirmAdvance()" (closed)="pendingTransition.set(null)" />
 
       <section class="profile-panel" aria-labelledby="plan-heading"><div class="section-heading"><div><h2 id="plan-heading">Вартість і терміни</h2><p>Узгоджуються з клієнтом після огляду.</p></div>
         @if (!terminal() && !editingPlan()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="editPlan()">{{ item.repairPlan ? 'Змінити вартість або терміни' : 'Узгодити план' }}</button> }</div>
@@ -84,6 +100,14 @@
         }
       </section>
 
+      @if ((item.status === 'InProgress' || item.status === 'Paused') && item.repairPlan) { <section class="profile-panel workspace-first-section" aria-labelledby="delay-heading"><h2 id="delay-heading">Затримка ремонту</h2><p>Вкажіть нове орієнтовне завершення, щоб перевірити наступні замовлення.</p><div class="field"><label class="field__label" for="delay-finish">Нова дата завершення</label><input id="delay-finish" class="field__input" type="date" [formControl]="delayFinish" (change)="delayPreview.set(null)" /></div><button class="button button--secondary" type="button" [disabled]="delayLoading() || !delayFinish.value" (click)="previewDelay()">Перевірити вплив</button>
+        @if (delayPreview(); as preview) { <p>Орієнтовне завершення: {{ preview.finish }}.</p>@if (preview.conflicts.length) { <p>Ці замовлення потребують узгодження:</p><ul>@for (affected of preview.conflicts; track affected.id) { <li><a [routerLink]="['/admin/appointments', affected.id]">{{ affected.make }} {{ affected.model }}</a> · {{ affected.customerName }} · <a [href]="'tel:' + affected.customerPhone">{{ affected.customerPhone }}</a> · було {{ affected.start }} · @if (affected.alternativeStart) { можливий початок {{ affected.alternativeStart }} } @else { альтернативу не знайдено }</li> }</ul> } @else { <p>Конфліктів не знайдено.</p> }<button class="button button--primary" type="button" [disabled]="saving()" (click)="saveDelay()">Підтвердити затримку</button> }
+      </section> }
+      @if (item.status === 'InProgress') { <section class="profile-panel workspace-first-section" aria-labelledby="pause-heading"><h2 id="pause-heading">Призупинити ремонт</h2>
+        @if (!editingPause()) { <button type="button" class="button button--secondary" (click)="editingPause.set(true)">Призупинити</button> }
+        @else { <form class="profile-form" [formGroup]="pauseForm" (ngSubmit)="pauseRepair()"><div class="field"><label class="field__label" for="pause-reason">Причина паузи</label><textarea id="pause-reason" class="field__input" maxlength="500" formControlName="reason"></textarea></div><div class="field"><label class="field__label" for="pause-days">Орієнтовна тривалість, календарних днів</label><input id="pause-days" class="field__input" type="number" min="1" step="1" formControlName="durationDays" /></div><label class="check"><input type="checkbox" formControlName="workplaceReleased" /> Автомобіль прибрано з робочого місця</label><div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Підтвердити паузу</button><button class="button button--secondary" type="button" (click)="editingPause.set(false)">Закрити</button></div></form> }
+      </section> }
+
       @if (correctionTargets().length) { <section class="profile-panel" aria-labelledby="correction-heading"><h2 id="correction-heading">Виправити статус</h2>
         @if (!correcting()) { <button class="button button--secondary" type="button" (click)="openCorrection()">Виправити статус</button> }
         @else { <form class="profile-form" [formGroup]="correctionForm" (ngSubmit)="requestCorrection()">
@@ -97,15 +121,9 @@
         <app-confirm-dialog #correctionDialog dialogId="correction-confirm" title="Підтвердити виправлення статусу?" description="Зміна та її причина залишаться в історії. Доступність буде перевірено повторно." confirmLabel="Виправити" confirmStyle="primary" (confirmed)="confirmCorrection()" />
       </section> }
 
-      @if (nextStatus(); as next) { <section class="profile-panel" aria-labelledby="next-heading"><h2 id="next-heading" tabindex="-1">Наступний етап</h2><p>Доступний перехід: {{ status(item.status) }} → {{ status(next) }}.</p>
-        <form class="profile-form" [formGroup]="transitionForm" (ngSubmit)="requestAdvance()">
-          @if (item.status === 'Scheduled' && !item.registrationNumber) { <div class="field"><label class="field__label" for="transition-registration">Номер автомобіля (обов’язково)</label><input class="field__input" id="transition-registration" maxlength="32" formControlName="registrationNumber" /><span class="field__hint">Можна вказати іноземний або нестандартний номер.</span></div> }
-          @if (next === 'Completed') { <fieldset><legend>Підтвердіть обидва факти</legend><label class="check"><input type="checkbox" formControlName="paymentReceived" /> Оплату отримано</label><label class="check"><input type="checkbox" formControlName="vehicleHandedOver" /> Автомобіль передано клієнту</label></fieldset> }
-          <button class="button button--primary" type="submit" [disabled]="saving()">{{ item.status === 'Paused' ? 'Відновити роботу' : next === 'Scheduled' ? 'Запланувати ремонт' : 'Перевести: ' + status(next) }}</button>
-        </form>
-      </section> }
-      <app-confirm-dialog #transitionDialog dialogId="detail-transition" title="Змінити етап замовлення?" [description]="'Замовлення перейде зі статусу «' + status(item.status) + '» до «' + status(nextStatus() || item.status) + '».'" confirmLabel="Змінити етап" confirmStyle="primary" (confirmed)="confirmAdvance()" (closed)="pendingTransition.set(null)" />
-
+      @if (item.activePause; as pause) { @if (pause.workplaceReleased) { <app-repair-offer [pauseId]="pause.id" /> } }
+      </div>
+      <div id="detail-panel-contact" role="tabpanel" aria-labelledby="detail-tab-contact" [hidden]="activeTab() !== 'contact'">
       <section class="profile-panel" aria-labelledby="contact-heading"><h2 id="contact-heading">Ручний зв’язок</h2><p>Позначка фіксує дію співробітника. Вона не підтверджує доставку повідомлення чи прочитання сповіщення.</p>
         @if (!terminal()) { <form class="profile-form" [formGroup]="contactForm" (ngSubmit)="markContact()"><div class="field"><label class="field__label" for="contact-reason">Привід зв’язку</label><select class="field__input" id="contact-reason" formControlName="reason">@for (reason of reasons; track reason) { <option [value]="reason">{{ contactLabels[reason] }}</option> }</select><p class="field__hint">Підказка за статусом: {{ contactLabels[suggestedReason()] }}.</p></div>
           <div class="copy-text"><p>{{ contactText() }}</p><button class="button button--secondary" type="button" (click)="copy(contactText(), 'text')">Копіювати текст</button></div>
@@ -115,6 +133,8 @@
         @if (item.manualContacts.length) { <ol class="history">@for (event of item.manualContacts; track $index) { <li><strong>{{ contactLabels[event.reason] }}</strong><span>{{ event.actorName }}</span><time [attr.datetime]="event.recordedAtUtc">{{ format(event.recordedAtUtc) }}</time></li> }</ol> } @else { <p>Відміток про зв’язок ще немає.</p> }
       </section>
 
+      </div>
+      <div id="detail-panel-history" role="tabpanel" aria-labelledby="detail-tab-history" [hidden]="activeTab() !== 'history'">
       <section class="profile-panel" aria-labelledby="assignments-heading"><h2 id="assignments-heading">Призначення працівників</h2>
         @if (item.assignments; as assignments) {
           @if (assignments.length) { <ol class="history">@for (assignment of assignments; track assignment.id) {
@@ -134,6 +154,7 @@
         @if (item.priceChanges?.length) { <h3>Історія зміни вартості</h3><ol class="history">@for (change of item.priceChanges; track $index) { <li><strong>{{ price(change.oldPriceExact, 'UAH') }} → {{ price(change.newPriceExact, 'UAH') }}</strong><span>{{ change.reason }}</span><time [attr.datetime]="change.changedAtUtc">{{ format(change.changedAtUtc) }}</time></li> }</ol> }
         @if (item.pauseHistory?.length) { <h3>Історія пауз</h3><ol class="history">@for (pause of item.pauseHistory; track $index) { <li><strong>{{ pause.reason }}</strong><span>{{ pause.startedOn }} → {{ pause.expectedReturn }} · {{ pause.workplaceReleased ? 'Місце звільнено' : 'Місце зайнято' }}</span>@if (pause.endedAtUtc) { <span>Завершено: {{ format(pause.endedAtUtc) }}</span> }</li> }</ol> }
       </section>
+      </div>
       @if (canCancel()) { <dialog #cancelDialog class="confirm-dialog" aria-labelledby="cancel-title" aria-describedby="cancel-description"><h2 id="cancel-title">Скасувати замовлення?</h2><p id="cancel-description">Замовлення залишиться в історії зі статусом «Скасовано».</p><form [formGroup]="cancelForm" (ngSubmit)="confirmCancel()" novalidate><div class="field"><label class="field__label" for="cancel-reason">Причина скасування</label><textarea class="field__input" id="cancel-reason" formControlName="reason" maxlength="500" rows="3"></textarea></div>@if (cancelError()) { <p class="field__error" role="alert">{{ cancelError() }}</p> }<div class="dialog-actions"><button class="button button--secondary" type="button" (click)="closeCancel()">Назад</button><button class="button button--danger" type="submit" [disabled]="saving()">Підтвердити</button></div></form></dialog> }
     }
   </div>

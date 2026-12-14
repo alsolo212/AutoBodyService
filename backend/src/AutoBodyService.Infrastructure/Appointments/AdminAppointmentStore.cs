@@ -114,8 +114,9 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             var reservations = await RepairCapacityStore.ReservationsAsync(db, id, today, cancellationToken);
             if (places is null || !RepairAvailability.Fits(new(start, end), reservations, places.Value)) return AdminAppointmentResult.Conflict;
         }
-        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged && !mutation.RegistrationNumberChanged)
+        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged && !mutation.RegistrationNumberChanged && !mutation.DetailsChanged)
             return AdminAppointmentResult.Success;
+        if (mutation.DetailsChanged) audit.RecordAppointmentDetailsChange(actorId, id);
         if (oldRegistrationNumber != appointment.RegistrationNumber) audit.RecordRegistrationNumberChange(actorId, id);
         if (mutation.StatusEvent is { } statusEvent)
         {

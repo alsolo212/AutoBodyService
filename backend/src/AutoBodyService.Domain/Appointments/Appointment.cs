@@ -77,12 +77,12 @@ public sealed class Appointment
 
     public string? UserId { get; }
     public string CreatedById { get; }
-    public string? CustomerName { get; }
-    public string? CustomerPhone { get; }
+    public string? CustomerName { get; private set; }
+    public string? CustomerPhone { get; private set; }
 
     public DateTimeOffset InspectionStartUtc { get; private set; }
 
-    public string? Vin { get; }
+    public string? Vin { get; private set; }
     public const int MaxRegistrationNumberLength = 32;
     public string? RegistrationNumber { get; private set; }
 
@@ -94,11 +94,35 @@ public sealed class Appointment
         RegistrationNumber = normalized;
     }
 
-    public string Make { get; }
+    public string Make { get; private set; }
 
-    public string Model { get; }
+    public string Model { get; private set; }
 
-    public string ProblemDescription { get; }
+    public string ProblemDescription { get; private set; }
+
+    /// <summary>Corrects order details without changing the customer account or inspection time.</summary>
+    public void CorrectDetails(string make, string model, string? vin, string? registrationNumber,
+        string problemDescription, string? guestName, string? guestPhone)
+    {
+        if (string.IsNullOrWhiteSpace(make) || make.Trim().Length > 200 || make.Any(char.IsControl) ||
+            string.IsNullOrWhiteSpace(model) || model.Trim().Length > 200 || model.Any(char.IsControl) ||
+            problemDescription is null || problemDescription.Length > 5000 || !ProblemDescriptionValidator.IsValid(problemDescription))
+            throw new ArgumentException("Invalid appointment details.");
+        var normalizedVin = string.IsNullOrWhiteSpace(vin) ? null : vin.Trim();
+        if (normalizedVin is not null && (normalizedVin.Length != 17 || normalizedVin.Any(c => !(c is >= '0' and <= '9' or >= 'A' and <= 'H' or >= 'J' and <= 'N' or 'P' or >= 'R' and <= 'Z'))))
+            throw new ArgumentException("Invalid VIN.");
+        var plate = string.IsNullOrWhiteSpace(registrationNumber) ? null : registrationNumber.Trim();
+        if (plate is { Length: > MaxRegistrationNumberLength } || (plate?.Any(char.IsControl) ?? false))
+            throw new ArgumentException("Invalid vehicle registration number.");
+        if (UserId is not null && (guestName is not null || guestPhone is not null))
+            throw new InvalidOperationException("Account contact details cannot be changed through an appointment.");
+        if (UserId is null && (string.IsNullOrWhiteSpace(guestName) || guestName.Trim().Length > 200 || guestName.Any(char.IsControl) || string.IsNullOrWhiteSpace(guestPhone)))
+            throw new ArgumentException("Guest contact details are required.");
+
+        Make = make.Trim(); Model = model.Trim(); Vin = normalizedVin; RegistrationNumber = plate;
+        ProblemDescription = problemDescription.Trim();
+        if (UserId is null) { CustomerName = guestName!.Trim(); CustomerPhone = guestPhone; }
+    }
 
     public AppointmentStatus Status { get; private set; }
 

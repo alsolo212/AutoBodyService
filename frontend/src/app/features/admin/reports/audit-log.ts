@@ -12,7 +12,7 @@ import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 interface AuditEntry { id: string; occurredAtUtc: string; actorId: string; actorName?: string | null; actorRoles?: string[] | null; objectName?: string | null; action: string; objectType: string; objectId: string; details: Record<string, unknown>; }
 interface AuditPage { total: number; page: number; pageSize: number; items: AuditEntry[]; }
 const actions: Record<string, string> = {
-  AppointmentStatusChanged: 'Зміна статусу замовлення', AppointmentRegistrationNumberChanged: 'Зміна номера автомобіля', RepairPlanChanged: 'Зміна плану ремонту',
+  AppointmentStatusChanged: 'Зміна статусу замовлення', AppointmentRegistrationNumberChanged: 'Зміна номера автомобіля', AppointmentDetailsChanged: 'Зміна даних замовлення', RepairPlanChanged: 'Зміна плану ремонту',
   InspectionScheduleChanged: 'Зміна тижневого розкладу', InspectionExceptionChanged: 'Зміна винятку розкладу',
   AssignmentCreated: 'Призначення працівника', AssignmentReleased: 'Зняття призначення',
   AccountPasswordReset: 'Скидання пароля', AccountAdminChanged: 'Зміна ролі адміністратора', AccountBlockedChanged: 'Зміна блокування',
