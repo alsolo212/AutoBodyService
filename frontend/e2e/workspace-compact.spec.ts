@@ -12,7 +12,7 @@ for (const { name, width } of [{ name: 'desktop', width: 1440 }, { name: 'medium
       const path = new URL(route.request().url()).pathname;
       if (path === '/api/auth/session') return route.fulfill({ json: { name: 'Тест', phone: '+380000000000', roles: ['Admin'], mustChangePassword: false } });
       if (path === '/api/health') return route.fulfill({ json: { status: 'Healthy' } });
-      if (path === '/api/admin/dashboard') return route.fulfill({ json: { counts: { awaitingInspection: 8, scheduled: 0, inProgress: 1, awaitingPayment: 0 }, upcomingInspections: [], newAppointments: events, cancellations: events, contactTasks: [{ appointmentId: 'order-1', customerName: 'Клієнт А', make: 'Тест', model: 'Авто', reason: 'NewAppointment', triggeredAtUtc: null }, { appointmentId: 'order-2', customerName: 'Клієнт Б', make: 'Приклад', model: 'Седан', reason: 'Agreement', triggeredAtUtc: null }] } });
+      if (path === '/api/admin/dashboard') return route.fulfill({ json: { counts: { awaitingInspection: 8, scheduled: 0, inProgress: 1, awaitingPayment: 0 }, upcomingInspections: [], newAppointments: events, cancellations: [events[0]], contactTasks: [{ appointmentId: 'order-1', customerName: 'Клієнт А', make: 'Тест', model: 'Авто', reason: 'NewAppointment', triggeredAtUtc: null }, { appointmentId: 'order-2', customerName: 'Клієнт Б', make: 'Приклад', model: 'Седан', reason: 'Agreement', triggeredAtUtc: null }] } });
       if (path === '/api/inspection-slots') return route.fulfill({ json: { slots: [{ startUtc: '2026-07-01T08:00:00Z', endUtc: '2026-07-01T08:30:00Z' }] } });
       if (path === '/api/admin/inspection-calendar') return route.fulfill({ json: [events[0]] });
       if (path === '/api/admin/repair-capacity') return route.fulfill({ json: { workplaces: 10, inProgress: 1, days: [] } });
@@ -33,7 +33,7 @@ for (const { name, width } of [{ name: 'desktop', width: 1440 }, { name: 'medium
     await expect(page.locator('.free-slots')).toContainText('11:00');
     await expect(page.locator('.contact-entry')).toHaveCount(2);
     await expect(page.locator('.contact-entry').first().getByRole('button', { name: /Зв’язатися з клієнтом/ })).toBeVisible();
-    await expect(page.locator('.event-list .event-entry')).toHaveCount(4);
+    await expect(page.locator('.event-list .event-entry')).toHaveCount(3);
     const panels = await Promise.all([
       page.locator('.dashboard-panel').nth(0).boundingBox(), page.locator('.dashboard-panel').nth(1).boundingBox(),
       page.locator('.event-list').nth(0).boundingBox(), page.locator('.event-list').nth(1).boundingBox(),
@@ -44,7 +44,11 @@ for (const { name, width } of [{ name: 'desktop', width: 1440 }, { name: 'medium
       expect(lower.width).toBeCloseTo(upper.width, 1);
     }
     if (width <= 700) expect(panels[3]!.y).toBeGreaterThan(panels[2]!.y);
-    else expect(panels[2]!.width).toBeGreaterThan(panels[3]!.width);
+    else {
+      expect(panels[2]!.width).toBeGreaterThan(panels[3]!.width);
+      expect(panels[0]!.height).toBeCloseTo(panels[1]!.height, 1);
+      expect(panels[2]!.height).toBeCloseTo(panels[3]!.height, 1);
+    }
     await expect(page.locator('.event-list').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     const typography = await page.locator('app-admin-dashboard').evaluate(root => {
       const type = (element: Element) => {

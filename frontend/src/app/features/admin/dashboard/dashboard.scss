@@ -12,7 +12,7 @@
 .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
 .summary-grid a { display: flex; min-height: 6rem; flex-direction: column; justify-content: space-between; gap: .75rem; padding: 1rem; background: #e6eee3; border: 1px solid #d5e1d2; border-radius: .55rem; color: #405b47; font-size: .8rem; font-weight: 700; }
 .summary-grid strong { color: #203b2b; font-size: 2rem; line-height: 1; }
-.dashboard-grid, .events-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 1rem; align-items: start; }
+.dashboard-grid, .events-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 1rem; align-items: stretch; }
 .dashboard-grid { margin-top: 1.25rem; }
 .dashboard-panel, .event-list { min-width: 0; padding: 1.4rem; border: 1px solid var(--line); border-radius: .6rem; background: #fff; }
 .dashboard-panel h2, .events h2, .event-list h3 { margin: 0; font-size: 1.2rem; font-weight: 700; line-height: 1.25; letter-spacing: normal; }
