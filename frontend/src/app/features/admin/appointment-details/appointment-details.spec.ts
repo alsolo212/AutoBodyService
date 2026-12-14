@@ -315,6 +315,37 @@ describe('administrative appointment details', () => {
     expect(input.closest('form')!.querySelector('[role="alert"]')!.textContent).toContain('Не вдалося виконати дію');
   });
 
+  it('keeps the VIN draft when the save endpoint returns 404 but the order still exists', () => {
+    const fixture = create({ ...base, vin: null });
+    fixture.componentInstance.editDetails(); fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#detail-vin') as HTMLInputElement;
+    input.value = '1HGCM82633A123456'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); token();
+    http.expectOne('/api/admin/appointments/order-1/details').flush(null, { status: 404, statusText: 'Not Found' });
+    http.expectOne('/api/appointments/order-1').flush({ ...base, vin: null });
+    fixture.detectChanges();
+    const restored = fixture.nativeElement.querySelector('#detail-vin') as HTMLInputElement;
+    expect(restored.value).toBe('1HGCM82633A123456');
+    expect(restored.closest('form')!.querySelector('[role="alert"]')!.textContent).toContain('Не вдалося виконати дію');
+    expect(fixture.componentInstance.error()).toBeNull();
+    restored.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); token();
+    const retry = http.expectOne('/api/admin/appointments/order-1/details');
+    expect(retry.request.body.vin).toBe('1HGCM82633A123456');
+    retry.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, version: 42 });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.item()?.vin).toBe('1HGCM82633A123456');
+  });
+
+  it('shows the missing order page when the order reload also returns 404', () => {
+    const fixture = create();
+    fixture.componentInstance.editDetails(); fixture.componentInstance.saveDetails(); token();
+    http.expectOne('/api/admin/appointments/order-1/details').flush(null, { status: 404, statusText: 'Not Found' });
+    http.expectOne('/api/appointments/order-1').flush(null, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.error()).toBe('missing');
+    expect(fixture.nativeElement.textContent).toContain('Замовлення не знайдено');
+  });
+
   it('sends the exact decimal literal and rejects values outside decimal precision', () => {
     const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan }); const component = fixture.componentInstance;
     component.editPlan();

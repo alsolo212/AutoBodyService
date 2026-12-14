@@ -32,6 +32,9 @@ describe('administrative board', () => {
   function create(cards: AdminBoardCard[] = [], total = 0) {
     const fixture = TestBed.createComponent(AppointmentsBoard); fixture.detectChanges(); flushPages(cards, total); fixture.detectChanges();
     (fixture.nativeElement.querySelector('dialog[aria-labelledby="board-transition-title"]') as HTMLDialogElement).showModal = vi.fn();
+    const rollback = fixture.nativeElement.querySelector('dialog[aria-labelledby="rollback-title"]') as HTMLDialogElement;
+    rollback.showModal = vi.fn();
+    rollback.close = vi.fn(() => rollback.dispatchEvent(new Event('close')));
     return fixture;
   }
   function drop(component: AppointmentsBoard, item: AdminBoardCard, from: AppointmentStatus, to: AppointmentStatus) {
@@ -54,15 +57,72 @@ describe('administrative board', () => {
     }
   });
 
-  it('allows drag only to the next status and excludes cancellation and terminal sources', () => {
+  it('allows drag to adjacent stages while excluding cancellation and skipped stages', () => {
     const fixture = create(); const component = fixture.componentInstance;
     for (const from of statuses) for (const to of statuses) {
       const drag = { data: card(from) } as CdkDrag<AdminBoardCard>;
       const column = { data: component.columns().find(c => c.status === to)! } as CdkDropList;
-      expect(component.canEnter(drag, column)).toBe(component.next(from) === to);
+      const allowed = ['AwaitingInspection:Scheduled', 'Scheduled:AwaitingInspection', 'Scheduled:InProgress',
+        'InProgress:Scheduled', 'InProgress:AwaitingPayment', 'AwaitingPayment:InProgress',
+        'AwaitingPayment:Completed', 'Completed:AwaitingPayment'];
+      expect(component.canEnter(drag, column)).toBe(allowed.includes(`${from}:${to}`));
     }
     drop(component, card('Scheduled'), 'Scheduled', 'Completed');
     http.expectNone('/api/auth/antiforgery');
+  });
+
+  it.each([
+    { from: 'Scheduled' as const, to: 'AwaitingInspection' as const, warning: null },
+    { from: 'InProgress' as const, to: 'Scheduled' as const, warning: 'Активні призначення працівників' },
+    { from: 'Paused' as const, to: 'Scheduled' as const, warning: 'Поточну паузу буде завершено' },
+    { from: 'AwaitingPayment' as const, to: 'InProgress' as const, warning: 'Наявність робочого місця' },
+    { from: 'Completed' as const, to: 'AwaitingPayment' as const, warning: 'Замовлення та суму буде виключено зі звіту' },
+  ])('confirms $from → $to with a reason and the applicable warning', ({ from, to, warning }) => {
+    const item = card(from); const fixture = create([item]); const component = fixture.componentInstance;
+    const source = from === 'Paused' ? 'InProgress' : from;
+    drop(component, item, source, to); fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="rollback-title"]') as HTMLDialogElement;
+    expect(dialog.showModal).toHaveBeenCalled();
+    expect(dialog.textContent).toContain('Повернути замовлення на попередній етап?');
+    if (warning) expect(dialog.textContent).toContain(warning);
+    if (from === 'Completed') expect(dialog.textContent).toContain('Це не повертає кошти');
+    expect(component.columns().find(c => c.status === source)!.items).toHaveLength(1);
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    fixture.detectChanges(); expect(dialog.textContent).toContain('Вкажіть причину');
+    http.expectNone('/api/auth/antiforgery');
+    const reason = dialog.querySelector('textarea')!;
+    reason.value = '  Помилковий етап  '; reason.dispatchEvent(new Event('input', { bubbles: true }));
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    http.expectOne('/api/auth/antiforgery').flush(null);
+    const request = http.expectOne(`/api/admin/appointments/${item.id}/correct-status`);
+    expect(request.request.body).toEqual({ version: 42, target: to, reason: 'Помилковий етап', confirmed: true });
+    expect(component.columns().find(c => c.status === source)!.items[0].status).toBe(from);
+    request.flush(null); flushPages([card(to, item.id)]); fixture.detectChanges();
+    expect(component.columns().find(c => c.status === to)!.items[0].id).toBe(item.id);
+    expect(dialog.close).toHaveBeenCalled();
+  });
+
+  it('cancels a backward move without changing the order', () => {
+    const item = card('InProgress'); const fixture = create([item]);
+    drop(fixture.componentInstance, item, 'InProgress', 'Scheduled'); fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="rollback-title"]') as HTMLDialogElement;
+    (dialog.querySelector('button[type="button"]') as HTMLButtonElement).click();
+    expect(fixture.componentInstance.pendingRollback()).toBeNull();
+    expect(fixture.componentInstance.columns().find(c => c.status === 'InProgress')!.items[0].id).toBe(item.id);
+    http.expectNone('/api/auth/antiforgery');
+  });
+
+  it('preserves the reason and refreshes the board on a correction conflict', () => {
+    const item = card('AwaitingPayment'); const fixture = create([item]); const component = fixture.componentInstance;
+    drop(component, item, 'AwaitingPayment', 'InProgress'); fixture.detectChanges();
+    component.rollbackReason.setValue('Потрібна доробка'); component.confirmRollback();
+    http.expectOne('/api/auth/antiforgery').flush(null);
+    http.expectOne(`/api/admin/appointments/${item.id}/correct-status`).flush(null, { status: 409, statusText: 'Conflict' });
+    flushPages([item]); fixture.detectChanges();
+    expect(component.rollbackReason.value).toBe('Потрібна доробка');
+    expect(component.rollbackError()).toContain('бракує місць');
+    expect(component.pendingRollback()?.card.id).toBe(item.id);
+    expect(component.columns().find(c => c.status === 'AwaitingPayment')!.items[0].id).toBe(item.id);
   });
 
   it('combines paused cards on one page, filters statuses exactly and prevents drag to payment', () => {

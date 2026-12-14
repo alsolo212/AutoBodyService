@@ -405,14 +405,15 @@ export class AppointmentDetailsAdmin {
           if (this.correcting() && this.correctionForm.controls.date.value) this.loadCorrectionSlots();
           return;
         }
-        if (error instanceof HttpErrorResponse && [401, 403, 404].includes(error.status)) {
+        if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) {
           this.item.set(null); this.error.set(this.loadError(error)); return;
         }
         const errorMessage = error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ заборонено.' :
-          error instanceof HttpErrorResponse && error.status === 404 ? 'Замовлення не знайдено.' :
+          error instanceof HttpErrorResponse && error.status === 404 ? 'Не вдалося виконати дію. Перевірте доступність сервісу та повторіть спробу.' :
           error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.' :
           error instanceof HttpErrorResponse && error.status === 400 ? 'Перевірте введені дані.' : 'Не вдалося виконати дію. Перевірте стан замовлення та з’єднання.';
         if (onError) onError(errorMessage); else this.actionError.set(errorMessage);
+        if (error instanceof HttpErrorResponse && error.status === 404) this.load(true);
       },
     });
   }

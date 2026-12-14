@@ -42,6 +42,40 @@ test('dashboard status links open the matching board column', async ({ page }) =
   }
 });
 
+test('dragging a working order back confirms the reason before changing its status', async ({ page }) => {
+  await setup(page);
+  let status = 'InProgress'; let correction: unknown = null;
+  const card = { id, customerName: 'Клієнт', vin: null, make: 'Тест', model: 'Авто', inspectionStartUtc: '2026-12-01T10:00:00Z',
+    inspectionStartLocal: '2026-12-01T12:00:00+02:00', status, repairPlan: null, version: 4 };
+  await page.route('**/api/admin/appointments**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/correct-status')) {
+      correction = route.request().postDataJSON(); status = 'Scheduled';
+      return route.fulfill({ status: 204 });
+    }
+    const items = url.searchParams.get('status') === status ? [{ ...card, status }] : [];
+    return route.fulfill({ json: { items, total: items.length, page: 1, pageSize: 5 } });
+  });
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.goto('/admin/appointments');
+  const source = page.locator(`[data-card-id="${id}"] .drag-handle`);
+  const target = page.locator('[data-status="Scheduled"]');
+  await expect(source).toBeVisible();
+  const from = (await source.boundingBox())!; const to = (await target.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 - 10, from.y + from.height / 2, { steps: 3 });
+  await page.mouse.move(to.x + to.width / 2, to.y + Math.min(60, to.height / 2), { steps: 15 }); await page.mouse.up();
+  const dialog = page.getByRole('dialog', { name: 'Повернути замовлення на попередній етап?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Активні призначення працівників');
+  expect(correction).toBeNull();
+  await dialog.getByLabel('Причина повернення').fill('Помилковий етап');
+  await dialog.getByRole('button', { name: 'Повернути етап' }).click();
+  await expect(dialog).toBeHidden();
+  expect(correction).toEqual({ version: 4, target: 'Scheduled', reason: 'Помилковий етап', confirmed: true });
+  await expect(target.locator(`[data-card-id="${id}"]`)).toBeVisible();
+});
+
 for (const [name, width, height] of [['desktop', 1280, 600], ['mobile', 320, 720]] as const) {
   test(`${name} restores applied filters, draft, page and scroll after opening an order`, async ({ page }) => {
     const state = await setup(page); await page.setViewportSize({ width, height });

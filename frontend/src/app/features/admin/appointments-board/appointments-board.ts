@@ -2,7 +2,7 @@ import { AdminShell } from '../../../layout/admin-shell/admin-shell';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
@@ -19,6 +19,9 @@ const filterStatuses: AppointmentStatus[] = ['AwaitingInspection', 'Scheduled', 
 const successor: Partial<Record<AppointmentStatus, AppointmentStatus>> = {
   AwaitingInspection: 'Scheduled', Scheduled: 'InProgress', InProgress: 'AwaitingPayment', Paused: 'InProgress', AwaitingPayment: 'Completed',
 };
+const predecessor: Partial<Record<AppointmentStatus, AppointmentStatus>> = {
+  Scheduled: 'AwaitingInspection', InProgress: 'Scheduled', Paused: 'Scheduled', AwaitingPayment: 'InProgress', Completed: 'AwaitingPayment',
+};
 const emptyColumns = (): Column[] => statuses.map(status => ({ status, page: 1, total: 0, items: [], filtered: false }));
 
 @Component({ selector: 'app-appointments-board', imports: [AdminShell, RouterLink, ReactiveFormsModule, CdkDropListGroup, CdkDropList, CdkDrag, CdkDragHandle, ConfirmDialog],
@@ -31,6 +34,7 @@ export class AppointmentsBoard {
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
   private readonly transitionDialog = viewChild<ConfirmDialog>('transitionDialog');
+  private readonly rollbackDialog = viewChild.required<ElementRef<HTMLDialogElement>>('rollbackDialog');
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly reloads = new Subject<void>();
   private filter: AdminBoardFilter = { search: '', from: '', to: '', sort: 'inspection', direction: 'asc', pageSize: 5 };
@@ -45,6 +49,9 @@ export class AppointmentsBoard {
   readonly actionMessage = signal('');
   readonly success = signal('');
   readonly pendingTransition = signal<{ card: AdminBoardCard; target: AppointmentStatus } | null>(null);
+  readonly pendingRollback = signal<{ card: AdminBoardCard; target: AppointmentStatus } | null>(null);
+  readonly rollbackError = signal('');
+  readonly rollbackReason = this.fb.control('', [Validators.required, Validators.maxLength(500)]);
   readonly statusLabel = statusLabel;
   readonly price = price;
   readonly format = kyivWithOffset;
@@ -112,13 +119,56 @@ export class AppointmentsBoard {
     this.reload();
   }
   next(status: AppointmentStatus): AppointmentStatus | null { return successor[status] ?? null; }
+  previous(status: AppointmentStatus): AppointmentStatus | null { return predecessor[status] ?? null; }
   canCancel(status: AppointmentStatus) { return status === 'AwaitingInspection' || status === 'Scheduled' || status === 'InProgress' || status === 'Paused'; }
   readonly canEnter = (drag: CdkDrag<AdminBoardCard>, drop: CdkDropList<Column>) =>
-    !this.loading() && !this.saving() && this.next(drag.data.status) === drop.data.status;
+    !this.loading() && !this.saving() && (this.next(drag.data.status) === drop.data.status || this.previous(drag.data.status) === drop.data.status);
   dropped(event: CdkDragDrop<Column, Column, AdminBoardCard>) {
     if (!event.isPointerOverContainer || !this.canEnter(event.item, event.container)) return;
     if (event.previousContainer === event.container && event.item.data.status !== 'Paused') return;
-    this.advance(event.item.data, event.container.data.status);
+    const card = event.item.data, target = event.container.data.status;
+    if (this.previous(card.status) === target) this.openRollback(card, target);
+    else this.advance(card, target);
+  }
+  openRollback(card: AdminBoardCard, target: AppointmentStatus) {
+    if (this.loading() || this.saving() || this.previous(card.status) !== target) return;
+    this.actionMessage.set(''); this.success.set(''); this.rollbackError.set(''); this.rollbackReason.reset('');
+    this.pendingRollback.set({ card, target }); this.rollbackDialog().nativeElement.showModal();
+  }
+  closeRollback() { if (!this.saving()) this.rollbackDialog().nativeElement.close(); }
+  rollbackClosed() { this.pendingRollback.set(null); this.rollbackError.set(''); }
+  cancelRollback(event: Event) { if (this.saving()) event.preventDefault(); }
+  confirmRollback() {
+    const pending = this.pendingRollback();
+    if (!pending || this.loading() || this.saving()) return;
+    this.rollbackReason.markAsTouched();
+    const reason = this.rollbackReason.value.trim();
+    if (!reason || this.rollbackReason.invalid) { this.rollbackError.set('Вкажіть причину повернення (до 500 символів).'); return; }
+    const { card, target } = pending;
+    const columnStatus = card.status === 'Paused' ? 'InProgress' : card.status;
+    const current = this.columns().find(column => column.status === columnStatus)?.items.find(item => item.id === card.id);
+    if (!current || current.version !== card.version || current.status !== card.status || this.previous(current.status) !== target) {
+      this.rollbackError.set('Замовлення змінилося. Закрийте вікно та перевірте актуальний стан на дошці.');
+      this.reload(); return;
+    }
+    this.rollbackError.set(''); this.saving.set(true);
+    this.api.correctStatus(card.id, { version: card.version, target, reason, confirmed: true }).pipe(
+      finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: () => {
+        this.saving.set(false); this.rollbackDialog().nativeElement.close(); this.pendingRollback.set(null);
+        this.success.set('Етап замовлення повернуто.'); this.resetPages(); this.reload();
+      },
+      error: (error: unknown) => {
+        this.rollbackError.set(error instanceof HttpErrorResponse && error.status === 409
+          ? 'Замовлення змінилося, цей етап недоступний або бракує місць. Перевірте актуальний стан і спробуйте ще раз.'
+          : error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ до дії заборонено.'
+          : error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.'
+          : error instanceof HttpErrorResponse && error.status === 404 ? 'Замовлення не знайдено. Перевірте актуальний стан.'
+          : 'Не вдалося повернути етап. Перевірте дані та спробуйте ще раз.');
+        if (error instanceof HttpErrorResponse && (error.status === 409 || error.status === 404)) this.reload();
+      },
+    });
   }
   applyFilters() {
     this.filterForm.markAllAsTouched();
