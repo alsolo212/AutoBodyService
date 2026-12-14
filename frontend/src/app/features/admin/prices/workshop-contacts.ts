@@ -24,7 +24,7 @@ interface Contacts { phone: string | null; address: string | null; version: numb
       }
     </section>
   `,
-  styles: `form { display: grid; gap: 1rem; } form button { justify-self: start; } .hint { color: var(--muted); font-size: .875rem; margin: .35rem 0 0; }`,
+  styles: `.panel-heading { padding-bottom: 0; } .panel-heading + p { margin: .45rem 0 1rem; color: var(--muted); font-size: .9rem; line-height: 1.6; } form { display: grid; gap: 1rem; } form button { justify-self: start; } .hint { color: var(--muted); font-size: .875rem; margin: .35rem 0 0; }`,
 })
 export class WorkshopContacts {
   private readonly http = inject(HttpClient);

@@ -19,7 +19,7 @@ import { AdminShell } from '../admin-shell/admin-shell';
       <nav class="breadcrumbs" aria-label="Шлях сторінки">@if (section) { <a routerLink="/admin">Панель керування</a><span aria-hidden="true">/</span><span aria-current="page">{{ section === 'Звіти' ? 'Контроль та звітність' : section }}</span> } @else { <span aria-current="page">Панель керування</span> }</nav>
       @if (!section) { <app-admin-dashboard /> }
       @else if (section === 'Розподіл робіт') { @defer (on immediate) { <app-assignment-board /> } @placeholder { <p role="status">Завантажуємо розподіл робіт…</p> } }
-      @else if (section === 'Налаштування майстерні') { <app-workshop-settings /> }
+      @else if (section === 'Налаштування') { <app-workshop-settings /> }
       @else if (section === 'Сповіщення') { <app-notification-inbox [showEyebrow]="false" /> }
       @else if (section === 'Працівники') { <app-employees /> }
       @else if (section === 'Користувачі') { <app-users /> }

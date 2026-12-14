@@ -2,6 +2,8 @@
 .calendar-heading { margin: 2.5rem 0 2rem; }
 .calendar-heading h1 { font-size: clamp(2.25rem, 5vw, 3.5rem); letter-spacing: -.05em; margin: .8rem 0; }
 .calendar-heading > p:last-child, .calendar-help, .empty-note { color: var(--muted); line-height: 1.6; font-size: .9rem; }
+.workspace-panel--tab-first > .panel-heading { padding-bottom: 0; }
+.workspace-panel--tab-first > .panel-heading + .calendar-help { margin: .45rem 0 1rem; }
 .calendar-tabs { display: flex; gap: .5rem; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .calendar-tabs button { border: 0; background: transparent; padding: 1rem 1.2rem; font-weight: 700; color: var(--muted); white-space: nowrap; border-bottom: 3px solid transparent; }
 .calendar-tabs button.active { color: var(--ink); border-color: #799e44; }

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const id = '00000000-0000-0000-0000-000000000001';
 const firstSections: Record<string, string> = {
   '/admin': '.quick-links', '/admin/appointments': '.filters', '/admin/assignments': '.workspace-first-section',
-  '/admin/inspection-calendar': '.calendar-main > p', '/admin/employees': '.workspace-first-section',
+  '/admin/inspection-calendar': '.calendar-panel', '/admin/employees': '.workspace-first-section',
   '/admin/prices': '.settings-tabs', '/admin/users': '.workspace-first-section', '/admin/reports': '.report-tabs',
   '/admin/notifications': '.inbox__filters', '/admin/profile': '.workspace-first-section',
   [`/admin/appointments/${id}`]: '.profile-panel', '/admin/appointments/new': '.booking-progress',
@@ -11,7 +11,7 @@ const firstSections: Record<string, string> = {
 const pages = [
   ['/admin', 'Робочий простір'], ['/admin/appointments', 'Замовлення'],
   ['/admin/assignments', 'Розподіл робіт'], ['/admin/inspection-calendar', 'Календар оглядів'],
-  ['/admin/employees', 'Працівники'], ['/admin/prices', 'Налаштування майстерні'],
+  ['/admin/employees', 'Працівники'], ['/admin/prices', 'Налаштування'],
   ['/admin/users', 'Користувачі'], ['/admin/reports', 'Контроль та звітність'],
   ['/admin/notifications', 'Сповіщення'], ['/admin/profile', 'Мій профіль'],
   [`/admin/appointments/${id}`, 'Тест Авто'], ['/admin/appointments/new', 'Запис для клієнта'],
@@ -68,7 +68,7 @@ for (const { label, width, fontScale } of [
       if (url === '/admin') await expect(breadcrumbs.getByRole('link', { name: 'Панель керування' })).toHaveCount(0);
       else await expect(breadcrumbs.getByRole('link', { name: 'Панель керування' })).toHaveAttribute('href', '/admin');
       // On narrow screens the heading action wraps between the description and content.
-      if (!(width <= 560 && ['/admin/assignments', '/admin/employees', '/admin/notifications'].includes(url))) {
+      if (!(width <= 560 && ['/admin/assignments', '/admin/employees', '/admin/inspection-calendar', '/admin/notifications'].includes(url))) {
         const first = await page.locator('main').evaluate((main, selector) => {
           const intro = main.querySelector(selector === '.quick-links' ? '.workspace-heading' : '.workspace-page-intro, .detail-heading .status');
           const section = main.querySelector(selector);

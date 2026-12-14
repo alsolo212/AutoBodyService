@@ -83,7 +83,7 @@ test('calendar and overview link to the correct settings context', async ({ page
   await page.getByLabel('Дата огляду').fill('2026-12-16');
   await page.getByRole('button', { name: 'Показати дату' }).click();
   await expect(page.getByRole('heading', { name: /2026-12-16/ })).toBeVisible();
-  await page.getByRole('link', { name: 'Налаштувати графік оглядів' }).click();
+  await page.getByRole('link', { name: 'Графік оглядів' }).click();
   await expect(page.getByRole('heading', { name: 'Робочі дні та години' })).toBeVisible();
   await expect(page.getByLabel('Дата для винятку')).toHaveValue('2026-12-16');
 });
@@ -184,7 +184,7 @@ test.describe('phone layout', () => {
     const menu = page.getByRole('navigation', { name: 'Мобільна навігація' });
     await expect(menu.getByRole('link').filter({ hasText: /^(Послуги|Як це працює|Ціни|Контакти)$/ })).toHaveText(['Послуги', 'Як це працює', 'Ціни', 'Контакти']);
     await page.goto('/admin/prices');
-    await expect(page.getByRole('heading', { name: 'Налаштування майстерні' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Налаштування', exact: true })).toBeVisible();
     await page.getByLabel('Телефон майстерні').fill('+380000000002');
     await page.getByLabel('Адреса майстерні').fill('Нова тестова адреса');
     await page.getByRole('button', { name: 'Зберегти контакти' }).click();
