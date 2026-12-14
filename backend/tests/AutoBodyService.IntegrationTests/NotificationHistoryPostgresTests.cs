@@ -59,6 +59,41 @@ public sealed class NotificationHistoryPostgresTests(PostgresIdentityFixture fix
     };
 
     [PostgresFact]
+    public async Task NotificationPagesCountAllVisibleUnreadAndRetainOlderHistory()
+    {
+        var owner = await User("User"); var other = await User("User");
+        var now = DateTimeOffset.UtcNow;
+        var items = Enumerable.Range(0, 32).Select(i => Item(owner.Id, "Test", null, now.AddMinutes(-i))).ToArray();
+        foreach (var item in items.Take(10)) item.ReadAtUtc = now;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Notifications.AddRange(items);
+            db.Notifications.Add(Item(other.Id, "Test", null, now.AddMinutes(1)));
+            await db.SaveChangesAsync();
+        }
+        using var client = await Login(owner.Phone);
+        using var first = await client.GetAsync("/api/notifications");
+        Assert.Equal("32", Assert.Single(first.Headers.GetValues("X-Total-Count")));
+        Assert.Equal("22", Assert.Single(first.Headers.GetValues("X-Unread-Count")));
+        var firstItems = (await first.Content.ReadFromJsonAsync<JsonElement[]>())!;
+        Assert.Equal(15, firstItems.Length);
+        Assert.Equal(items.Take(15).Select(n => n.Id), firstItems.Select(n => n.GetProperty("id").GetGuid()));
+        var second = (await client.GetFromJsonAsync<JsonElement[]>("/api/notifications?page=2&pageSize=15"))!;
+        Assert.Equal(items.Skip(15).Take(15).Select(n => n.Id), second.Select(n => n.GetProperty("id").GetGuid()));
+        using var unread = await client.GetAsync("/api/notifications?unread=true&page=2&pageSize=15");
+        Assert.Equal("22", Assert.Single(unread.Headers.GetValues("X-Total-Count")));
+        var unreadItems = (await unread.Content.ReadFromJsonAsync<JsonElement[]>())!;
+        Assert.Equal(items.Skip(25).Select(n => n.Id), unreadItems.Select(n => n.GetProperty("id").GetGuid()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/notifications?page=0")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/notifications?pageSize=101")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/notifications/read-all", null)).StatusCode);
+        using var after = await client.GetAsync("/api/notifications?unread=true");
+        Assert.Equal("0", Assert.Single(after.Headers.GetValues("X-Unread-Count")));
+        Assert.Empty((await after.Content.ReadFromJsonAsync<JsonElement[]>())!);
+    }
+
+    [PostgresFact]
     public async Task VehicleContextIsUniqueAndNeverExposesAnotherOwnersPersonalOrder()
     {
         var owner = await User("User"); var outsider = await User("User"); var admin = await User("Admin");
@@ -245,7 +280,7 @@ public sealed class NotificationHistoryPostgresTests(PostgresIdentityFixture fix
             await db.Database.ExecuteSqlRawAsync("""
                 INSERT INTO "AspNetUserRoles" ("UserId", "RoleId") SELECT 'legacy-owner', "Id" FROM "AspNetRoles" WHERE "Name" = 'SuperAdmin';
                 """);
-            var privilegedHistory = await history.GetAsync("legacy-owner", null, default);
+            var privilegedHistory = await history.GetAsync("legacy-owner", null, default, pageSize: 100);
             Assert.Equal(17, privilegedHistory.Count);
             Assert.DoesNotContain(privilegedHistory, n => n.Type == "UnknownLegacy");
             var failure = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlRawAsync("UPDATE \"Notifications\" SET \"Audience\" = 99 WHERE \"Type\" = 'UnknownLegacy'"));

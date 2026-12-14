@@ -33,7 +33,7 @@ test('admin pages retain navigation and highlight the current section', async ({
     ['/admin', 'Робочий простір'], ['/admin/appointments', 'Замовлення'],
     [`/admin/appointments/${appointmentId}`, 'Замовлення'], ['/admin/assignments', 'Розподіл робіт'],
     ['/admin/inspection-calendar', 'Календар оглядів'], ['/admin/employees', 'Працівники'],
-    ['/admin/prices', 'Налаштування майстерні'], ['/admin/users', 'Користувачі'],
+    ['/admin/prices', 'Налаштування'], ['/admin/users', 'Користувачі'],
     ['/admin/reports', 'Контроль та звітність'], ['/admin/notifications', 'Сповіщення'], ['/admin/profile', 'Мій профіль'],
   ];
   for (const [path, label] of pages) {
@@ -44,6 +44,7 @@ test('admin pages retain navigation and highlight the current section', async ({
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
     await expect(nav.getByRole('link', { name: 'Замовлення' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Календар оглядів' })).toBeVisible();
+    await expect(nav.locator('ul:last-child a')).toHaveText(['Користувачі', 'Працівники', 'Контроль та звітність', 'Сповіщення', 'Мій профіль', 'Налаштування']);
     if (path.endsWith(appointmentId)) {
       const breadcrumbs = page.getByRole('navigation', { name: 'Шлях сторінки' });
       await expect(breadcrumbs.getByRole('link', { name: 'Замовлення' })).toHaveAttribute('href', '/admin/appointments');

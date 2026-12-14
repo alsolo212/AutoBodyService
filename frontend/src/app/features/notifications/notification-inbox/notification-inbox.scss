@@ -25,4 +25,7 @@
 .inbox__actions { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; margin-top: .85rem; }
 .inbox__actions a, .inbox__actions button { border: 0; padding: .25rem 0; background: none; color: #355c3d; font-size: .8rem; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 .inbox__actions button:disabled { opacity: .5; }
+.inbox__pagination { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .75rem; margin-top: 1rem; }
+.inbox__pagination span { font-size: .85rem; color: var(--muted); }
+.inbox__pagination .button { min-height: 2.75rem; }
 @media (max-width: 600px) { .inbox { margin-top: 1rem; } .inbox__heading { align-items: stretch; flex-direction: column; } .inbox__item { padding: 1rem; } }

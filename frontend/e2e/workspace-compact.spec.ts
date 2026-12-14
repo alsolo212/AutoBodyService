@@ -36,7 +36,8 @@ for (const { name, width } of [{ name: 'desktop', width: 1440 }, { name: 'medium
       await page.getByRole('button', { name: 'Відкрити меню' }).click();
       const menu = page.getByRole('dialog', { name: 'Меню' });
       await expect(menu.getByRole('link', { name: 'Робочий простір', exact: true })).toHaveAttribute('aria-current', 'page');
-      await expect(menu.getByRole('link', { name: 'Налаштування майстерні' })).toBeVisible();
+      await expect(menu.getByRole('link', { name: 'Налаштування', exact: true })).toBeVisible();
+      await expect(menu.locator('.admin-nav > ul:last-child a')).toHaveText(['Користувачі', 'Працівники', 'Сповіщення', 'Мій профіль', 'Налаштування']);
       await page.keyboard.press('Escape');
     }
     await page.screenshot({ path: `/tmp/autobody-workspace-${name}.png`, fullPage: true });

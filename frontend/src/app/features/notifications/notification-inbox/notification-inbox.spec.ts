@@ -12,11 +12,12 @@ const make = (id: string, readAtUtc: string | null, link: string | null = null) 
 
 describe('NotificationInbox', () => {
   const history = signal([make('new', null, `/account/appointments/${appointmentId}`), make('read', '2031-10-26T02:00:00Z', 'https://example.invalid')]);
-  const api = { history, unreadCount: computed(() => history().filter(n => !n.readAtUtc).length), loading: signal(false), loaded: signal(true), error: signal(''), refresh: vi.fn(), markRead: vi.fn(() => of(void 0)), markAllRead: vi.fn(() => of(void 0)) };
+  const refresh = vi.fn();
+  const api = { history, inboxItems: history, inboxTotal: computed(() => history().length), inboxPage: signal(1), unreadCount: computed(() => history().filter(n => !n.readAtUtc).length), loading: signal(false), loaded: signal(true), error: signal(''), refresh, openInbox: () => refresh(), closeInbox: vi.fn(), showInboxPage: vi.fn(), markRead: vi.fn(() => of(void 0)), markAllRead: vi.fn(() => of(void 0)) };
   beforeEach(() => {
     history.set([make('new', null, `/account/appointments/${appointmentId}`), make('read', '2031-10-26T02:00:00Z', 'https://example.invalid')]);
     api.error.set(''); api.loading.set(false); api.loaded.set(true); vi.clearAllMocks();
-    TestBed.configureTestingModule({ imports: [NotificationInbox], providers: [provideRouter([]), { provide: NotificationRealtime, useValue: api }, { provide: AuthService, useValue: { session: signal({ name: 'Test', phone: '000', roles: ['User'], mustChangePassword: false }) } }] });
+    TestBed.configureTestingModule({ imports: [NotificationInbox], providers: [provideRouter([]), { provide: NotificationRealtime, useValue: api }, { provide: AuthService, useValue: { session: signal({ name: 'Test', phone: '000', roles: ['User'], mustChangePassword: false }), sessionVersion: signal(1) } }] });
   });
   it('shows latest history, Kyiv repeated-hour offset, safe links and unread filter', () => {
     const fixture = TestBed.createComponent(NotificationInbox); fixture.detectChanges();
@@ -59,6 +60,17 @@ describe('NotificationInbox', () => {
     details.open = false; details.dispatchEvent(new Event('toggle')); fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.inbox__item')).toHaveLength(1);
     expect(fixture.nativeElement.textContent).toContain('Подія other');
+  });
+  it('clears an open retained notification when the account changes', () => {
+    const fixture = TestBed.createComponent(NotificationInbox); fixture.detectChanges();
+    fixture.componentInstance.setFilter('unread'); fixture.detectChanges();
+    const details = fixture.nativeElement.querySelector('.inbox__item details') as HTMLDetailsElement;
+    details.open = true; details.dispatchEvent(new Event('toggle'));
+    history.set([]); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Подія new');
+    TestBed.inject(AuthService).session.set({ name: 'Other', phone: '001', roles: ['User'], mustChangePassword: false });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Подія new');
   });
   it('keeps failed reads unread and allows retry without sending duplicates while pending', () => {
     const fixture = TestBed.createComponent(NotificationInbox); fixture.detectChanges();

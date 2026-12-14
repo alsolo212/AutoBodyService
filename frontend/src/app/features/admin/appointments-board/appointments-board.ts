@@ -39,7 +39,7 @@ export class AppointmentsBoard {
   private readonly rollbackDialog = viewChild.required<ElementRef<HTMLDialogElement>>('rollbackDialog');
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly reloads = new Subject<void>();
-  private filter: AdminBoardFilter = { search: '', from: '', to: '', sort: 'inspection', direction: 'asc', pageSize: 5 };
+  private filter: AdminBoardFilter = { search: '', from: '', to: '', sort: 'inspection', direction: 'asc', pageSize: 10 };
   private selectedStatus: StatusFilter = '';
   private pendingScroll: Pick<BoardSnapshot, 'scrollY' | 'scrollLeft'> | null = null;
   private pendingStatus: AppointmentStatus | null = null;
@@ -67,7 +67,7 @@ export class AppointmentsBoard {
     return `${day}.${month}.${year} ${time}${kyivOffsets(local.slice(0, 16)).length === 2 ? ` (UTC${offset})` : ''}`;
   }
   readonly filterForm = this.fb.group({ search: ['', Validators.maxLength(100)], status: this.fb.control<StatusFilter>(''),
-    from: [''], to: [''], sort: ['inspection'], direction: ['asc'], pageSize: [5] });
+    from: [''], to: [''], sort: ['inspection'], direction: ['asc'], pageSize: [10] });
 
   constructor() {
     const previous = this.router.lastSuccessfulNavigation()?.finalUrl?.toString().split('?')[0].split('#')[0] ?? '';
@@ -202,7 +202,7 @@ export class AppointmentsBoard {
     this.reload();
   }
   maxPage(column: Column) { return Math.max(1, Math.ceil(column.total / this.filter.pageSize)); }
-  hasAdvancedFilters(): boolean { return !!this.selectedStatus || !!this.filter.from || !!this.filter.to || this.filter.sort !== 'inspection' || this.filter.direction !== 'asc' || this.filter.pageSize !== 5; }
+  hasAdvancedFilters(): boolean { return !!this.selectedStatus || !!this.filter.from || !!this.filter.to || this.filter.sort !== 'inspection' || this.filter.direction !== 'asc' || this.filter.pageSize !== 10; }
   scrollToStatus(status: AppointmentStatus) {
     const heading = this.document.getElementById(`column-${status === 'Paused' ? 'InProgress' : status}`);
     heading?.focus({ preventScroll: true });

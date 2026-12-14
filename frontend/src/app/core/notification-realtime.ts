@@ -1,8 +1,8 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Injectable, InjectionToken, computed, effect, inject, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { DestroyRef, Injectable, InjectionToken, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HubConnection, HubConnectionBuilder, HubConnectionState, HttpTransportType, LogLevel } from '@microsoft/signalr';
-import { Observable, Subject, Subscription, catchError, finalize, map, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
+import { Observable, Subject, Subscription, catchError, finalize, forkJoin, map, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
 import { AuthService, AuthSession } from './auth';
 
 function accountKey(session: AuthSession | null): string | null {
@@ -38,7 +38,12 @@ export class NotificationRealtime {
   private readonly refreshRequests = new Subject<number>();
   private readonly items = signal<NotificationItem[]>([]);
   readonly history = this.items.asReadonly();
-  readonly unreadCount = computed(() => this.items().filter(item => item.readAtUtc === null).length);
+  readonly unreadCount = signal(0);
+  readonly inboxItems = signal<NotificationItem[]>([]);
+  readonly inboxTotal = signal(0);
+  readonly inboxPage = signal(1);
+  private inboxUnread = false;
+  private inboxActive = false;
   readonly loading = signal(false);
   readonly loaded = signal(false);
   readonly error = signal('');
@@ -54,13 +59,18 @@ export class NotificationRealtime {
       this.loading.set(true); this.error.set('');
       const passwordRevision = this.auth.passwordChangeRevision();
       const sessionRevision = this.auth.sessionVersion();
-      return this.http.get<NotificationItem[]>('/api/notifications').pipe(
-        map(items => ({ items, generation, passwordRevision, sessionRevision })),
+      const page = this.inboxPage();
+      const unread = this.inboxUnread;
+      const recent = this.http.get<NotificationItem[]>('/api/notifications', { observe: 'response' });
+      const current = this.inboxActive && (page !== 1 || unread)
+        ? this.http.get<NotificationItem[]>('/api/notifications', { observe: 'response', params: { page, pageSize: 15, ...(unread ? { unread: true } : {}) } }) : null;
+      return (current ? forkJoin({ recent, current }) : recent.pipe(map(response => ({ recent: response, current: response })))).pipe(
+        map(responses => ({ ...responses, generation, passwordRevision, sessionRevision, page, unread })),
         catchError((error: HttpErrorResponse) => {
           if (generation === this.generation && sessionRevision === this.auth.sessionVersion()) {
             if (error.status === 401 || error.status === 403) {
               if (this.auth.passwordChanging() || passwordRevision !== this.auth.passwordChangeRevision()) return of(null);
-              this.items.set([]); this.auth.invalidateSession();
+              this.items.set([]); this.inboxItems.set([]); this.unreadCount.set(0); this.auth.invalidateSession();
               this.error.set('Сесію завершено. Увійдіть знову.');
             } else this.error.set('Не вдалося завантажити сповіщення. Спробуйте ще раз.');
           }
@@ -70,9 +80,20 @@ export class NotificationRealtime {
       );
     }), takeUntilDestroyed(this.destroyRef)).subscribe(result => {
       if (!result || result.generation !== this.generation || result.passwordRevision !== this.auth.passwordChangeRevision() || result.sessionRevision !== this.auth.sessionVersion() || this.account === null) return;
-      const unique = new Map(result.items.map(item => [item.id, item]));
+      const sort = (response: HttpResponse<NotificationItem[]>) => {
+        const unique = new Map((response.body ?? []).map(item => [item.id, item]));
+        return [...unique.values()].sort((a, b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc));
+      };
       // Stable sorting preserves the server's tie-break order for equal millisecond timestamps.
-      this.items.set([...unique.values()].sort((a, b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc)));
+      const recent = sort(result.recent);
+      const current = sort(result.current);
+      this.items.set(recent);
+      this.unreadCount.set(Number(result.recent.headers.get('X-Unread-Count') ?? recent.filter(item => item.readAtUtc === null).length));
+      const total = Number(result.current.headers.get('X-Total-Count') ?? current.length);
+      this.inboxTotal.set(total);
+      const maxPage = Math.max(1, Math.ceil(total / 15));
+      if (result.page > maxPage) { this.inboxPage.set(maxPage); this.refresh(); return; }
+      this.inboxItems.set(current);
       this.loaded.set(true);
     });
     effect(() => {
@@ -84,7 +105,7 @@ export class NotificationRealtime {
       const previous = this.connection;
       this.connection = null;
       this.sessionCheck?.unsubscribe();
-      this.items.set([]); this.loading.set(false); this.loaded.set(false); this.error.set('');
+      this.items.set([]); this.inboxItems.set([]); this.inboxTotal.set(0); this.unreadCount.set(0); this.inboxPage.set(1); this.loading.set(false); this.loaded.set(false); this.error.set('');
       this.refreshRequests.next(generation);
       if (previous) void previous.stop();
       if (account && !this.auth.passwordChanging()) void this.connect(generation);
@@ -106,6 +127,15 @@ export class NotificationRealtime {
   }
 
   refresh(): void { if (this.account !== null && !this.auth.passwordChanging()) this.refreshRequests.next(this.generation); }
+
+  openInbox(): void { this.inboxActive = true; this.inboxUnread = false; this.inboxPage.set(1); this.inboxItems.set(this.items()); this.inboxTotal.set(0); this.loaded.set(false); this.refresh(); }
+  closeInbox(): void { this.inboxActive = false; this.inboxUnread = false; this.inboxPage.set(1); }
+  showInboxPage(page: number, unread: boolean): void {
+    this.inboxUnread = unread;
+    this.inboxPage.set(page);
+    this.loaded.set(false);
+    this.refresh();
+  }
 
   markRead(id: string): Observable<void> {
     const passwordRevision = this.auth.passwordChangeRevision();

@@ -60,6 +60,21 @@ describe('administrative board', () => {
     }
   });
 
+  it('defaults each column to ten and offers five page sizes', () => {
+    const fixture = TestBed.createComponent(AppointmentsBoard); fixture.detectChanges();
+    const initial = flushPages(); fixture.detectChanges();
+    expect(initial).toHaveLength(statuses.length);
+    expect(initial.every(request => request.request.params.get('pageSize') === '10')).toBe(true);
+    const select = fixture.nativeElement.querySelector('#page-size') as HTMLSelectElement;
+    expect([...select.options].map(option => option.textContent)).toEqual(['5', '10', '15', '20', '25']);
+    for (const size of [15, 20]) {
+      fixture.componentInstance.filterForm.patchValue({ pageSize: size }); fixture.componentInstance.applyFilters();
+      const requests = flushPages();
+      expect(requests).toHaveLength(statuses.length);
+      expect(requests.every(request => request.request.params.get('pageSize') === String(size))).toBe(true);
+    }
+  });
+
   it('opens the same order from the name and menu while retaining cancellation for active orders', () => {
     const fixture = create([card('InProgress')]);
     const article = fixture.nativeElement.querySelector('[data-card-id="InProgress"]') as HTMLElement;

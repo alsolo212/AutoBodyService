@@ -27,4 +27,7 @@
       </li>
     }</ol>
   }
+  @if (!notifications.loading() && !notifications.error() && maxPage() > 1) {
+    <nav class="inbox__pagination" aria-label="Сторінки сповіщень"><button class="button button--secondary" type="button" [disabled]="notifications.inboxPage() <= 1" (click)="changePage(-1)">← Попередні</button><span>Стор. {{ notifications.inboxPage() }} / {{ maxPage() }}</span><button class="button button--secondary" type="button" [disabled]="notifications.inboxPage() >= maxPage()" (click)="changePage(1)">Наступні →</button></nav>
+  }
 </section>

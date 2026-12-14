@@ -18,7 +18,7 @@
       <div class="field"><label class="field__label" for="to">Огляд до</label><input class="field__input" id="to" type="date" formControlName="to" /></div>
       <div class="field"><label class="field__label" for="sort">Сортувати за</label><select class="field__input" id="sort" formControlName="sort"><option value="inspection">Часом огляду</option><option value="created">Датою запису</option><option value="customer">Клієнтом</option></select></div>
       <div class="field"><label class="field__label" for="direction">Порядок</label><select class="field__input" id="direction" formControlName="direction"><option value="asc">За зростанням</option><option value="desc">За спаданням</option></select></div>
-      <div class="field"><label class="field__label" for="page-size">На сторінці</label><select class="field__input" id="page-size" formControlName="pageSize"><option [ngValue]="5">5</option><option [ngValue]="10">10</option><option [ngValue]="25">25</option></select></div>
+      <div class="field"><label class="field__label" for="page-size">На сторінці</label><select class="field__input" id="page-size" formControlName="pageSize"><option [ngValue]="5">5</option><option [ngValue]="10">10</option><option [ngValue]="15">15</option><option [ngValue]="20">20</option><option [ngValue]="25">25</option></select></div>
       <p class="field__hint terminal-sort-hint">Завершені та скасовані замовлення показано від найновіших за датою зміни статусу.</p>
       </div>
     </form>

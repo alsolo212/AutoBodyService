@@ -107,3 +107,38 @@ test('the bell and inbox distinguish equally timed notifications by the authoriz
   await page.locator('app-notification-bell > details > summary').click();
   await expect(page.locator('.bell__vehicle')).toHaveText(['Toyota Corolla · №aaaaaaaa', 'Toyota Corolla · №bbbbbbbb']);
 });
+
+test('history pages and unread counts stay independent from the recent bell', async ({ page }) => {
+  const items = Array.from({ length: 32 }, (_, i) => ({ id: `item-${i}`, type: 'Test', title: `Подія ${i}`, message: 'Повідомлення', createdAtUtc: new Date(Date.UTC(2030, 0, 31, 12, -i)).toISOString(), readAtUtc: i < 10 ? '2030-02-01T00:00:00Z' : null as string | null, link: null }));
+  await page.route('**/api/**', async route => {
+    const request = route.request(); const url = new URL(request.url());
+    if (url.pathname === '/api/auth/session') return route.fulfill({ json: { name: 'Тест', phone: '+380000000000', roles: ['User'], mustChangePassword: false } });
+    if (url.pathname === '/api/auth/antiforgery') return route.fulfill({ status: 204 });
+    if (url.pathname === '/api/notifications/read-all') { items.forEach(item => item.readAtUtc = '2030-02-01T00:00:00Z'); return route.fulfill({ status: 204 }); }
+    if (url.pathname === '/api/notifications') {
+      const filtered = url.searchParams.get('unread') === 'true' ? items.filter(item => !item.readAtUtc) : items;
+      const pageNumber = Number(url.searchParams.get('page') || 1); const size = Number(url.searchParams.get('pageSize') || 15);
+      return route.fulfill({ headers: { 'X-Total-Count': String(filtered.length), 'X-Unread-Count': String(items.filter(item => !item.readAtUtc).length) }, json: filtered.slice((pageNumber - 1) * size, pageNumber * size) });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.setViewportSize({ width: 320, height: 800 }); await page.goto('/account/notifications');
+  const bell = page.locator('app-notification-bell > details > summary');
+  await expect(bell).toHaveAttribute('aria-label', /непрочитаних: 22/);
+  await expect(page.locator('.inbox__item')).toHaveCount(15);
+  await expect(page.locator('.inbox__item').first()).toContainText('Подія 0');
+  await page.getByRole('button', { name: 'Наступні →' }).click();
+  await expect(page.locator('.inbox__item').first()).toContainText('Подія 15');
+  await expect(page.getByText('Стор. 2 / 3')).toBeVisible();
+  await bell.click(); await expect(page.locator('.bell__item').first()).toContainText('Подія 0'); await bell.click();
+  await page.getByRole('button', { name: /Непрочитані/ }).click();
+  await expect(page.locator('.inbox__item')).toHaveCount(15);
+  await expect(page.locator('.inbox__item').first()).toContainText('Подія 10');
+  await page.getByRole('button', { name: 'Наступні →' }).click();
+  await expect(page.locator('.inbox__item')).toHaveCount(7);
+  await expect(page.locator('.inbox__item').first()).toContainText('Подія 25');
+  await page.getByRole('button', { name: 'Позначити всі прочитаними' }).click();
+  await expect(page.getByText('Непрочитаних сповіщень немає.')).toBeVisible();
+  await expect(bell).toHaveAttribute('aria-label', /непрочитаних: 0/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

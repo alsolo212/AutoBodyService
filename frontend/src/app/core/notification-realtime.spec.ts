@@ -46,6 +46,24 @@ describe('NotificationRealtime', () => {
     http.expectOne('/api/notifications').flush([item('older', '2030-01-01T00:00:00Z'), item('newer', '2030-01-02T00:00:00Z')]);
     expect(service.history()).toHaveLength(2);
   });
+  it('loads a bounded inbox page while keeping recent notifications and the global unread count', async () => {
+    await signIn(); service.openInbox();
+    http.expectOne('/api/notifications').flush([item('latest', '2030-01-03T00:00:00Z')], { headers: { 'X-Total-Count': '32', 'X-Unread-Count': '22' } });
+    expect(service.inboxTotal()).toBe(32); expect(service.unreadCount()).toBe(22);
+    service.showInboxPage(2, false);
+    http.expectOne('/api/notifications').flush([item('latest', '2030-01-03T00:00:00Z')], { headers: { 'X-Total-Count': '32', 'X-Unread-Count': '22' } });
+    const older = http.expectOne(req => req.url === '/api/notifications' && req.params.get('page') === '2');
+    expect(older.request.params.get('pageSize')).toBe('15');
+    older.flush([item('older', '2030-01-01T00:00:00Z')], { headers: { 'X-Total-Count': '32', 'X-Unread-Count': '22' } });
+    expect(service.history().map(x => x.id)).toEqual(['latest']);
+    expect(service.inboxItems().map(x => x.id)).toEqual(['older']);
+    expect(service.unreadCount()).toBe(22);
+    service.showInboxPage(1, true);
+    http.expectOne('/api/notifications').flush([item('latest', '2030-01-03T00:00:00Z')], { headers: { 'X-Total-Count': '32', 'X-Unread-Count': '22' } });
+    http.expectOne(req => req.url === '/api/notifications' && req.params.get('unread') === 'true').flush([item('unread', '2030-01-02T00:00:00Z')], { headers: { 'X-Total-Count': '22', 'X-Unread-Count': '22' } });
+    expect(service.inboxTotal()).toBe(22); expect(service.inboxItems()[0].id).toBe('unread');
+    service.closeInbox();
+  });
   it('revalidates on reconnect and performs a single REST catch-up', async () => {
     await signIn(); const hub = mock.connections[0];
     hub.handlers['reconnecting'](); http.expectOne('/api/auth/session').flush(user);
