@@ -45,7 +45,7 @@ describe('administrative board', () => {
     component.dropped({ previousContainer: source, container: target, item: drag, isPointerOverContainer: true } as unknown as Parameters<AppointmentsBoard['dropped']>[0]);
   }
 
-  it('loads separate status pages and displays plan and terminal read-only cards', () => {
+  it('loads separate status pages and offers view-only menus on terminal cards', () => {
     const ready = { ...card('Scheduled'), repairPlan: { agreedPriceExact: '200', currency: 'UAH', plannedStartUtc: '2026-01-01T10:00:00Z', estimatedFinishUtc: '2026-01-02T10:00:00Z' } };
     const fixture = create([ready, card('Completed'), card('Cancelled')]);
     expect(fixture.componentInstance.columns().map(c => c.status)).toEqual(statuses);
@@ -53,8 +53,34 @@ describe('administrative board', () => {
     for (const s of ['Очікує огляду', 'Заплановано', 'У роботі', 'Очікує оплати', 'Завершено', 'Скасовано', 'Клієнт', 'TEST-42', '₴', '12:00']) expect(text).toContain(s);
     for (const status of ['Completed', 'Cancelled']) {
       const article = fixture.nativeElement.querySelector(`[data-card-id="${status}"]`) as HTMLElement;
-      expect(article.querySelector('button')).toBeNull(); expect(article.querySelector('summary')).toBeNull();
+      expect(article.querySelector('button')).toBeNull();
+      const menu = article.querySelector('details')!;
+      expect(menu.querySelector('a')?.textContent).toContain('Перегляд');
+      expect(menu.querySelector('a')?.getAttribute('href')).toBe(`/admin/appointments/${status}`);
     }
+  });
+
+  it('opens the same order from the name and menu while retaining cancellation for active orders', () => {
+    const fixture = create([card('InProgress')]);
+    const article = fixture.nativeElement.querySelector('[data-card-id="InProgress"]') as HTMLElement;
+    const title = article.querySelector('h3 a')!;
+    const view = article.querySelector('.card-menu a')!;
+    expect(view.textContent).toContain('Перегляд');
+    expect(view.getAttribute('href')).toBe(title.getAttribute('href'));
+    expect(article.querySelector('.card-menu button')?.textContent).toContain('Скасувати');
+  });
+
+  it('closes an open card menu on an outside pointer or Escape', () => {
+    const fixture = create([card('InProgress')]);
+    const menu = fixture.nativeElement.querySelector('.card-menu') as HTMLDetailsElement;
+    menu.open = true;
+    fixture.nativeElement.querySelector('.board-main > h1').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(menu.open).toBe(false);
+    menu.open = true;
+    const summary = menu.querySelector('summary')!; summary.focus();
+    summary.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(menu.open).toBe(false);
+    expect(document.activeElement).toBe(summary);
   });
 
   it('allows drag to adjacent stages while excluding cancellation and skipped stages', () => {
@@ -167,7 +193,7 @@ describe('administrative board', () => {
     expect(waiting.textContent).toContain('Огляд:'); expect(waiting.querySelector('.registration')).toBeNull();
     expect(planned.textContent).not.toContain('Огляд:'); expect(planned.textContent).toContain('01.01.2026 — 02.01.2026');
     expect(stopped.querySelector('.registration')).toBeNull(); expect(stopped.textContent).not.toContain('Огляд:'); expect(stopped.querySelector('.plan')).toBeNull();
-    expect(Array.from(planned.children).map(item => item.className)).toEqual(['card-top', 'card-heading', 'client', 'plan', 'button button--secondary card-action']);
+    expect(Array.from(planned.children).map(item => item.className)).toEqual(['card-top', 'card-heading', 'plan', 'button button--secondary card-action']);
   });
 
   it('shows a registration number only when present and routes both start actions to number entry', () => {

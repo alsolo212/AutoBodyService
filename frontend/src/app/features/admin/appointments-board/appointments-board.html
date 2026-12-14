@@ -37,10 +37,15 @@
                 @for (card of column.items; track card.id) {
                   <article class="card" [class.card--paused]="card.status === 'Paused'" cdkDrag [cdkDragData]="card" [cdkDragDisabled]="(!next(card.status) && !previous(card.status)) || saving()" [attr.data-card-id]="card.id">
                     @if (card.registrationNumber || next(card.status) || previous(card.status)) { <div class="card-top">@if (card.registrationNumber) { <span class="registration vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + card.registrationNumber"><span class="vehicle-plate__number">{{ card.registrationNumber }}</span></span> }@if (next(card.status) || previous(card.status)) { <span class="drag-handle" cdkDragHandle aria-hidden="true" [title]="card.status === 'Paused' ? 'Перетягніть для відновлення або повернення етапу' : 'Перетягніть до сусіднього етапу'">⠿</span> }</div> }
-                    <div class="card-heading"><h3><a [routerLink]="['/admin/appointments', card.id]">{{ card.make }} {{ card.model }}</a></h3>@if (canCancel(card.status)) { <details class="card-menu"><summary [attr.aria-label]="'Дії: ' + card.make + ' ' + card.model">⋯</summary><button type="button" [disabled]="saving() || loading()" (click)="cancel(card)">Скасувати</button></details> }</div>
+                    <div class="card-heading">
+                      <h3><a [routerLink]="['/admin/appointments', card.id]">{{ card.make }} {{ card.model }}</a></h3>
+                      <p class="client">{{ card.customerName }}</p>
+                      <details #cardMenu class="card-menu"><summary [attr.aria-label]="'Дії: ' + card.make + ' ' + card.model">⋯</summary>
+                        <div class="card-menu__items"><a [routerLink]="['/admin/appointments', card.id]" (click)="cardMenu.open = false">Перегляд</a>@if (canCancel(card.status)) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; cancel(card)">Скасувати</button> }</div>
+                      </details>
+                    </div>
                     @if (card.status === 'Paused') { <p class="paused-label">Призупинено</p> }
                     @if (card.dateConflict) { <p class="conflict-label">Конфлікт дати</p> }
-                    <p class="client">{{ card.customerName }}</p>
                     @if (card.status === 'AwaitingInspection') { <p class="meta">Огляд: <time [attr.datetime]="card.inspectionStartUtc">{{ format(card.inspectionStartUtc) }}</time></p> }
                     @if (card.repairPlan; as plan) { <p class="plan">{{ price(plan.agreedPriceExact, plan.currency) }}<br /><span>{{ repairDate(plan.plannedStartUtc, !!plan.calendarDatesOnly) }} — {{ repairDate(plan.estimatedFinishUtc, !!plan.calendarDatesOnly) }}</span></p> }
                     @if (next(card.status); as target) { <button class="button button--secondary card-action" type="button" [disabled]="saving() || loading()" (click)="advance(card)">{{ card.status === 'Paused' ? 'Відновити роботу' : 'Перевести: ' + statusLabel(target) }}</button> }

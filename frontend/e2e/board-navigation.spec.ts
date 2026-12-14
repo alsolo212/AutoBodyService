@@ -42,6 +42,28 @@ test('dashboard status links open the matching board column', async ({ page }) =
   }
 });
 
+test('order card has compact customer spacing and a dismissible view menu', async ({ page }) => {
+  await setup(page); await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/admin/appointments');
+  const card = page.locator(`[data-card-id="${id}"]`);
+  const title = card.locator('h3 a'); const customer = card.locator('.client');
+  await expect(title).toBeVisible();
+  const titleBox = (await title.boundingBox())!; const customerBox = (await customer.boundingBox())!;
+  expect(customerBox.y - (titleBox.y + titleBox.height)).toBeGreaterThanOrEqual(0);
+  expect(customerBox.y - (titleBox.y + titleBox.height)).toBeLessThan(8);
+  const summary = card.getByLabel('Дії: Тест Авто');
+  const menu = card.locator('details');
+  await summary.click();
+  await expect(menu.getByRole('link', { name: 'Перегляд' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Скасувати' })).toBeVisible();
+  await page.keyboard.press('Escape'); await expect(menu).not.toHaveAttribute('open');
+  await expect(summary).toBeFocused();
+  await summary.click(); await page.getByRole('heading', { name: 'Замовлення', exact: true }).click();
+  await expect(menu).not.toHaveAttribute('open');
+  await summary.click(); await menu.getByRole('link', { name: 'Перегляд' }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/appointments/${id}$`));
+});
+
 test('dragging a working order back confirms the reason before changing its status', async ({ page }) => {
   await setup(page);
   let status = 'InProgress'; let correction: unknown = null;

@@ -25,6 +25,7 @@ const predecessor: Partial<Record<AppointmentStatus, AppointmentStatus>> = {
 const emptyColumns = (): Column[] => statuses.map(status => ({ status, page: 1, total: 0, items: [], filtered: false }));
 
 @Component({ selector: 'app-appointments-board', imports: [AdminShell, RouterLink, ReactiveFormsModule, CdkDropListGroup, CdkDropList, CdkDrag, CdkDragHandle, ConfirmDialog],
+  host: { '(document:pointerdown)': 'closeMenusOutside($event)', '(document:keydown.escape)': 'closeMenusOnEscape()' },
   templateUrl: './appointments-board.html', styleUrl: './appointments-board.scss' })
 export class AppointmentsBoard {
   private readonly api = inject(AdminAppointmentApi);
@@ -33,6 +34,7 @@ export class AppointmentsBoard {
   private readonly boardState = inject(BoardState);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly transitionDialog = viewChild<ConfirmDialog>('transitionDialog');
   private readonly rollbackDialog = viewChild.required<ElementRef<HTMLDialogElement>>('rollbackDialog');
   private readonly fb = inject(NonNullableFormBuilder);
@@ -119,6 +121,17 @@ export class AppointmentsBoard {
     this.reload();
   }
   next(status: AppointmentStatus): AppointmentStatus | null { return successor[status] ?? null; }
+  closeMenusOutside(event: Event) {
+    for (const menu of this.host.nativeElement.querySelectorAll<HTMLDetailsElement>('.card-menu[open]'))
+      if (!event.composedPath().includes(menu)) menu.open = false;
+  }
+  closeMenusOnEscape() {
+    for (const menu of this.host.nativeElement.querySelectorAll<HTMLDetailsElement>('.card-menu[open]')) {
+      const restoreFocus = menu.contains(this.document.activeElement);
+      menu.open = false;
+      if (restoreFocus) menu.querySelector<HTMLElement>('summary')?.focus();
+    }
+  }
   previous(status: AppointmentStatus): AppointmentStatus | null { return predecessor[status] ?? null; }
   canCancel(status: AppointmentStatus) { return status === 'AwaitingInspection' || status === 'Scheduled' || status === 'InProgress' || status === 'Paused'; }
   readonly canEnter = (drag: CdkDrag<AdminBoardCard>, drop: CdkDropList<Column>) =>
