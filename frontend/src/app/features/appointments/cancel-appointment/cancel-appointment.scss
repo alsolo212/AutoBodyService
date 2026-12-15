@@ -5,5 +5,5 @@
 .actions__menu { position: absolute; z-index: 10; top: calc(100% + .4rem); right: 0; min-width: 12rem; max-width: min(15rem, 80vw); padding: .3rem; border: 1px solid #cbd4cb; border-radius: .5rem; background: white; box-shadow: 0 .4rem 1rem #15231826; }
 .actions__menu a, .actions__menu button { display: block; width: 100%; padding: .65rem .7rem; border: 0; border-radius: .3rem; background: transparent; color: var(--ink); font: inherit; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
 .actions__menu a:hover, .actions__menu button:hover { background: #f1f4ed; }
-.actions__menu button { color: var(--danger); }
+.actions__menu .actions__cancel { color: var(--danger); }
 .field__error { margin-top: .5rem; }

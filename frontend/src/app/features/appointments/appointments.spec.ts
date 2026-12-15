@@ -57,7 +57,7 @@ describe('personal appointments pages', () => {
     expect(cards[0].textContent).toContain('Скасувати запис');
     expect(cards[1].textContent).toContain('Узгоджена вартість');
     expect(cards[1].textContent).toContain('01.07.2026');
-    expect(cards[1].textContent).not.toContain('Дата та час огляду');
+    expect(cards[1].textContent).not.toContain('Час огляду');
     expect(cards[1].textContent).not.toContain('11:00');
     expect(cards[2].textContent).toContain('Орієнтовне відновлення');
     expect(cards[2].textContent).toContain('20.12.2026');
@@ -70,13 +70,37 @@ describe('personal appointments pages', () => {
     expect(cards[6].textContent).toContain('0,00 ₴');
     expect(cards[7].textContent).toContain('Планові терміни');
     expect(cards[7].textContent).not.toContain('Запланований огляд');
-    expect(cards[8].textContent).toContain('Дата та час огляду');
+    expect(cards[8].textContent).toContain('Час огляду');
+    expect(cards[8].textContent).toContain('Дата огляду');
     expect(cards[8].textContent).toContain('Планові терміни');
+    expect(cards[0].querySelector('.card-vehicle .vehicle-plate')).not.toBeNull();
+    expect(cards[0].querySelector('.card-badges .vehicle-plate')).toBeNull();
+    expect(cards[2].querySelector('.card-badges .pause-return')?.textContent).toContain('20.12.2026');
     for (const card of cards) {
       expect(card.querySelector('summary')).not.toBeNull();
       expect(card.querySelector('a')?.textContent).toContain('Переглянути');
       expect(card.textContent).not.toContain('*************4352');
     }
+  });
+  it('loads the current service phone on request and supports retry', () => {
+    const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
+    http.expectOne('/api/health').flush({ status: 'Healthy' });
+    http.expectOne('/api/appointments/my?category=active').flush([summary]); fixture.detectChanges();
+    http.expectNone('/api/public/contacts');
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="service-contact-title"]') as HTMLDialogElement;
+    dialog.showModal = vi.fn();
+    const contactButton = Array.from(fixture.nativeElement.querySelectorAll('.actions__menu button') as NodeListOf<HTMLButtonElement>)
+      .find(button => button.textContent?.includes('Зв’язатися з сервісом'))!;
+    contactButton.click(); fixture.detectChanges();
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    http.expectOne('/api/public/contacts').flush(null, { status: 503, statusText: 'Unavailable' }); fixture.detectChanges();
+    expect(dialog.textContent).toContain('Контактні дані тимчасово недоступні');
+    dialog.querySelector<HTMLButtonElement>('app-public-contacts button')!.click();
+    http.expectOne('/api/public/contacts').flush({ phone: '+380000000000', address: 'Адреса', workingHours: 'Години' }); fixture.detectChanges();
+    expect(dialog.querySelector('a')?.getAttribute('href')).toBe('tel:+380000000000');
+    expect(dialog.textContent).not.toContain('Адреса');
+    fixture.componentInstance.contactClosed(); fixture.detectChanges();
+    expect(dialog.querySelector('app-public-contacts')).toBeNull();
   });
   it('refreshes the selected list after cancellation', () => {
     const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();

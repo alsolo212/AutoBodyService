@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subject, catchError, of, startWith, switchMap, tap } from 'rxjs';
@@ -6,9 +6,10 @@ import { ApiStatus } from '../../../core/api-status/api-status';
 import { CancelAppointment } from '../cancel-appointment/cancel-appointment';
 import { AccountShell } from '../account-shell/account-shell';
 import { AppointmentCategory, AppointmentSummary, AppointmentsApi, kyivTime, price, statusLabel } from '../appointments-api';
+import { PublicContacts } from '../../../shared/public-contacts/public-contacts';
 const numericDate = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric' });
 
-@Component({ selector: 'app-appointment-list', imports: [RouterLink, AccountShell, ApiStatus, CancelAppointment], templateUrl: './appointment-list.html', styleUrl: './appointment-list.scss' })
+@Component({ selector: 'app-appointment-list', imports: [RouterLink, AccountShell, ApiStatus, CancelAppointment, PublicContacts], templateUrl: './appointment-list.html', styleUrl: './appointment-list.scss' })
 export class AppointmentList {
   private readonly api = inject(AppointmentsApi);
   private readonly destroyRef = inject(DestroyRef);
@@ -18,7 +19,10 @@ export class AppointmentList {
   readonly loading = signal(true);
   readonly error = signal(false);
   readonly message = signal('');
-  readonly statusLabel = statusLabel; readonly price = price;
+  readonly contactOpen = signal(false);
+  private readonly contactDialog = viewChild.required<ElementRef<HTMLDialogElement>>('contactDialog');
+  private contactOpener: HTMLElement | null = null;
+  readonly statusLabel = statusLabel; readonly price = price; readonly kyivTime = kyivTime;
   date(value: string, withTime = false): string { return `${numericDate.format(new Date(value))}${withTime ? ` · ${kyivTime(value)}` : ''}`; }
   pauseDate(value: string): string { const [year, month, day] = value.split('-'); return `${day}.${month}.${year}`; }
   readonly filters: { value: AppointmentCategory; label: string }[] = [{ value: 'active', label: 'Активні' }, { value: 'completed', label: 'Завершені' }, { value: 'cancelled', label: 'Скасовані' }, { value: 'all', label: 'Усі' }];
@@ -28,5 +32,8 @@ export class AppointmentList {
       takeUntilDestroyed(this.destroyRef)).subscribe(items => { if (items) this.items.set(items); this.loading.set(false); });
   }
   onCancelled() { this.message.set('Запис скасовано. За потреби ви можете створити новий запис.'); this.select(this.category(), true); }
+  openContact(opener: HTMLElement | null) { this.contactOpener = opener; this.contactOpen.set(true); this.contactDialog().nativeElement.showModal(); }
+  closeContact() { this.contactDialog().nativeElement.close(); }
+  contactClosed() { this.contactOpen.set(false); if (this.contactOpener?.isConnected) this.contactOpener.focus(); this.contactOpener = null; }
   select(category: AppointmentCategory, keepMessage = false) { if (!keepMessage) this.message.set(''); this.category.set(category); this.requests.next(category); }
 }

@@ -13,6 +13,7 @@ async function setup(page: Page) {
       { ...item, id: 'four', status: 'Cancelled', registrationNumber: null },
     ] });
     if (url.pathname === '/api/health') return route.fulfill({ json: { status: 'Healthy' } });
+    if (url.pathname === '/api/public/contacts') return route.fulfill({ json: { phone: '+380000000000', address: null, workingHours: null } });
     return route.fulfill({ json: [] });
   });
   await page.goto('/account/appointments');
@@ -28,7 +29,8 @@ for (const width of [320, 1440]) {
     await expect(cards.nth(0)).toContainText('AA 1234 BB');
     await expect(cards.nth(0)).not.toContainText('4352');
     await expect(cards.nth(1)).toContainText('5 000,00');
-    await expect(cards.nth(1)).not.toContainText('Дата та час огляду');
+    await expect(cards.nth(0).locator('dt')).toHaveText(['Час огляду', 'Дата огляду']);
+    await expect(cards.nth(1)).not.toContainText('Час огляду');
     await expect(cards.nth(2)).toContainText('15.01.2099');
     await expect(cards.nth(3)).toContainText('Запланований огляд');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -43,6 +45,13 @@ for (const width of [320, 1440]) {
     await cards.nth(1).locator('summary').click();
     await expect(cards.nth(1).getByRole('link', { name: 'Переглянути' })).toBeVisible();
     await expect(cards.nth(1).getByRole('button', { name: 'Скасувати запис' })).toHaveCount(0);
+    await cards.nth(1).getByRole('button', { name: 'Зв’язатися з сервісом' }).click();
+    const contact = page.getByRole('dialog', { name: 'Зв’язатися з сервісом' });
+    await expect(contact).toBeVisible();
+    await expect(contact.getByRole('link', { name: '+380000000000' })).toHaveAttribute('href', 'tel:+380000000000');
+    await contact.getByRole('button', { name: 'Закрити' }).click();
+    await expect(cards.nth(1).locator('summary')).toBeFocused();
+    await cards.nth(1).locator('summary').click();
     await page.keyboard.press('Escape');
     await expect(cards.nth(1).locator('details.actions')).not.toHaveAttribute('open');
   });

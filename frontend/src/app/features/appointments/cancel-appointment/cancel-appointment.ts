@@ -16,6 +16,7 @@ export class CancelAppointment {
   readonly vehicle = input('');
   readonly showView = input(false);
   readonly cancelled = output<void>();
+  readonly contactRequested = output<HTMLElement | null>();
   readonly saving = signal(false);
   readonly error = signal('');
   private readonly api = inject(AppointmentsApi);
@@ -39,6 +40,7 @@ export class CancelAppointment {
     });
   }
   open() { this.error.set(''); this.dialog().open(); }
+  requestContact(menu: HTMLDetailsElement) { menu.open = false; this.contactRequested.emit(menu.querySelector('summary')); }
   @HostListener('document:click', ['$event'])
   closeOnOutsideClick(event: MouseEvent) {
     if (!this.element.nativeElement.contains(event.target as Node)) this.closeMenu();

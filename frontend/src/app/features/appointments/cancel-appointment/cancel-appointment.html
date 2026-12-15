@@ -3,7 +3,8 @@
     <summary [attr.aria-label]="'Дії із записом' + (vehicle() ? ': ' + vehicle() : '')" title="Дії із записом">⋯</summary>
     <div class="actions__menu">
       @if (showView()) { <a [routerLink]="['/account/appointments', id()]" (click)="menu.open = false">Переглянути</a> }
-      @if (available()) { <button type="button" (click)="menu.open = false; open()" [disabled]="saving()">Скасувати запис</button> }
+      @if (showView()) { <button type="button" (click)="requestContact(menu)">Зв’язатися з сервісом</button> }
+      @if (available()) { <button class="actions__cancel" type="button" (click)="menu.open = false; open()" [disabled]="saving()">Скасувати запис</button> }
     </div>
   </details>
 }

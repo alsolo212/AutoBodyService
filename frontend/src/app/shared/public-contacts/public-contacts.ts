@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { API_BASE_URL } from '../../core/api-config';
 
 interface PublicContactsData { phone: string | null; address: string | null; workingHours: string | null; }
@@ -14,13 +14,16 @@ interface PublicContactsData { phone: string | null; address: string | null; wor
     } @else if (contacts(); as info) {
       @if (info.phone) { <p>Телефон: <a [href]="'tel:' + info.phone">{{ info.phone }}</a></p> }
       @else { <p>Контактний телефон СТО ще не налаштовано. Зверніться до персоналу СТО особисто.</p> }
-      @if (info.address) { <p>Адреса: {{ info.address }}</p> }
-      @if (info.workingHours) { <p>Години роботи: {{ info.workingHours }}</p> }
+      @if (!phoneOnly()) {
+        @if (info.address) { <p>Адреса: {{ info.address }}</p> }
+        @if (info.workingHours) { <p>Години роботи: {{ info.workingHours }}</p> }
+      }
     }
   `,
   styles: `:host { display: block; overflow-wrap: anywhere; } a { color: inherit; text-decoration: underline; } button { cursor: pointer; font: inherit; }`,
 })
 export class PublicContacts {
+  readonly phoneOnly = input(false);
   private readonly http = inject(HttpClient);
   readonly contacts = signal<PublicContactsData | null>(null);
   readonly loading = signal(true);

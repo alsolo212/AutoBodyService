@@ -18,28 +18,36 @@
       @for (item of items(); track item.id) {
         <article class="profile-panel card">
           <div class="card-heading">
-            <h2>{{ item.make }} {{ item.model }}</h2>
-            <app-cancel-appointment [id]="item.id" [status]="item.status" [inspectionStartUtc]="item.inspectionStartUtc" [isOwn]="true" [vehicle]="item.make + ' ' + item.model" [showView]="true" (cancelled)="onCancelled()" />
+            <div class="card-vehicle">
+              <h2>{{ item.make }} {{ item.model }}</h2>
+              @if (item.registrationNumber) { <span class="vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + item.registrationNumber"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span> }
+            </div>
+            <app-cancel-appointment [id]="item.id" [status]="item.status" [inspectionStartUtc]="item.inspectionStartUtc" [isOwn]="true" [vehicle]="item.make + ' ' + item.model" [showView]="true" (cancelled)="onCancelled()" (contactRequested)="openContact($event)" />
           </div>
           <div class="card-badges">
             <span class="status" [class.status--paused]="item.status === 'Paused'" [class.status--cancelled]="item.status === 'Cancelled'">{{ statusLabel(item.status) }}</span>
-            @if (item.registrationNumber) { <span class="vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + item.registrationNumber"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span> }
+            @if (item.status === 'Paused' && item.pauseExpectedReturn) { <span class="pause-return">Орієнтовне відновлення: {{ pauseDate(item.pauseExpectedReturn) }}</span> }
           </div>
           <dl>
-            @if (item.status === 'AwaitingInspection' || (item.status === 'Cancelled' && !item.repairPlan)) {
-              <div><dt>{{ item.status === 'Cancelled' ? 'Запланований огляд' : 'Дата та час огляду' }}</dt><dd>{{ date(item.inspectionStartUtc, true) }}</dd></div>
+            @if (item.status === 'AwaitingInspection') {
+              <div><dt>Час огляду</dt><dd>{{ kyivTime(item.inspectionStartUtc) }}</dd></div>
+              <div><dt>Дата огляду</dt><dd>{{ date(item.inspectionStartUtc) }}</dd></div>
+            } @else if (item.status === 'Cancelled' && !item.repairPlan) {
+              <div><dt>Запланований огляд</dt><dd>{{ date(item.inspectionStartUtc, true) }}</dd></div>
             }
             @if (item.repairPlan; as plan) {
               <div><dt>Узгоджена вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
               <div><dt>Планові терміни</dt><dd>{{ date(plan.plannedStartUtc, !plan.calendarDatesOnly) }} — {{ date(plan.estimatedFinishUtc, !plan.calendarDatesOnly) }}</dd></div>
-            }
-            @if (item.status === 'Paused' && item.pauseExpectedReturn) {
-              <div><dt>Орієнтовне відновлення</dt><dd>{{ pauseDate(item.pauseExpectedReturn) }}</dd></div>
             }
           </dl>
         </article>
       }
     </div>
   }
+  <dialog #contactDialog class="confirm-dialog" aria-labelledby="service-contact-title" (close)="contactClosed()">
+    <h2 id="service-contact-title">Зв’язатися з сервісом</h2>
+    @if (contactOpen()) { <app-public-contacts [phoneOnly]="true" /> }
+    <div class="dialog-actions"><button class="button button--secondary" type="button" (click)="closeContact()">Закрити</button></div>
+  </dialog>
   <app-api-status />
 </app-account-shell>
