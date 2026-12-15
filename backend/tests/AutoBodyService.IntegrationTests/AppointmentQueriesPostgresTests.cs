@@ -99,6 +99,38 @@ public sealed class AppointmentQueriesPostgresTests(PostgresIdentityFixture fixt
     }
 
     [PostgresFact]
+    public async Task MyListReturnsOwnerPlateAndOnlyActivePauseReturnDate()
+    {
+        var owner = await CreateUser(ApplicationRoles.User, "Owner");
+        var other = await CreateUser(ApplicationRoles.User, "Other");
+        var paused = await AddAppointment(owner.Id, AppointmentStatus.Paused);
+        var scheduled = await AddAppointment(owner.Id, AppointmentStatus.Scheduled);
+        await AddAppointment(other.Id, AppointmentStatus.Paused);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var appointment = await db.Appointments.SingleAsync(a => a.Id == paused);
+            appointment.SetRegistrationNumber("AA 1234 BB");
+            db.RepairPauses.Add(new RepairPause(paused, "Internal reason", 5, true, new DateOnly(2040, 2, 10), owner.Id, DateTimeOffset.UtcNow));
+            var ended = new RepairPause(scheduled, "Old reason", 3, false, new DateOnly(2040, 2, 1), owner.Id, DateTimeOffset.UtcNow);
+            ended.End(owner.Id, DateTimeOffset.UtcNow.AddSeconds(1));
+            db.RepairPauses.Add(ended);
+            await db.SaveChangesAsync();
+        }
+        using var client = Client(); await SignIn(client, owner.Phone);
+        using var response = await client.GetAsync("/api/appointments/my");
+        var items = (await Read(response)).EnumerateArray().ToArray();
+        Assert.Equal(2, items.Length);
+        var item = Assert.Single(items, x => x.GetProperty("id").GetGuid() == paused);
+        Assert.Equal("AA 1234 BB", item.GetProperty("registrationNumber").GetString());
+        Assert.Equal("2040-02-15", item.GetProperty("pauseExpectedReturn").GetString());
+        Assert.False(item.TryGetProperty("reason", out _));
+        var unpaused = Assert.Single(items, x => x.GetProperty("id").GetGuid() == scheduled);
+        Assert.Equal(JsonValueKind.Null, unpaused.GetProperty("registrationNumber").ValueKind);
+        Assert.Equal(JsonValueKind.Null, unpaused.GetProperty("pauseExpectedReturn").ValueKind);
+    }
+
+    [PostgresFact]
     public async Task OwnerDetailsHideAdministrativeFieldsAndForeignIdReturnsNotFound()
     {
         var owner = await CreateUser(ApplicationRoles.User, "Owner"); var other = await CreateUser(ApplicationRoles.User, "Other");

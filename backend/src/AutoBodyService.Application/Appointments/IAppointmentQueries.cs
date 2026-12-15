@@ -7,7 +7,8 @@ public enum AppointmentCategory { Active, Completed, Cancelled }
 
 /// <summary>Customer-safe overview of an appointment.</summary>
 public sealed record AppointmentSummary(Guid Id, string Make, string Model, string? MaskedVin,
-    DateTimeOffset InspectionStartUtc, AppointmentStatus Status, AgreedRepairDetails? RepairPlan);
+    DateTimeOffset InspectionStartUtc, AppointmentStatus Status, AgreedRepairDetails? RepairPlan,
+    string? RegistrationNumber = null, DateOnly? PauseExpectedReturn = null);
 /// <summary>Price and dates agreed after inspection.</summary>
 public sealed record AgreedRepairDetails(decimal AgreedPrice, string Currency, DateTimeOffset PlannedStartUtc, DateTimeOffset EstimatedFinishUtc, bool CalendarDatesOnly = false)
 {

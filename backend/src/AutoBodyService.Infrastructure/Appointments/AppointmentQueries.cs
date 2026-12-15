@@ -18,9 +18,12 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
             _ => query
         };
         var rows = await query.OrderByDescending(a => a.InspectionStartUtc).ThenBy(a => a.Id)
-            .Select(a => new { a.Id, a.Make, a.Model, a.Vin, a.InspectionStartUtc, a.Status,
+            .Select(a => new { a.Id, a.Make, a.Model, a.Vin, a.RegistrationNumber, a.InspectionStartUtc, a.Status,
+                PauseExpectedReturn = a.Status == AppointmentStatus.Paused
+                    ? db.RepairPauses.Where(p => p.AppointmentId == a.Id && p.EndedAtUtc == null).Select(p => (DateOnly?)p.ExpectedReturn).FirstOrDefault()
+                    : null,
                 Plan = a.RepairPlan == null ? null : new AgreedRepairDetails(a.RepairPlan.AgreedPrice, a.RepairPlan.Currency, a.RepairPlan.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc, a.RepairPlan.CalendarDatesOnly) }).ToListAsync(cancellationToken);
-        return rows.Select(a => new AppointmentSummary(a.Id, a.Make, a.Model, a.Vin is null ? null : new string('*', 13) + a.Vin[^4..], a.InspectionStartUtc, a.Status, a.Plan)).ToArray();
+        return rows.Select(a => new AppointmentSummary(a.Id, a.Make, a.Model, a.Vin is null ? null : new string('*', 13) + a.Vin[^4..], a.InspectionStartUtc, a.Status, a.Plan, a.RegistrationNumber, a.PauseExpectedReturn)).ToArray();
     }
 
     public async Task<CustomerAppointmentDetails?> GetOwnAsync(Guid id, string userId, CancellationToken cancellationToken)

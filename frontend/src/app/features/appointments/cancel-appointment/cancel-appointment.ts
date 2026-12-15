@@ -1,23 +1,26 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { AppointmentStatus, AppointmentsApi } from '../appointments-api';
 import { kyivTime } from '../../../shared/time/kyiv-time';
 
-@Component({ selector: 'app-cancel-appointment', imports: [ConfirmDialog], templateUrl: './cancel-appointment.html', styleUrl: './cancel-appointment.scss' })
+@Component({ selector: 'app-cancel-appointment', imports: [ConfirmDialog, RouterLink], templateUrl: './cancel-appointment.html', styleUrl: './cancel-appointment.scss' })
 export class CancelAppointment {
   readonly id = input.required<string>();
   readonly status = input.required<AppointmentStatus>();
   readonly inspectionStartUtc = input.required<string>();
   readonly isOwn = input.required<boolean>();
   readonly vehicle = input('');
+  readonly showView = input(false);
   readonly cancelled = output<void>();
   readonly saving = signal(false);
   readonly error = signal('');
   private readonly api = inject(AppointmentsApi);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly element = inject(ElementRef<HTMLElement>);
   private readonly dialog = viewChild.required(ConfirmDialog);
   private readonly now = signal(Date.now());
   readonly available = computed(() => this.isOwn() && this.status() === 'AwaitingInspection' && Date.parse(this.inspectionStartUtc()) > this.now());
@@ -36,6 +39,16 @@ export class CancelAppointment {
     });
   }
   open() { this.error.set(''); this.dialog().open(); }
+  @HostListener('document:click', ['$event'])
+  closeOnOutsideClick(event: MouseEvent) {
+    if (!this.element.nativeElement.contains(event.target as Node)) this.closeMenu();
+  }
+  @HostListener('document:keydown.escape')
+  closeOnEscape() { this.closeMenu(true); }
+  private closeMenu(restoreFocus = false) {
+    const menu = this.element.nativeElement.querySelector('details.actions');
+    if (menu?.open) { menu.open = false; if (restoreFocus) menu.querySelector('summary')?.focus(); }
+  }
   confirm() {
     if (this.saving()) return;
     if (!this.isOwn() || this.status() !== 'AwaitingInspection' || Date.parse(this.inspectionStartUtc()) <= Date.now()) {

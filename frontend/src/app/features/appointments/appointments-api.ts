@@ -6,7 +6,7 @@ import { formatUah } from '../../shared/money/money';
 export type AppointmentStatus = 'AwaitingInspection' | 'Scheduled' | 'InProgress' | 'Paused' | 'AwaitingPayment' | 'Completed' | 'Cancelled';
 export type AppointmentCategory = 'all' | 'active' | 'completed' | 'cancelled';
 export interface RepairPlan { agreedPriceExact: string; currency: string; plannedStartUtc: string; estimatedFinishUtc: string; calendarDatesOnly?: boolean; }
-export interface AppointmentSummary { id: string; make: string; model: string; maskedVin: string | null; inspectionStartUtc: string; status: AppointmentStatus; repairPlan: RepairPlan | null; }
+export interface AppointmentSummary { id: string; make: string; model: string; maskedVin: string | null; registrationNumber: string | null; inspectionStartUtc: string; status: AppointmentStatus; repairPlan: RepairPlan | null; pauseExpectedReturn: string | null; }
 export interface StatusHistory { fromStatus: AppointmentStatus | null; toStatus: AppointmentStatus; changedAtUtc: string; }
 export interface Participant { name: string; specialization: string; }
 export interface PriceChange { oldPriceExact: string; newPriceExact: string; reason: string; changedAtUtc: string; }

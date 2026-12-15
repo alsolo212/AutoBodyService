@@ -23,7 +23,7 @@ describe('personal appointments pages', () => {
     expect(fixture.nativeElement.textContent).toContain('Завантажуємо записи');
     http.expectOne('/api/appointments/my?category=active').flush([summary]); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Марка Модель');
-    expect(fixture.nativeElement.textContent).toContain('*************4352');
+    expect(fixture.nativeElement.textContent).not.toContain('*************4352');
     expect(fixture.nativeElement.textContent).toContain('Очікує огляду');
     expect(fixture.nativeElement.textContent).toContain('11:00');
     const c = fixture.componentInstance;
@@ -35,6 +35,48 @@ describe('personal appointments pages', () => {
     expect(fixture.nativeElement.textContent).toContain('Не вдалося завантажити записи');
     c.select('cancelled'); http.expectOne('/api/appointments/my?category=cancelled').flush([{ ...summary, status: 'Cancelled', repairPlan: plan }]); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Скасовано'); expect(fixture.nativeElement.textContent).toContain('₴'); expect(fixture.nativeElement.textContent).toContain('Планові терміни');
+  });
+  it('shows the information relevant to each order stage, without VIN', () => {
+    const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
+    http.expectOne('/api/health').flush({ status: 'Healthy' });
+    const base = { ...summary, registrationNumber: 'AA 1234 BB', pauseExpectedReturn: null };
+    http.expectOne('/api/appointments/my?category=active').flush([
+      { ...base, id: 'waiting', inspectionStartUtc: '2099-01-01T08:00:00Z' },
+      { ...base, id: 'scheduled', status: 'Scheduled', repairPlan: { ...plan, calendarDatesOnly: true } },
+      { ...base, id: 'paused', status: 'Paused', repairPlan: plan, pauseExpectedReturn: '2026-12-20' },
+      { ...base, id: 'cancelled', status: 'Cancelled', registrationNumber: null },
+      { ...base, id: 'complete', status: 'Completed', repairPlan: plan },
+      { ...base, id: 'progress', status: 'InProgress', repairPlan: plan },
+      { ...base, id: 'payment', status: 'AwaitingPayment', repairPlan: { ...plan, agreedPriceExact: '0' } },
+      { ...base, id: 'cancelled-plan', status: 'Cancelled', repairPlan: plan },
+      { ...base, id: 'waiting-plan', status: 'AwaitingInspection', repairPlan: plan },
+    ]); fixture.detectChanges();
+    const cards = Array.from(fixture.nativeElement.querySelectorAll('article.card')) as HTMLElement[];
+    expect(cards[0].textContent).toContain('01.01.2099');
+    expect(cards[0].textContent).toContain('AA 1234 BB');
+    expect(cards[0].textContent).toContain('Скасувати запис');
+    expect(cards[1].textContent).toContain('Узгоджена вартість');
+    expect(cards[1].textContent).toContain('01.07.2026');
+    expect(cards[1].textContent).not.toContain('Дата та час огляду');
+    expect(cards[1].textContent).not.toContain('11:00');
+    expect(cards[2].textContent).toContain('Орієнтовне відновлення');
+    expect(cards[2].textContent).toContain('20.12.2026');
+    expect(cards[2].textContent).toContain('11:00');
+    expect(cards[3].textContent).toContain('Запланований огляд');
+    expect(cards[3].querySelector('.vehicle-plate')).toBeNull();
+    expect(cards[4].textContent).not.toContain('Скасувати запис');
+    expect(cards[5].textContent).toContain('У роботі');
+    expect(cards[6].textContent).toContain('Очікує оплати');
+    expect(cards[6].textContent).toContain('0,00 ₴');
+    expect(cards[7].textContent).toContain('Планові терміни');
+    expect(cards[7].textContent).not.toContain('Запланований огляд');
+    expect(cards[8].textContent).toContain('Дата та час огляду');
+    expect(cards[8].textContent).toContain('Планові терміни');
+    for (const card of cards) {
+      expect(card.querySelector('summary')).not.toBeNull();
+      expect(card.querySelector('a')?.textContent).toContain('Переглянути');
+      expect(card.textContent).not.toContain('*************4352');
+    }
   });
   it('refreshes the selected list after cancellation', () => {
     const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
