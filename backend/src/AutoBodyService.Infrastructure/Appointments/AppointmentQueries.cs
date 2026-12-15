@@ -29,7 +29,7 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
     public async Task<CustomerAppointmentDetails?> GetOwnAsync(Guid id, string userId, CancellationToken cancellationToken)
     {
         var row = await db.Appointments.AsNoTracking().Where(a => a.Id == id && a.UserId == userId)
-            .Select(a => new { a.Id, a.Vin, a.Make, a.Model, a.ProblemDescription, a.InspectionStartUtc, a.Status,
+            .Select(a => new { a.Id, a.Vin, a.RegistrationNumber, a.Make, a.Model, a.ProblemDescription, a.InspectionStartUtc, a.Status,
                 Plan = a.RepairPlan == null ? null : new AgreedRepairDetails(a.RepairPlan.AgreedPrice, a.RepairPlan.Currency, a.RepairPlan.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc, a.RepairPlan.CalendarDatesOnly),
                 History = a.StatusEvents.OrderBy(e => e.ChangedAtUtc).ThenBy(e => e.Id)
                     .Select(e => new CustomerStatusHistory(e.FromStatus, e.ToStatus, e.ChangedAtUtc)).ToList() })
@@ -38,7 +38,7 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
         var participants = await ParticipantsAsync(id, cancellationToken);
         var prices = await PricesAsync(id, cancellationToken);
         return new CustomerAppointmentDetails(row.Id, row.Vin, row.Make, row.Model, row.ProblemDescription,
-            row.InspectionStartUtc, row.Status, row.History, row.Plan, participants, prices);
+            row.InspectionStartUtc, row.Status, row.History, row.Plan, participants, prices, row.RegistrationNumber);
     }
 
     public async Task<AdminAppointmentDetails?> GetForAdminAsync(Guid id, CancellationToken cancellationToken)

@@ -179,13 +179,13 @@ test('board copies an order to two workers, releases one and preserves customer 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await customer.goto(`/account/appointments/${orders[0]}`);
     await expect(customer.locator('.status')).toContainText('У роботі');
-    const repairPlan = customer.locator('section').filter({ has: customer.getByRole('heading', { name: 'Узгоджені вартість і терміни' }) });
-    await expect(repairPlan.locator('dd').nth(0)).toHaveText('100,00 ₴');
+    const repairPlan = customer.locator('section').filter({ has: customer.getByRole('heading', { name: 'Терміни та вартість' }) });
     const repairStart = new Date(`${setup.today}T12:00:00Z`);
     const repairFinish = new Date(repairStart); repairFinish.setUTCDate(repairFinish.getUTCDate() + 1);
     const date = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: 'numeric', month: 'long', year: 'numeric' });
-    await expect(repairPlan.locator('dd').nth(1)).toHaveText(date.format(repairStart));
-    await expect(repairPlan.locator('dd').nth(2)).toHaveText(date.format(repairFinish));
+    await expect(repairPlan.locator('dd').nth(0)).toHaveText(date.format(repairStart));
+    await expect(repairPlan.locator('dd').nth(1)).toHaveText(date.format(repairFinish));
+    await expect(repairPlan.locator('dd').nth(2)).toHaveText('100,00 ₴');
     await expect(repairPlan).not.toContainText('поки недоступні');
     const statusHistory = customer.locator('section').filter({ has: customer.getByRole('heading', { name: 'Історія статусів' }) });
     await expect(statusHistory).toContainText('Очікує огляду');

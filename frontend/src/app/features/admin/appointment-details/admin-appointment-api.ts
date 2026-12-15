@@ -7,7 +7,7 @@ export type ContactReason = 'NewAppointment' | 'ScheduleConflictOrReschedule' | 
 export interface AdminStatusHistory extends StatusHistory { actorName: string; reason: string | null; isCorrection?: boolean; previousInspectionStartUtc?: string | null; newInspectionStartUtc?: string | null; }
 export interface ManualContact { reason: ContactReason; actorName: string; recordedAtUtc: string; }
 export interface PaymentConfirmation { actorName: string; paidAtUtc: string; handedOverAtUtc: string; }
-export interface AdminAppointment extends Omit<AppointmentDetails, 'history'> {
+export interface AdminAppointment extends Omit<AppointmentDetails, 'history' | 'registrationNumber'> {
   registrationNumber?: string | null;
   isGuest?: boolean;
   customerName: string; customerPhone: string; version: number; history: AdminStatusHistory[];

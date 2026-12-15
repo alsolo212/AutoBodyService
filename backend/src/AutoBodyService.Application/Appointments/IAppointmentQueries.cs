@@ -38,7 +38,8 @@ public sealed record PriceChangeDetails(decimal OldPrice, decimal NewPrice, stri
 /// <summary>Owner-visible details, including the workers who participated.</summary>
 public sealed record CustomerAppointmentDetails(Guid Id, string? Vin, string Make, string Model, string ProblemDescription,
     DateTimeOffset InspectionStartUtc, AppointmentStatus Status, IReadOnlyList<CustomerStatusHistory> History,
-    AgreedRepairDetails? RepairPlan, IReadOnlyList<AppointmentParticipant> Participants, IReadOnlyList<PriceChangeDetails>? PriceChanges = null);
+    AgreedRepairDetails? RepairPlan, IReadOnlyList<AppointmentParticipant> Participants, IReadOnlyList<PriceChangeDetails>? PriceChanges = null,
+    string? RegistrationNumber = null);
 /// <summary>Administrative details of an appointment and its customer.</summary>
 public sealed record AdminAppointmentDetails(Guid Id, string? Vin, string Make, string Model, string ProblemDescription,
     DateTimeOffset InspectionStartUtc, AppointmentStatus Status, string CustomerName, string CustomerPhone,

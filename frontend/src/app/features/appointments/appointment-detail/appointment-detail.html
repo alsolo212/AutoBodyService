@@ -5,10 +5,36 @@
   @else if (error(); as problem) { <div class="profile-panel" role="alert">@if (problem === 'missing') { <h1>Запис не знайдено</h1><p>Запис відсутній або недоступний.</p> } @else if (problem === 'session') { <h1>Сесію завершено</h1><p>Увійдіть знову, щоб переглянути запис.</p><a class="button button--secondary" routerLink="/login">Увійти</a> } @else { <h1>Не вдалося завантажити запис</h1><p>Перевірте з’єднання та спробуйте ще раз.</p><button class="button button--secondary" type="button" (click)="reload()">Спробувати ще раз</button> }</div> }
   @else if (item(); as item) {
     <p class="eyebrow"><span class="eyebrow__line"></span> ДЕТАЛІ ЗАПИСУ</p><div class="detail-heading"><h1>{{ item.make }} {{ item.model }}</h1><app-cancel-appointment [id]="item.id" [status]="item.status" [inspectionStartUtc]="item.inspectionStartUtc" [isOwn]="ownIds().has(item.id)" [vehicle]="item.make + ' ' + item.model" (cancelled)="onCancelled()" /></div><p class="status" [class.status--paused]="item.status === 'Paused'">{{ statusLabel(item.status) }}</p>
-    <section class="profile-panel" [class.customer-current]="item.status === 'AwaitingInspection'"><h2>Автомобіль та огляд</h2><dl>@if (item.vin) { <div><dt>VIN</dt><dd>{{ item.vin }}</dd></div> }<div><dt>Час огляду за Києвом</dt><dd>{{ kyivTime(item.inspectionStartUtc, true) }}</dd></div><div><dt>Опис проблеми</dt><dd class="problem">{{ item.problemDescription }}</dd></div></dl></section>
-    <section class="profile-panel" [class.customer-current]="!!item.repairPlan && item.status !== 'Completed' && item.status !== 'Cancelled'"><h2>Узгоджені вартість і терміни</h2>@if (item.repairPlan; as plan) { <dl><div><dt>Вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div><div><dt>Плановий початок</dt><dd>{{ plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : kyivTime(plan.plannedStartUtc, true) }}</dd></div><div><dt>Орієнтовне завершення</dt><dd>{{ plan.calendarDatesOnly ? kyivDate(plan.estimatedFinishUtc) : kyivTime(plan.estimatedFinishUtc, true) }}</dd></div></dl> } @else { <p>Вартість і терміни ще не узгоджені. Вони з’являться тут після обговорення з автосервісом.</p> }</section>
-    <section class="profile-panel"><h2>Працівники</h2>@if (item.participants; as participants) { @if (participants.length) { <ul class="participants">@for (person of participants; track $index) { <li><strong>{{ person.name }}</strong><span>{{ person.specialization }}</span></li> }</ul> } @else { <p>Учасників поки не вказано.</p> } } @else { <p>Дані про учасників поки недоступні.</p> }</section>
-    <details class="profile-panel customer-history"><summary>Історія статусів</summary>@if (item.history.length) { <ol class="history">@for (event of item.history; track $index) { <li><strong>{{ statusLabel(event.toStatus) }}</strong>@if (event.fromStatus) { <span> з «{{ statusLabel(event.fromStatus) }}»</span> }<time [attr.datetime]="event.changedAtUtc">{{ kyivTime(event.changedAtUtc, true) }}</time></li> }</ol> } @else { <p>Історія статусів поки недоступна.</p> }</details>
+    <section class="profile-panel" aria-labelledby="customer-info-heading">
+      <h2 id="customer-info-heading">Загальна інформація</h2>
+      <dl class="detail-grid">
+        <div><dt>Клієнт</dt><dd>{{ session()?.name || 'Не вказано' }}</dd></div>
+        <div><dt>Телефон</dt><dd>@if (session()?.phone; as phone) { <a class="phone" [href]="'tel:' + phone">{{ phone }}</a> } @else { Не вказано }</dd></div>
+        <div><dt>Автомобіль</dt><dd>{{ item.make }} {{ item.model }}</dd></div>
+        @if (item.vin) { <div><dt>VIN</dt><dd>{{ item.vin }}</dd></div> }
+        @if (item.registrationNumber) { <div><dt>Номер автомобіля</dt><dd><span class="vehicle-plate"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span></dd></div> }
+        <div><dt>Огляд за Києвом</dt><dd><time [attr.datetime]="item.inspectionStartUtc">{{ kyivTime(item.inspectionStartUtc, true) }}</time></dd></div>
+        <div class="full"><dt>Опис проблеми</dt><dd class="problem">{{ item.problemDescription }}</dd></div>
+      </dl>
+    </section>
+    <section class="profile-panel" aria-labelledby="customer-plan-heading">
+      <h2 id="customer-plan-heading">Терміни та вартість</h2>
+      @if (item.repairPlan; as plan) {
+        <dl class="detail-grid">
+          <div><dt>Плановий початок</dt><dd><time [attr.datetime]="plan.plannedStartUtc">{{ plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : kyivTime(plan.plannedStartUtc, true) }}</time></dd></div>
+          <div><dt>Орієнтовне завершення</dt><dd><time [attr.datetime]="plan.estimatedFinishUtc">{{ plan.calendarDatesOnly ? kyivDate(plan.estimatedFinishUtc) : kyivTime(plan.estimatedFinishUtc, true) }}</time></dd></div>
+          <div class="full"><dt>Узгоджена вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
+        </dl>
+      } @else { <p>Вартість і терміни ще не узгоджені. Вони з’являться тут після обговорення з автосервісом.</p> }
+    </section>
+    <section class="profile-panel" aria-labelledby="customer-workers-heading">
+      <h2 id="customer-workers-heading">Працівники</h2>
+      @if (item.participants; as participants) { @if (participants.length) { <ul class="participants">@for (person of participants; track $index) { <li><strong>{{ person.name }}</strong><span>{{ person.specialization }}</span></li> }</ul> } @else { <p>Учасників поки не вказано.</p> } } @else { <p>Дані про учасників поки недоступні.</p> }
+    </section>
+    <section class="profile-panel" aria-labelledby="customer-history-heading">
+      <h2 id="customer-history-heading">Історія статусів</h2>
+      @if (item.history.length) { <ol class="history">@for (event of item.history; track $index) { <li><strong>@if (event.fromStatus) { {{ statusLabel(event.fromStatus) }} → } {{ statusLabel(event.toStatus) }}</strong><time [attr.datetime]="event.changedAtUtc">{{ kyivTime(event.changedAtUtc, true) }}</time></li> }</ol> } @else { <p>Історія статусів поки недоступна.</p> }
+    </section>
     @if (item.priceChanges?.length) { <details class="profile-panel customer-history"><summary>Зміни вартості</summary><ol class="history">@for (change of item.priceChanges; track $index) { <li><strong>{{ price(change.oldPriceExact, 'UAH') }} → {{ price(change.newPriceExact, 'UAH') }}</strong><span class="problem">{{ change.reason }}</span><time [attr.datetime]="change.changedAtUtc">{{ kyivTime(change.changedAtUtc, true) }}</time></li> }</ol></details> }
   }
 </app-account-shell>

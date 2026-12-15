@@ -7,10 +7,11 @@ import { AppointmentList } from './appointment-list/appointment-list';
 import { AppointmentDetail } from './appointment-detail/appointment-detail';
 import { CancelAppointment } from './cancel-appointment/cancel-appointment';
 import { By } from '@angular/platform-browser';
+import { signal } from '@angular/core';
 
 const summary = { id: 'one', make: 'Марка', model: 'Модель', maskedVin: '*************4352', inspectionStartUtc: '2026-07-01T08:00:00Z', status: 'AwaitingInspection', repairPlan: null };
 const plan = { agreedPriceExact: '1250.5', currency: 'UAH', plannedStartUtc: '2026-07-01T08:00:00Z', estimatedFinishUtc: '2026-12-01T08:00:00Z' };
-const detail = { ...summary, vin: '1HGCM82633A004352', problemDescription: 'Опис проблеми', history: [{ fromStatus: null, toStatus: 'AwaitingInspection', changedAtUtc: '2026-12-01T08:00:00Z', actorName: 'СЕКРЕТ', reason: 'ВНУТРІШНЄ' }], repairPlan: plan, participants: [{ name: 'Майстер', specialization: 'Маляр', assignedAtUtc: 'ВНУТРІШНЄ' }], customerPhone: 'СЕКРЕТ' };
+const detail = { ...summary, registrationNumber: 'AA 1234 BB', vin: '1HGCM82633A004352', problemDescription: 'Опис проблеми', history: [{ fromStatus: null, toStatus: 'AwaitingInspection', changedAtUtc: '2026-12-01T08:00:00Z', actorName: 'СЕКРЕТ', reason: 'ВНУТРІШНЄ' }], repairPlan: plan, participants: [{ name: 'Майстер', specialization: 'Маляр', assignedAtUtc: 'ВНУТРІШНЄ' }], customerPhone: 'СЕКРЕТ' };
 
 describe('personal appointments pages', () => {
   let http: HttpTestingController;
@@ -134,25 +135,30 @@ describe('personal appointments pages', () => {
     expect(fixture.nativeElement.textContent).toContain('Завершено');
   });
   it('renders details, history, participants and Kyiv dates without administrative fields', () => {
-    const fixture = TestBed.createComponent(AppointmentDetail); fixture.detectChanges();
+    const fixture = TestBed.createComponent(AppointmentDetail);
+    Object.defineProperty(fixture.componentInstance, 'session', { value: signal({ name: 'Власник', phone: '+380000000000', roles: ['User'], mustChangePassword: false }) });
+    fixture.detectChanges();
     http.expectOne('/api/appointments/my').flush([]);
     expect(fixture.nativeElement.textContent).toContain('Завантажуємо запис');
     http.expectOne('/api/appointments/my/one').flush(detail); fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
-    for (const value of ['1HGCM82633A004352', 'Опис проблеми', 'Очікує огляду', 'Майстер', 'Маляр', '11:00', '10:00', '₴']) expect(text).toContain(value);
+    for (const value of ['Власник', '+380000000000', 'AA 1234 BB', '1HGCM82633A004352', 'Опис проблеми', 'Очікує огляду', 'Майстер', 'Маляр', '11:00', '10:00', '₴']) expect(text).toContain(value);
     expect(text).not.toContain('СЕКРЕТ'); expect(text).not.toContain('ВНУТРІШНЄ');
   });
-  it('keeps customer details and participants visible while histories are expandable', () => {
+  it('shows customer information, workers and status history while price changes are expandable', () => {
     const fixture = TestBed.createComponent(AppointmentDetail); fixture.detectChanges();
     http.expectOne('/api/appointments/my').flush([]);
     http.expectOne('/api/appointments/my/one').flush({ ...detail, priceChanges: [{ oldPriceExact: '100', newPriceExact: '150', reason: 'Додаткові роботи', changedAtUtc: '2026-12-01T08:00:00Z' }] }); fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const sections = Array.from(root.querySelectorAll('section.profile-panel h2')).map(h => h.textContent?.trim());
-    expect(sections).toEqual(['Автомобіль та огляд', 'Узгоджені вартість і терміни', 'Працівники']);
+    expect(sections).toEqual(['Загальна інформація', 'Терміни та вартість', 'Працівники', 'Історія статусів']);
     const histories = Array.from(root.querySelectorAll('details.customer-history')) as HTMLDetailsElement[];
-    expect(histories.map(d => d.querySelector('summary')?.textContent?.trim())).toEqual(['Історія статусів', 'Зміни вартості']);
+    expect(histories.map(d => d.querySelector('summary')?.textContent?.trim())).toEqual(['Зміни вартості']);
     expect(histories.every(d => !d.open)).toBe(true);
-    histories[1].open = true; expect(histories[1].textContent).toContain('Додаткові роботи');
+    histories[0].open = true; expect(histories[0].textContent).toContain('Додаткові роботи');
+    expect(Array.from(root.querySelectorAll('#customer-plan-heading + dl dt')).map(el => el.textContent?.trim())).toEqual(['Плановий початок', 'Орієнтовне завершення', 'Узгоджена вартість']);
+    expect(root.querySelector('#customer-history-heading + .history')?.textContent).toContain('Очікує огляду');
+    expect(root.textContent).not.toContain('ВНУТРІШНЄ');
   });
   it('shows the owner the reason and amounts for a repair price change', () => {
     const fixture = TestBed.createComponent(AppointmentDetail); fixture.detectChanges();

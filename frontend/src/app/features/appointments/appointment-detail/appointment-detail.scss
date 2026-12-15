@@ -1,8 +1,19 @@
-.back { display: inline-block; margin-bottom: 1.5rem; padding-block: .5rem; }.status { display: inline-block; background: #e4eddb; color: #45643b; border-radius: 2rem; padding: .5rem .8rem; font-size: .82rem; font-weight: 700; }.profile-panel h2 { font-size: 1.15rem; }.profile-panel p { line-height: 1.6; color: var(--muted); }dl { display: grid; gap: 1rem; margin: 1.3rem 0 0; }dt { color: var(--muted); font-size: .8rem; }dd { margin: .3rem 0 0; overflow-wrap: anywhere; }.problem { white-space: pre-wrap; }.history, .participants { padding-left: 1.25rem; margin-bottom: 0; }.history li, .participants li { margin-top: 1rem; overflow-wrap: anywhere; }.history time, .participants span { display: block; margin-top: .3rem; color: var(--muted); font-size: .85rem; }
-
+.back { display: inline-block; margin-bottom: 1.5rem; padding-block: .5rem; }
 .detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1rem 0 .5rem; }
 .detail-heading h1 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.status { display: inline-block; background: #e4eddb; color: #45643b; border-radius: 2rem; padding: .5rem .8rem; font-size: .82rem; font-weight: 700; }
 .status--paused { background: #ffe7a3; color: #624400; }
+.profile-panel h2 { font-size: 1.15rem; }
+.profile-panel p { line-height: 1.6; color: var(--muted); }
+.detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; margin: 1.4rem 0 0; }
+.detail-grid .full { grid-column: 1 / -1; }
+dt { color: var(--muted); font-size: .8rem; font-weight: 600; }
+dd { margin: .35rem 0 0; line-height: 1.55; overflow-wrap: anywhere; }
+.phone { text-decoration: underline; text-underline-offset: .15em; }
+.problem { white-space: pre-wrap; overflow-wrap: anywhere; }
+.history, .participants { display: grid; gap: .8rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.history li, .participants li { display: grid; gap: .25rem; min-width: 0; padding-left: .9rem; border-left: 2px solid #c8daa9; line-height: 1.45; font-size: .88rem; overflow-wrap: anywhere; }
+.history time, .history span, .participants span { color: var(--muted); }
 .customer-history summary { cursor: pointer; font-size: 1.15rem; font-weight: 700; }
 .customer-history summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-.customer-current { border-color: #b8cead; background: #f5f8f1; }
+@media (max-width: 600px) { .detail-grid { grid-template-columns: 1fr; } .detail-grid .full { grid-column: auto; } }

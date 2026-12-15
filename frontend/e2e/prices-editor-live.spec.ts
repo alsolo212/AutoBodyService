@@ -88,7 +88,7 @@ test('admin editor publishes exact prices and leaves the customer agreed price i
       return order.id as string;
     });
     await page.goto(`/account/appointments/${id}`);
-    const plan = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Узгоджені вартість і терміни' }) });
+    const plan = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Терміни та вартість' }) });
     await expect(plan).toContainText('1 250,35');
     await page.goto('/admin/prices?tab=prices'); await page.getByRole('button', { name: 'Редагувати: Кузовний ремонт' }).click();
     await page.getByLabel('Ціна, грн').fill('9999,99'); await page.getByLabel('Опубліковано').uncheck();

@@ -56,6 +56,7 @@ describe('administrative appointment details', () => {
     expect(root.querySelector('section[aria-labelledby="customer-heading"]')!.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(Array.from(root.querySelectorAll('[role="tab"]')).map(tab => tab.textContent?.trim())).toEqual(['Дії', 'Ручний зв’язок', 'Історія']);
     const actions = root.querySelector('#detail-panel-actions')!;
+    expect(Array.from(actions.querySelectorAll('section[aria-labelledby=plan-heading] dl dt')).map(el => el.textContent?.trim())).toEqual(['Плановий початок', 'Орієнтовне завершення', 'Вартість']);
     expect(Array.from(actions.querySelectorAll('section > h2, section > .section-heading h2')).map(h => h.id)).toEqual(['next-heading', 'plan-heading', 'delay-heading', 'pause-heading', 'correction-heading']);
     expect((root.querySelector('#detail-panel-contact') as HTMLElement).hidden).toBe(true);
     expect(root.querySelector('#detail-panel-contact #contact-heading')).not.toBeNull();

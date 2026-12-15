@@ -7,12 +7,14 @@ import { CancelAppointment } from '../cancel-appointment/cancel-appointment';
 import { AccountShell } from '../account-shell/account-shell';
 import { AppointmentDetails, AppointmentsApi, kyivTime, price, statusLabel } from '../appointments-api';
 import { kyivDate } from '../../../shared/time/kyiv-time';
+import { AuthService } from '../../../core/auth';
 
 @Component({ selector: 'app-appointment-detail', imports: [RouterLink, AccountShell, CancelAppointment], templateUrl: './appointment-detail.html', styleUrl: './appointment-detail.scss' })
 export class AppointmentDetail {
   private readonly api = inject(AppointmentsApi);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  readonly session = inject(AuthService).session;
   private readonly retry = new Subject<void>();
   readonly item = signal<AppointmentDetails | null>(null);
   readonly loading = signal(true);

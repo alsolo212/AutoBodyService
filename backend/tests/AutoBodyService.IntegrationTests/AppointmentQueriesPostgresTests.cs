@@ -136,9 +136,18 @@ public sealed class AppointmentQueriesPostgresTests(PostgresIdentityFixture fixt
         var owner = await CreateUser(ApplicationRoles.User, "Owner"); var other = await CreateUser(ApplicationRoles.User, "Other");
         var ownId = await AddAppointment(owner.Id, AppointmentStatus.AwaitingInspection);
         var foreignId = await AddAppointment(other.Id, AppointmentStatus.AwaitingInspection);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            (await db.Appointments.SingleAsync(a => a.Id == ownId)).SetRegistrationNumber("AA 1234 BB");
+            await db.SaveChangesAsync();
+        }
         using var client = Client(); await SignIn(client, owner.Phone);
         using var response = await client.GetAsync("/api/appointments/" + ownId); var data = await Read(response);
         Assert.Equal(Vin, data.GetProperty("vin").GetString()); Assert.Equal("Опис проблеми", data.GetProperty("problemDescription").GetString());
+        Assert.Equal("AA 1234 BB", data.GetProperty("registrationNumber").GetString());
+        var personal = await Read(await client.GetAsync("/api/appointments/my/" + ownId));
+        Assert.Equal("AA 1234 BB", personal.GetProperty("registrationNumber").GetString());
         Assert.Equal("Марка", data.GetProperty("make").GetString()); Assert.Equal("Модель", data.GetProperty("model").GetString());
         Assert.NotEqual(default, data.GetProperty("inspectionStartUtc").GetDateTimeOffset());
         Assert.Equal("AwaitingInspection", data.GetProperty("status").GetString());
