@@ -97,6 +97,7 @@ public sealed class InspectionCalendarService(ApplicationDbContext db, IInspecti
                join customer in db.Users.AsNoTracking() on a.UserId equals customer.Id into customers
                from customer in customers.DefaultIfEmpty()
                orderby a.InspectionStartUtc, a.Id
-               select new CalendarAppointment(a.Id, a.Make, a.Model, customer != null ? customer.Name : a.CustomerName!, a.InspectionStartUtc, a.Status);
+               select new CalendarAppointment(a.Id, a.Make, a.Model, customer != null ? customer.Name : a.CustomerName!, a.InspectionStartUtc, a.Status,
+                   a.RepairPlan != null && !a.StatusEvents.Any(e => e.NewInspectionStartUtc != null && e.NewInspectionStartUtc != e.PreviousInspectionStartUtc && e.ChangedAtUtc >= a.RepairPlan.UpdatedAtUtc));
     }
 }

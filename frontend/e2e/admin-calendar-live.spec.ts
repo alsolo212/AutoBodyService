@@ -18,7 +18,7 @@ test('calendar saves weekly hours and a date exception without removing a confli
   await page.goto('/admin/inspection-calendar');
   await page.getByLabel('Дата огляду').fill(date);
   await page.getByRole('button', { name: 'Показати дату' }).click();
-  await expect(page.getByRole('heading', { name: /Час для огляду/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Записи на огляд/ })).toBeVisible();
   await page.getByRole('link', { name: 'Налаштувати графік оглядів' }).click();
   await expect(page.getByRole('heading', { name: 'Робочі дні та години' })).toBeVisible();
   await page.locator('.day-row').filter({ hasText: 'Четвер' }).getByRole('button', { name: '+ Додати час' }).click();

@@ -12,9 +12,17 @@
       @if (error()) { <div class="auth-alert" role="alert">{{ error() }} <button type="button" class="text-link" (click)="load()">Оновити дані</button></div> }
       @if (loading()) { <p role="status">Завантажуємо календар…</p> }
       @if (loaded()) {
-        <div class="section-title"><div><p class="panel-eyebrow">ОБРАНА ДАТА</p><h2>Час для огляду · {{ displayedDate() }}</h2></div><span class="calendar-zone">EUROPE / KYIV</span></div>
-        <h3>Записи на огляд</h3>
-        @if (appointments().length) { <ul class="slot-list" aria-label="Записи на огляд">@for (item of appointments(); track item.id) { <li><div><strong>{{ formatDate(item.inspectionStartUtc) }} – {{ formatTimeEnd(item.inspectionStartUtc) }}</strong><p>{{ item.make }} {{ item.model }} · {{ item.customerName }}</p><span>{{ statusLabel(item.status) }}{{ item.status === 'Cancelled' ? '' : ' · Зайнято' }}</span></div><a class="text-link" [routerLink]="['/admin/appointments', item.id]">Відкрити замовлення</a></li> }</ul> } @else { <p class="empty-note">На цю дату записів немає.</p> }
+        <div class="section-title"><h2>Записи на огляд · {{ formatSelectedDate(displayedDate()) }}</h2><span class="appointment-count">Усього записів: {{ appointments().length }}</span></div>
+        @if (appointments().length) {
+          <ul class="appointment-list" aria-label="Записи на огляд">@for (item of appointments(); track item.id) {
+            <li><a class="appointment-card" [class.appointment-card--cancelled]="item.status === 'Cancelled'" [routerLink]="['/admin/appointments', item.id]">
+              <span class="appointment-card__heading"><span class="appointment-card__status">{{ inspectionStatus(item) }}</span><span aria-hidden="true">↗</span></span>
+              <strong class="appointment-card__time"><time [attr.datetime]="item.inspectionStartUtc">{{ formatTime(item.inspectionStartUtc) }}</time> – {{ formatTimeEnd(item.inspectionStartUtc) }}</strong>
+              <span class="appointment-card__vehicle">{{ item.make }} {{ item.model }}</span><span class="appointment-card__customer">{{ item.customerName }}</span>
+              <span class="visually-hidden">Відкрити замовлення</span>
+            </a></li>
+          }</ul>
+        } @else { <p class="empty-note">На цю дату записів немає.</p> }
         <h3>Вільний час</h3>
         @if (!loading()) {
           @if (slots().length) { <ul class="slot-list" aria-label="Вільний час">@for (slot of slots(); track slot.startUtc) { <li><span>{{ formatTime(slot.startUtc) }} – {{ formatTime(slot.endUtc) }}</span><strong>Вільно</strong></li> }</ul> }

@@ -5,7 +5,6 @@ import { RouterLink } from '@angular/router';
 import { finalize, forkJoin } from 'rxjs';
 import { AdminShell } from '../../../layout/admin-shell/admin-shell';
 import { kyivTime } from '../../../shared/time/kyiv-time';
-import { statusLabel } from '../../appointments/appointments-api';
 import { CalendarAppointment, InspectionCalendarApi } from './inspection-calendar-api';
 
 const todayKyiv = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -25,7 +24,10 @@ export class InspectionCalendar {
   readonly error = signal('');
   readonly appointments = signal<CalendarAppointment[]>([]);
   readonly slots = signal<{ startUtc: string; endUtc: string }[]>([]);
-  readonly statusLabel = statusLabel; readonly formatDate = (value: string) => kyivTime(value, true);
+  readonly formatSelectedDate = (value: string) => new Intl.DateTimeFormat('uk-UA', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T12:00:00Z`));
+  inspectionStatus(item: CalendarAppointment): string {
+    return item.status === 'Cancelled' ? 'Скасовано' : item.inspectionPerformed ? 'Оглянуто' : 'Очікує огляду';
+  }
   private requestSerial = 0;
   constructor() { this.load(); }
   load() {

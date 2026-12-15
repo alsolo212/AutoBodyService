@@ -54,6 +54,36 @@ public sealed class InspectionCalendarPostgresTests(PostgresIdentityFixture fixt
     private static object Exception(string mode, object[] slots) => new { mode, reason = (string?)null, intervals = Array.Empty<object>(), slots };
 
     [PostgresFact]
+    public async Task CalendarShowsConfirmedInspectionAndDoesNotReuseConfirmationAfterRescheduling()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var waitingId = await Initialize(owner.Id);
+        var now = DateTimeOffset.UtcNow; var confirmedId = Guid.NewGuid(); var rescheduledId = Guid.NewGuid(); var cancelledId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var confirmed = new Appointment(confirmedId, owner.Id, Start(9, 30), null, "Test", "Car", "Issue", now.AddMinutes(-30));
+            confirmed.AgreeRepairPlan(new RepairPlan(confirmedId, 100m, Start(10, 0), Start(11, 0), now.AddMinutes(-20)), true);
+            var rescheduled = new Appointment(rescheduledId, owner.Id, Start(10, 0), null, "Test", "Car", "Issue", now.AddMinutes(-30));
+            rescheduled.AgreeRepairPlan(new RepairPlan(rescheduledId, 100m, Start(10, 0), Start(11, 0), now.AddMinutes(-20)), true);
+            rescheduled.CancelByAdmin(true, "Test"); rescheduled.CorrectStatus(AppointmentStatus.AwaitingInspection, Start(10, 30));
+            var cancelled = new Appointment(cancelledId, owner.Id, Start(11, 0), null, "Test", "Car", "Issue", now.AddMinutes(-30));
+            cancelled.CancelByAdmin(true, "Test");
+            db.Appointments.AddRange(confirmed, rescheduled, cancelled);
+            db.AppointmentStatusEvents.Add(AppointmentStatusEvent.ForCorrection(rescheduledId, AppointmentStatus.Cancelled, AppointmentStatus.AwaitingInspection,
+                admin.Id, now.AddMinutes(-10), "Test", Start(10, 0), Start(10, 30)));
+            await db.SaveChangesAsync();
+        }
+        using var client = await Login(admin.Phone);
+        var result = await Read(await client.GetAsync($"/api/admin/inspection-calendar?date={date:yyyy-MM-dd}"));
+        var items = result.EnumerateArray().ToDictionary(x => x.GetProperty("id").GetGuid());
+        Assert.False(items[waitingId].GetProperty("inspectionPerformed").GetBoolean());
+        Assert.True(items[confirmedId].GetProperty("inspectionPerformed").GetBoolean());
+        Assert.Equal("AwaitingInspection", items[confirmedId].GetProperty("status").GetString());
+        Assert.False(items[rescheduledId].GetProperty("inspectionPerformed").GetBoolean());
+        Assert.Equal("Cancelled", items[cancelledId].GetProperty("status").GetString());
+    }
+
+    [PostgresFact]
     public async Task DatePreviewRejectsStaleBookingSnapshotThenPreservesAppointmentsAndHistory()
     {
         var owner = await User("User"); var admin = await User("Admin"); var super = await User("SuperAdmin"); var id = await Initialize(owner.Id);

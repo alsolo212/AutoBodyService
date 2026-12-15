@@ -75,17 +75,41 @@ test('settings keep drafts across contexts and protect navigation and date reloa
 
 test('calendar and overview link to the correct settings context', async ({ page }) => {
   await setup(page); await page.goto('/admin');
-  await expect(page.locator('.capacity-card')).toContainText('Зайнято 2 із 3');
-  await expect(page.locator('.capacity-card')).toContainText('Вільних місць: 1');
+  await expect(page.locator('.capacity-card')).toContainText('2 / 3');
+  await expect(page.locator('.capacity-card')).toContainText('Вільно 1');
   await page.locator('.capacity-card').getByRole('link').click();
   await expect(page.getByLabel('Кількість робочих місць')).toHaveValue('3');
   await page.goto('/admin/inspection-calendar');
   await page.getByLabel('Дата огляду').fill('2026-12-16');
   await page.getByRole('button', { name: 'Показати дату' }).click();
-  await expect(page.getByRole('heading', { name: /2026-12-16/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Записи на огляд · 16 грудня 2026/ })).toBeVisible();
   await page.getByRole('link', { name: 'Графік оглядів' }).click();
   await expect(page.getByRole('heading', { name: 'Робочі дні та години' })).toBeVisible();
   await expect(page.getByLabel('Дата для винятку')).toHaveValue('2026-12-16');
+});
+
+test('inspection cards remain compact, readable and keyboard accessible at desktop and phone widths', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/admin/inspection-calendar?*', route => route.fulfill({ json: Array.from({ length: 6 }, (_, i) => ({
+    id: `order-${i}`, make: i === 0 ? 'ДужеДовгаНазваМарки'.repeat(5) : 'Тест', model: 'Автомобіль', customerName: 'Тестовий клієнт',
+    inspectionStartUtc: `2026-12-15T0${7 + i % 3}:00:00Z`, status: i === 2 ? 'Cancelled' : 'AwaitingInspection', inspectionPerformed: i === 1,
+  })) }));
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto('/admin/inspection-calendar');
+    const cards = page.locator('.appointment-card');
+    await expect(cards).toHaveCount(6);
+    await expect(page.locator('.appointment-count')).toHaveText('Усього записів: 6');
+    await expect(cards.nth(0)).toContainText('Очікує огляду');
+    await expect(cards.nth(1)).toContainText('Оглянуто');
+    await expect(cards.nth(2)).toContainText('Скасовано');
+    await expect(cards.first()).toHaveAttribute('href', '/admin/appointments/order-0');
+    await cards.first().focus(); await expect(cards.first()).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect(await cards.first().evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await cards.first().evaluate(el => getComputedStyle(el).fontFamily)).toBe(await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily));
+    await page.screenshot({ path: `/tmp/autobody-inspection-calendar-${width}.png`, fullPage: true });
+  }
 });
 
 test('date settings appear beside the selector and show loading errors', async ({ page }) => {
