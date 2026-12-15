@@ -278,12 +278,13 @@ describe('administrative board', () => {
 
   it('applies server filters and independent column pagination', () => {
     const fixture = create([], 13); const component = fixture.componentInstance;
+    expect((fixture.nativeElement.querySelector('#search') as HTMLInputElement).placeholder).toContain('номер авто');
     component.changePage('Scheduled', 1); const pages = http.match(r => r.url === '/api/admin/appointments');
     expect(pages).toHaveLength(statuses.length);
     for (const req of pages) { const status = req.request.params.get('status'); expect(req.request.params.get('page')).toBe(status === 'Scheduled' ? '2' : '1'); req.flush({ items: [], page: status === 'Scheduled' ? 2 : 1, pageSize: 5, total: 13 }); }
-    component.filterForm.patchValue({ search: 'VIN', status: 'Completed', from: '2026-01-01', to: '2026-12-31', sort: 'created', direction: 'desc', pageSize: 10 });
+    component.filterForm.patchValue({ search: 'TEST-42', status: 'Completed', from: '2026-01-01', to: '2026-12-31', sort: 'created', direction: 'desc', pageSize: 10 });
     component.applyFilters(); const filtered = http.expectOne(r => r.url === '/api/admin/appointments');
-    expect(filtered.request.params.get('status')).toBe('Completed'); expect(filtered.request.params.get('search')).toBe('VIN');
+    expect(filtered.request.params.get('status')).toBe('Completed'); expect(filtered.request.params.get('search')).toBe('TEST-42');
     expect(filtered.request.params.get('from')).toBe('2026-01-01'); expect(filtered.request.params.get('to')).toBe('2026-12-31');
     expect(filtered.request.params.get('sort')).toBe('lateststatus'); expect(filtered.request.params.get('direction')).toBe('desc'); expect(filtered.request.params.get('pageSize')).toBe('10');
     filtered.flush({ items: [card('Completed')], page: 1, pageSize: 10, total: 1 }); fixture.detectChanges();

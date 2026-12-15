@@ -23,10 +23,16 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         else if (filter.Status.HasValue) query = query.Where(x => x.Appointment.Status == filter.Status.Value);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var escaped = filter.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+            var search = filter.Search.Trim();
+            var escaped = search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
             var term = "%" + escaped + "%";
+            var compact = search.Replace(" ", "").Replace("-", "");
+            var compactTerm = "%" + compact.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
             query = query.Where(x => EF.Functions.ILike(x.Customer, term, "\\") || EF.Functions.ILike(x.Phone, term, "\\") ||
-                (x.Appointment.Vin != null && EF.Functions.ILike(x.Appointment.Vin, term, "\\")) || EF.Functions.ILike(x.Appointment.Make, term, "\\") || EF.Functions.ILike(x.Appointment.Model, term, "\\"));
+                (x.Appointment.Vin != null && EF.Functions.ILike(x.Appointment.Vin, term, "\\")) ||
+                (x.Appointment.RegistrationNumber != null && (EF.Functions.ILike(x.Appointment.RegistrationNumber, term, "\\") ||
+                    (compact != "" && EF.Functions.ILike(x.Appointment.RegistrationNumber.Replace(" ", "").Replace("-", ""), compactTerm, "\\")))) ||
+                EF.Functions.ILike(x.Appointment.Make, term, "\\") || EF.Functions.ILike(x.Appointment.Model, term, "\\"));
         }
         if (filter.From.HasValue) { var from = MidnightUtc(filter.From.Value); query = query.Where(x => x.Appointment.InspectionStartUtc >= from); }
         if (filter.To.HasValue) { var to = MidnightUtc(filter.To.Value.AddDays(1)); query = query.Where(x => x.Appointment.InspectionStartUtc < to); }

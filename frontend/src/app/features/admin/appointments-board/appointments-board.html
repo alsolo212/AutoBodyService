@@ -4,7 +4,7 @@
     <h1 class="workspace-page-title">Замовлення</h1>
     <p class="intro workspace-page-intro">Оберіть наступний етап на картці або перетягніть її до сусідньої колонки. Зміна потребує підтвердження.</p>
     <form class="filters workspace-first-section" [formGroup]="filterForm" (ngSubmit)="applyFilters()" aria-label="Фільтри замовлень">
-      <div class="field search"><label class="field__label" for="search">Пошук клієнта або авто</label><input class="field__input" id="search" formControlName="search" maxlength="100" enterkeyhint="search" placeholder="Ім’я, телефон, VIN, марка" /></div>
+      <div class="field search"><label class="field__label" for="search">Пошук клієнта або авто</label><input class="field__input" id="search" formControlName="search" maxlength="100" enterkeyhint="search" placeholder="Ім’я, телефон, номер авто, VIN, марка" /></div>
       <button class="button button--secondary filter-toggle" type="button" aria-label="Додаткові фільтри" aria-controls="advanced-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">
         <svg class="filter-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
         <span class="filter-toggle__label">Фільтри</span><span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>

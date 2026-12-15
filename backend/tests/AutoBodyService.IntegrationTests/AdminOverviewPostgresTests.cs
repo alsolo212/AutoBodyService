@@ -319,6 +319,39 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
     }
 
     [PostgresFact]
+    public async Task ListSearchesRegistrationNumbersWithOptionalSeparatorsAndLiteralWildcards()
+    {
+        var owner = await User("User", "Search customer"); var admin = await User("Admin", "Search admin");
+        var tag = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+        var firstId = Guid.NewGuid(); var guestId = Guid.NewGuid(); var specialId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var first = new Appointment(firstId, owner.Id, Now.AddDays(30), null, "Test", "Car", "Issue", Now);
+            first.SetRegistrationNumber($"QA {tag}-42");
+            var guest = Appointment.ForGuest(guestId, admin.Id, "Guest", "+380000000001", Now.AddDays(31), null, "Test", "Car", "Issue", Now);
+            guest.SetRegistrationNumber($"QA-{tag} 42");
+            var special = new Appointment(specialId, owner.Id, Now.AddDays(32), null, "Test", "Car", "Issue", Now);
+            special.SetRegistrationNumber($"{tag}%42");
+            db.Appointments.AddRange(first, guest, special);
+            await db.SaveChangesAsync();
+        }
+        using var actor = await Login(admin.Phone);
+        foreach (var term in new[] { $"QA {tag}-42", $"qa{tag.ToLowerInvariant()}42", $"{tag}-42" })
+        {
+            var page = await Read(await actor.GetAsync("/api/admin/appointments?status=AwaitingInspection&search=" + Uri.EscapeDataString(term)));
+            Assert.Equal(2, page.GetProperty("total").GetInt32());
+            Assert.Equal(new[] { firstId, guestId }.Order(), page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).Order());
+        }
+        var literal = await Read(await actor.GetAsync("/api/admin/appointments?search=" + Uri.EscapeDataString(tag + "%42")));
+        Assert.Equal(specialId, Assert.Single(literal.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        var wildcard = await Read(await actor.GetAsync("/api/admin/appointments?search=" + Uri.EscapeDataString(tag + "_42")));
+        Assert.Equal(0, wildcard.GetProperty("total").GetInt32());
+        var otherStatus = await Read(await actor.GetAsync("/api/admin/appointments?status=Scheduled&search=" + Uri.EscapeDataString(tag)));
+        Assert.Equal(0, otherStatus.GetProperty("total").GetInt32());
+    }
+
+    [PostgresFact]
     public async Task ListEnforcesRolesFiltersStablePagingSortingAndKyivTime()
     {
         var tag = "Search" + Guid.NewGuid().ToString("N")[..12]; var owner = await User("User", tag); var admin = await User("Admin", "Admin"); var super = await User("SuperAdmin", "Super");
