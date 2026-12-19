@@ -11,6 +11,7 @@ public sealed record CorrectAppointmentDetailsCommand(string Make, string Model,
 
 public interface IAdminAppointmentCommands
 {
+    Task<AdminAppointmentResult> RescheduleInspectionAsync(Guid id, uint version, string actorId, DateTimeOffset startUtc, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> RecordInspectionAsync(Guid id, uint version, string actorId, DateOnly date, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> PutPlanAsync(Guid id, uint version, string actorId, RepairPlanCommand command, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> ScheduleAsync(Guid id, uint version, string actorId, ScheduleRepairCommand command, CancellationToken cancellationToken);
@@ -28,7 +29,7 @@ public interface IAdminAppointmentCommands
 /// <summary>Describes writes staged together with one appointment change.</summary>
 public sealed record AdminAppointmentMutation(AdminAppointmentResult Result, AppointmentStatusEvent? StatusEvent = null,
     PaymentHandoverConfirmation? Confirmation = null, bool PriceChanged = false, bool DatesChanged = false, RepairPause? Pause = null,
-    string? DelayToken = null, Guid? OfferPauseId = null, bool EarlyOffer = false, RepairPriceChange? PriceChange = null, bool RegistrationNumberChanged = false, bool DetailsChanged = false, bool InspectionRecorded = false);
+    string? DelayToken = null, Guid? OfferPauseId = null, bool EarlyOffer = false, RepairPriceChange? PriceChange = null, bool RegistrationNumberChanged = false, bool DetailsChanged = false, bool InspectionRecorded = false, InspectionRescheduleEvent? Reschedule = null);
 
 /// <summary>Loads and locks an appointment and commits all staged writes atomically.</summary>
 public interface IAdminAppointmentStore

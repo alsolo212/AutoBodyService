@@ -88,6 +88,10 @@ export class AppointmentDetailsAdmin {
   readonly correctionForm = this.fb.group({ target: this.fb.control<AppointmentStatus | ''>(''), reason: ['', [Validators.required, Validators.maxLength(500)]], date: [''], slot: [''] });
   readonly correctionSlots = signal<{ startUtc: string; endUtc: string }[]>([]);
   readonly slotMessage = signal('');
+  readonly rescheduling = signal(false);
+  readonly rescheduleForm = this.fb.group({ date: ['', Validators.required], slot: ['', Validators.required] });
+  readonly rescheduleSlots = signal<{ startUtc: string; endUtc: string }[]>([]);
+  readonly rescheduleMessage = signal('');
   readonly correctionTargets = computed<AppointmentStatus[]>(() => {
     const item = this.item(); if (!item) return [];
     if (item.status === 'Cancelled') {
@@ -97,8 +101,8 @@ export class AppointmentDetailsAdmin {
     const seen = new Set(item.history.flatMap(e => [e.fromStatus, e.toStatus]));
     return (['AwaitingInspection', 'Scheduled', 'InProgress', 'Paused', 'AwaitingPayment'] as AppointmentStatus[]).filter(s => s !== item.status && seen.has(s));
   });
-  readonly today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  readonly latestInspection = (() => { const [y, m] = this.today.split('-').map(Number); return new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10); })();
+  get today() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  get latestInspection() { const [y, m] = this.today.split('-').map(Number); return new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10); }
   readonly editingPause = signal(false);
   readonly delayFinish = this.fb.control('', Validators.required);
   readonly delayPreview = signal<DelayPreview | null>(null);
@@ -180,11 +184,37 @@ export class AppointmentDetailsAdmin {
       this.boardActionHandled = false;
       this.notice.set(''); this.conflict.set(false); this.actionError.set(''); this.editingPlan.set(false); this.editingDetails.set(false); this.activeTab.set('actions'); this.saving.set(false);
       this.correcting.set(false); this.correctionSlots.set([]); this.slotMessage.set(''); this.correctionForm.reset();
+      this.rescheduling.set(false); this.rescheduleSlots.set([]); this.rescheduleMessage.set('');
       this.load();
     });
   }
 
   load(preserveDraft = false) { if (!this.id) { this.loading.set(false); this.error.set('missing'); return; } this.requests.next({ id: this.id, preserveDraft }); }
+  openReschedule() {
+    const item = this.item();
+    if (!item || item.status !== 'AwaitingInspection' || item.inspectionPerformed || this.saving()) return;
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(item.inspectionStartUtc));
+    this.rescheduleForm.reset({ date: date >= this.today && date <= this.latestInspection ? date : this.today, slot: '' });
+    this.rescheduling.set(true); this.loadRescheduleSlots();
+  }
+  loadRescheduleSlots() {
+    const date = this.rescheduleForm.controls.date.value; const id = this.id;
+    this.rescheduleForm.controls.slot.setValue(''); this.rescheduleSlots.set([]);
+    if (!date || date < this.today || date > this.latestInspection) { this.rescheduleMessage.set('Оберіть дату в поточному або наступному місяці.'); return; }
+    this.rescheduleMessage.set('Перевіряємо вільний час…');
+    this.calendarApi.available(date).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: result => {
+      if (id !== this.id || date !== this.rescheduleForm.controls.date.value) return;
+      this.rescheduleSlots.set(result.slots);
+      this.rescheduleMessage.set(result.slots.length ? 'Оберіть новий вільний час.' : 'На цю дату вільного часу немає.');
+    }, error: () => { if (id === this.id && date === this.rescheduleForm.controls.date.value) this.rescheduleMessage.set('Не вдалося завантажити вільний час.'); } });
+  }
+  saveReschedule() {
+    const item = this.item(); const value = this.rescheduleForm.getRawValue();
+    if (!item || this.saving() || this.rescheduleForm.invalid || !this.rescheduleSlots().some(s => s.startUtc === value.slot)) {
+      this.rescheduleMessage.set('Оберіть доступний час огляду.'); return;
+    }
+    this.run(this.api.rescheduleInspection(item.id, item.version, value.slot), 'Огляд перенесено.', () => this.rescheduling.set(false), () => this.loadRescheduleSlots());
+  }
   editPlan() {
     if (this.terminal() || this.saving()) return;
     this.editingPlan.set(true); this.planError.set(''); this.customerAgreed.setValue(false); this.priceReason.reset();
@@ -435,14 +465,16 @@ export class AppointmentDetailsAdmin {
       || (action === 'complete' && item.status === 'AwaitingPayment')
       || (action === 'resume' && item.status === 'Paused')
       || (action === 'start' && item.status === 'Scheduled')
+      || (action === 'reschedule' && item.status === 'AwaitingInspection' && !item.inspectionPerformed)
       || (action === 'cancel' && this.canCancel());
     if (!allowed) { this.conflict.set(true); return; }
     if (action === 'plan' || action === 'schedule') this.editPlan();
+    if (action === 'reschedule') this.openReschedule();
     const id = this.id;
     afterNextRender(() => {
       if (this.id !== id || this.item()?.version !== item.version) return;
       if (action === 'cancel') this.openCancel();
-      else this.document.getElementById(action === 'plan' || action === 'schedule' ? 'schedule-start' : action === 'start' && !item.registrationNumber ? 'transition-registration' : 'next-heading')?.focus();
+      else this.document.getElementById(action === 'reschedule' ? 'reschedule-date' : action === 'plan' || action === 'schedule' ? 'schedule-start' : action === 'start' && !item.registrationNumber ? 'transition-registration' : 'next-heading')?.focus();
     }, { injector: this.injector });
   }
   private resetForms(item: AdminAppointment) {

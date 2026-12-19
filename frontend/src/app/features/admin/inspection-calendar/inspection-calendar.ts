@@ -26,6 +26,7 @@ export class InspectionCalendar {
   readonly slots = signal<{ startUtc: string; endUtc: string }[]>([]);
   readonly formatSelectedDate = (value: string) => new Intl.DateTimeFormat('uk-UA', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T12:00:00Z`));
   inspectionStatus(item: CalendarAppointment): string {
+    if (item.needsReschedule) return 'Потребує перенесення';
     return item.status === 'Cancelled' ? (item.inspectionPerformed ? 'Оглянуто · Скасовано' : 'Скасовано') : item.inspectionPerformed ? 'Оглянуто' : 'Очікує огляду';
   }
   private requestSerial = 0;

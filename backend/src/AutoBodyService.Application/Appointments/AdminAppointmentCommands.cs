@@ -7,6 +7,14 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
 {
     private static readonly TimeZoneInfo Kyiv = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
 
+    public Task<AdminAppointmentResult> RescheduleInspectionAsync(Guid id, uint version, string actorId, DateTimeOffset startUtc, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
+        {
+            var previous = appointment.InspectionStartUtc;
+            appointment.RescheduleInspection(startUtc);
+            return new(AdminAppointmentResult.Success, Reschedule: new InspectionRescheduleEvent(id, actorId, previous, startUtc, now));
+        }), cancellationToken);
+
     public Task<AdminAppointmentResult> RecordInspectionAsync(Guid id, uint version, string actorId, DateOnly date, CancellationToken cancellationToken) =>
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
         {

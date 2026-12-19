@@ -5,14 +5,14 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { Subscription, finalize } from 'rxjs';
 import { AuthService } from '../../../core/auth';
 import { RouterLink } from '@angular/router';
-import { kyivLocalToUtc, kyivOffsets } from '../appointment-details/kyiv-date';
+import { kyivLocalToUtc, kyivOffsets, kyivWithOffset } from '../appointment-details/kyiv-date';
 import { kyivTime } from '../../../shared/time/kyiv-time';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 
 interface AuditEntry { id: string; occurredAtUtc: string; actorId: string; actorName?: string | null; actorRoles?: string[] | null; objectName?: string | null; action: string; objectType: string; objectId: string; details: Record<string, unknown>; }
 interface AuditPage { total: number; page: number; pageSize: number; items: AuditEntry[]; }
 const actions: Record<string, string> = {
-  AppointmentStatusChanged: 'Зміна статусу замовлення', AppointmentRegistrationNumberChanged: 'Зміна номера автомобіля', AppointmentDetailsChanged: 'Зміна даних замовлення', RepairPlanChanged: 'Зміна плану ремонту', InspectionPerformed: 'Огляд проведено',
+  AppointmentStatusChanged: 'Зміна статусу замовлення', AppointmentRegistrationNumberChanged: 'Зміна номера автомобіля', AppointmentDetailsChanged: 'Зміна даних замовлення', RepairPlanChanged: 'Зміна плану ремонту', InspectionPerformed: 'Огляд проведено', InspectionRescheduled: 'Перенесення огляду',
   InspectionScheduleChanged: 'Зміна тижневого розкладу', InspectionExceptionChanged: 'Зміна винятку розкладу',
   AssignmentCreated: 'Призначення працівника', AssignmentReleased: 'Зняття призначення',
   AccountPasswordReset: 'Скидання пароля', AccountAdminChanged: 'Зміна ролі адміністратора', AccountBlockedChanged: 'Зміна блокування',
@@ -59,6 +59,7 @@ export function auditDetails(entry: AuditEntry): string[] {
       ...(d['to'] === 'Cancelled' ? ['Причина зберігається в історії замовлення.'] : [])];
     case 'RepairPlanChanged': return [`Вартість змінено: ${yesNo(d['priceChanged'])}`, `Терміни змінено: ${yesNo(d['datesChanged'])}`];
     case 'InspectionPerformed': return [`Дата огляду: ${typeof d['date'] === 'string' ? d['date'] : '—'}`];
+    case 'InspectionRescheduled': return [`Час огляду: ${typeof d['previous'] === 'string' ? kyivWithOffset(d['previous']) : '—'} → ${typeof d['next'] === 'string' ? kyivWithOffset(d['next']) : '—'}`];
     case 'AccountAdminChanged': return [`Роль адміністратора: ${d['value'] === true ? 'надано' : d['value'] === false ? 'відкликано' : '—'}`];
     case 'AccountBlockedChanged': return [`Обліковий запис: ${d['value'] === true ? 'заблоковано' : d['value'] === false ? 'розблоковано' : '—'}`];
     case 'AssignmentCreated': case 'AssignmentReleased': return entry.action === 'AssignmentReleased' ? [`Автоматично: ${yesNo(d['automatic'])}`] : ['Працівника призначено до ремонту.'];

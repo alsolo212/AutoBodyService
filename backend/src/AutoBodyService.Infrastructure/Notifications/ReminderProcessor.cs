@@ -1,14 +1,17 @@
 using AutoBodyService.Application.Notifications;
+using AutoBodyService.Application.InspectionSchedule;
 using AutoBodyService.Domain.Appointments;
 using AutoBodyService.Infrastructure.Identity;
 using AutoBodyService.Infrastructure.Persistence;
+using AutoBodyService.Infrastructure.InspectionSchedule;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace AutoBodyService.Infrastructure.Notifications;
 
 /// <summary>Processes persisted inspection reminders under the same appointment lock as cancellations.</summary>
-public sealed class ReminderProcessor(ApplicationDbContext db, TimeProvider clock, INotificationRealtimePublisher? publisher = null)
+public sealed class ReminderProcessor(ApplicationDbContext db, TimeProvider clock, INotificationRealtimePublisher? publisher = null,
+    Func<DateTimeOffset, CancellationToken, Task<bool>>? testAvailability = null)
 {
     public static readonly TimeSpan MaximumLateness = TimeSpan.FromSeconds(30);
     private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
@@ -16,14 +19,16 @@ public sealed class ReminderProcessor(ApplicationDbContext db, TimeProvider cloc
     public async Task<int> ProcessDueAsync(DateTimeOffset workerStartedAtUtc, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var due = await db.ScheduledReminders.AsNoTracking().Where(r => r.ProcessedAtUtc == null && r.DueAtUtc <= now)
+        var due = await db.ScheduledReminders.AsNoTracking().Where(r => r.ProcessedAtUtc == null && r.DueAtUtc <= now &&
+            (r.Outcome != "SuspendedSchedule" || db.Appointments.Any(a => a.Id == r.AppointmentId && a.InspectionStartUtc <= now)))
             .OrderBy(r => r.DueAtUtc).ThenBy(r => r.Id).Select(r => new { r.Id, r.AppointmentId }).Take(100).ToListAsync(cancellationToken);
         foreach (var candidate in due)
         {
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            // Same lock order as customer/operator cancellation, so an accepted cancellation
-            // and a reminder cannot commit contradictory results concurrently.
+            // Schedule changes and booking writers take this schedule lock before the
+            // appointment lock; cancellation also serializes on the appointment row.
+            await db.Database.ExecuteSqlRawAsync("SELECT 1 FROM \"InspectionSchedules\" WHERE \"Id\" = 1 FOR UPDATE", cancellationToken);
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Appointments\" WHERE \"Id\" = {candidate.AppointmentId} FOR UPDATE", cancellationToken);
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"ScheduledReminders\" WHERE \"Id\" = {candidate.Id} FOR UPDATE", cancellationToken);
             var reminder = await db.ScheduledReminders.SingleAsync(r => r.Id == candidate.Id, cancellationToken);
@@ -44,7 +49,20 @@ public sealed class ReminderProcessor(ApplicationDbContext db, TimeProvider cloc
                 appointment.Status != AppointmentStatus.AwaitingInspection ? "SkippedState" :
                 appointment.InspectionStartUtc <= now ? "SkippedPast" :
                 lead is null || appointment.InspectionStartUtc - lead.Value != reminder.DueAtUtc ? "SkippedChanged" :
-                reminder.DueAtUtc < workerStartedAtUtc || now - reminder.DueAtUtc > MaximumLateness ? "SkippedLate" : null;
+                (reminder.DueAtUtc < workerStartedAtUtc && reminder.Outcome != "ResumedSchedule") || now - reminder.DueAtUtc > MaximumLateness ? "SkippedLate" : null;
+            if (skip is null)
+            {
+                var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(appointment.InspectionStartUtc, Zone).DateTime);
+                var open = testAvailability is not null ? await testAvailability(appointment.InspectionStartUtc, cancellationToken) :
+                    (await new InspectionExceptionsService(db).GetAsync(date, cancellationToken)).TemplateSlots.Any(s => s.StartUtc == appointment.InspectionStartUtc);
+                if (!open)
+                {
+                    reminder.Outcome = "SuspendedSchedule";
+                    await db.SaveChangesAsync(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    continue;
+                }
+            }
             if (skip is null)
             {
                 var recipients = reminder.Type == "Admin30Minutes"

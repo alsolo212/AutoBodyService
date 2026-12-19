@@ -461,7 +461,8 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
         Assert.Contains(dashboard.GetProperty("cancellations").EnumerateArray(), x => x.GetProperty("id").GetGuid() == cancelled);
         var tasks = dashboard.GetProperty("contactTasks").EnumerateArray().Where(x => x.GetProperty("appointmentId").GetGuid() == id).ToArray();
         Assert.Contains(tasks, x => x.GetProperty("reason").GetString() == "NewAppointment");
-        Assert.Contains(tasks, x => x.GetProperty("reason").GetString() == "ScheduleConflictOrReschedule");
+        var allTasks = await scope.ServiceProvider.GetRequiredService<IAdminOverviewQueries>().GetContactTasksAsync(0, 10000, default);
+        Assert.Contains(allTasks.Items, x => x.AppointmentId == id && x.Reason == ManualContactReason.ScheduleConflictOrReschedule);
         Assert.Contains(dashboard.GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == agreed && x.GetProperty("reason").GetString() == "Agreement");
         Assert.Contains(dashboard.GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == ready && x.GetProperty("reason").GetString() == "ReadyForPayment");
         var raw = dashboard.GetRawText();
@@ -472,7 +473,9 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
         Assert.Equal(HttpStatusCode.NoContent, (await Contact(actor, agreed, "Agreement")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Contact(actor, ready, "ReadyForPayment")).StatusCode);
         dashboard = await Read(await actor.GetAsync("/api/admin/dashboard"));
-        Assert.DoesNotContain(dashboard.GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id);
+        Assert.DoesNotContain(dashboard.GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "NewAppointment");
+        allTasks = await scope.ServiceProvider.GetRequiredService<IAdminOverviewQueries>().GetContactTasksAsync(0, 10000, default);
+        Assert.Contains(allTasks.Items, x => x.AppointmentId == id && x.Reason == ManualContactReason.ScheduleConflictOrReschedule);
         Assert.DoesNotContain(dashboard.GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == agreed && x.GetProperty("reason").GetString() == "Agreement");
         Assert.DoesNotContain(dashboard.GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == ready && x.GetProperty("reason").GetString() == "ReadyForPayment");
         var details = await Read(await actor.GetAsync($"/api/appointments/{id}"));

@@ -3,10 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { InspectionCalendar } from './inspection-calendar';
+import { CalendarAppointment } from './inspection-calendar-api';
 
 describe('InspectionCalendar', () => {
   let http: HttpTestingController;
-  const appointment = { id: 'order-1', make: 'Test', model: 'Car', customerName: 'Client', status: 'AwaitingInspection', inspectionPerformed: false, inspectionStartUtc: '2026-11-09T07:00:00Z' };
+  const appointment: CalendarAppointment = { id: 'order-1', make: 'Test', model: 'Car', customerName: 'Client', status: 'AwaitingInspection', inspectionPerformed: false, inspectionStartUtc: '2026-11-09T07:00:00Z' };
   beforeEach(() => { TestBed.configureTestingModule({ imports: [InspectionCalendar], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] }); http = TestBed.inject(HttpTestingController); });
   afterEach(() => http.verify());
   function load(appointments = [appointment]) {
@@ -32,6 +33,11 @@ describe('InspectionCalendar', () => {
     expect(cards.map(card => card.querySelector('.appointment-card__status')?.textContent?.trim())).toEqual(['Очікує огляду', 'Оглянуто', 'Оглянуто · Скасовано']);
     expect(cards[2].classList.contains('appointment-card--cancelled')).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Усього записів: 3');
+  });
+  it('marks a conflicting unperformed inspection as needing rescheduling', () => {
+    const fixture = TestBed.createComponent(InspectionCalendar);
+    load([{ ...appointment, needsReschedule: true }]); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.appointment-card__status').textContent).toContain('Потребує перенесення');
   });
   it('renders zero bookings and a localized date without changing the date on timezone conversion', () => {
     const fixture = TestBed.createComponent(InspectionCalendar); load([]); fixture.detectChanges();

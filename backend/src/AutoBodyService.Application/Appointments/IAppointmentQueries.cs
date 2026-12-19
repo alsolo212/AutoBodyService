@@ -23,6 +23,7 @@ public sealed record AdminStatusHistory(AppointmentStatus? FromStatus, Appointme
     bool IsCorrection = false, DateTimeOffset? PreviousInspectionStartUtc = null, DateTimeOffset? NewInspectionStartUtc = null);
 /// <summary>A recorded manual interaction, not a delivery receipt.</summary>
 public sealed record AdminManualContact(ManualContactReason Reason, string ActorName, DateTimeOffset RecordedAtUtc);
+public sealed record AdminInspectionReschedule(DateTimeOffset PreviousStartUtc, DateTimeOffset NewStartUtc, string ActorName, DateTimeOffset ChangedAtUtc);
 /// <summary>Server-recorded confirmation of payment and handover.</summary>
 public sealed record AdminPaymentConfirmation(string ActorName, DateTimeOffset PaidAtUtc, DateTimeOffset HandedOverAtUtc);
 /// <summary>Assignment history with the actor and worker snapshot.</summary>
@@ -47,7 +48,8 @@ public sealed record AdminAppointmentDetails(Guid Id, string? Vin, string Make, 
     AdminPaymentConfirmation? PaymentConfirmation, IReadOnlyList<AdminManualContact> ManualContacts, IReadOnlyList<AdminAssignmentDetails> Assignments,
     AdminPauseDetails? ActivePause = null, bool DateConflict = false, DateOnly? AlternativeStart = null, IReadOnlyList<AdminPauseHistory>? PauseHistory = null,
     IReadOnlyList<AdminPaymentConfirmation>? PaymentHistory = null, IReadOnlyList<PriceChangeDetails>? PriceChanges = null, string? RegistrationNumber = null, bool IsGuest = false,
-    bool InspectionPerformed = false, DateOnly? InspectionPerformedOn = null, DateTimeOffset? InspectionRecordedAtUtc = null, string? InspectionRecordedByName = null);
+    bool InspectionPerformed = false, DateOnly? InspectionPerformedOn = null, DateTimeOffset? InspectionRecordedAtUtc = null, string? InspectionRecordedByName = null,
+    bool NeedsReschedule = false, IReadOnlyList<AdminInspectionReschedule>? InspectionReschedules = null);
 
 public interface IAppointmentQueries
 {

@@ -269,6 +269,10 @@ export class AppointmentsBoard {
     if (!this.canCancel(card.status) || this.loading() || this.saving()) return;
     void this.router.navigate(['/admin/appointments', card.id], { queryParams: { action: 'cancel', version: card.version } });
   }
+  reschedule(card: AdminBoardCard) {
+    if (card.status !== 'AwaitingInspection' || card.inspectionPerformed || this.loading() || this.saving()) return;
+    void this.router.navigate(['/admin/appointments', card.id], { queryParams: { action: 'reschedule', version: card.version } });
+  }
   reload() { this.reloads.next(); }
   private rememberBoard(detailsPath: string): void {
     const viewport = this.document.defaultView;

@@ -129,6 +129,29 @@ describe('administrative appointment details', () => {
     request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, inspectionPerformed: true, inspectionPerformedOn: '2026-01-02', status: 'Scheduled', version: 42, repairPlan: plan });
   });
 
+  it('offers available slots and submits a versioned inspection reschedule', () => {
+    const fixture = create({ ...base, needsReschedule: true });
+    const component = fixture.componentInstance; component.openReschedule(); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Потребує перенесення');
+    const slots = http.expectOne(r => r.url === '/api/inspection-slots');
+    const selected = '2099-01-01T10:00:00Z';
+    slots.flush({ date: component.rescheduleForm.controls.date.value, slots: [{ startUtc: selected, endUtc: '2099-01-01T10:30:00Z' }] });
+    component.rescheduleForm.controls.slot.setValue(selected); fixture.detectChanges();
+    component.saveReschedule(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/reschedule-inspection');
+    expect(request.request.body).toEqual({ version: 41, inspectionStartUtc: selected });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, version: 42, inspectionStartUtc: selected, needsReschedule: false });
+    fixture.detectChanges(); expect(component.rescheduling()).toBe(false);
+  });
+
+  it('does not offer rescheduling after an inspection', () => {
+    const fixture = create({ ...base, inspectionPerformed: true });
+    fixture.componentInstance.openReschedule(); fixture.detectChanges();
+    expect(fixture.componentInstance.rescheduling()).toBe(false);
+    expect(fixture.nativeElement.querySelector('#reschedule-date')).toBeNull();
+    http.expectNone(r => r.url === '/api/inspection-slots');
+  });
+
   it('refuses a stale board action while displaying the current order', () => {
     snapshot.queryParamMap = convertToParamMap({ action: 'plan', version: '40' });
     const fixture = create();

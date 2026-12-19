@@ -33,6 +33,15 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         if (oldStatus == AppointmentStatus.Paused && activePause is null) return AdminAppointmentResult.Conflict;
         var mutation = mutate(appointment, clock.GetUtcNow());
         if (mutation.Result != AdminAppointmentResult.Success) return mutation.Result;
+        if (mutation.Reschedule is { } move)
+        {
+            var today = RepairCapacityStore.LocalDate(move.ChangedAtUtc);
+            var date = RepairCapacityStore.LocalDate(move.NewStartUtc);
+            var limit = new DateOnly(today.Year, today.Month, 1).AddMonths(2);
+            if (slots is null || date < today || date >= limit || move.NewStartUtc <= move.ChangedAtUtc ||
+                !(await slots.GetAvailableAsync(date, cancellationToken)).Any(s => s.StartUtc == move.NewStartUtc))
+                return AdminAppointmentResult.Conflict;
+        }
         RepairPause? restoredPause = null;
         if (mutation.StatusEvent is { IsCorrection: true } correction)
         {
@@ -114,8 +123,31 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             var reservations = await RepairCapacityStore.ReservationsAsync(db, id, today, cancellationToken);
             if (places is null || !RepairAvailability.Fits(new(start, end), reservations, places.Value)) return AdminAppointmentResult.Conflict;
         }
-        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged && !mutation.RegistrationNumberChanged && !mutation.DetailsChanged && !mutation.InspectionRecorded)
+        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged && !mutation.RegistrationNumberChanged && !mutation.DetailsChanged && !mutation.InspectionRecorded && mutation.Reschedule is null)
             return AdminAppointmentResult.Success;
+        if (mutation.Reschedule is { } reschedule)
+        {
+            db.InspectionRescheduleEvents.Add(reschedule);
+            audit.RecordInspectionRescheduled(actorId, id, reschedule.PreviousStartUtc, reschedule.NewStartUtc);
+            await db.ScheduledReminders.Where(r => r.AppointmentId == id && r.ProcessedAtUtc == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.ProcessedAtUtc, reschedule.ChangedAtUtc).SetProperty(r => r.Outcome, "SkippedRescheduled"), cancellationToken);
+            foreach (var (type, lead) in new[] { ("Client24Hours", TimeSpan.FromHours(24)), ("Client2Hours", TimeSpan.FromHours(2)), ("Admin30Minutes", TimeSpan.FromMinutes(30)) })
+            {
+                var due = reschedule.NewStartUtc - lead;
+                if (due <= reschedule.ChangedAtUtc || (type != "Admin30Minutes" && appointment.UserId is null)) continue;
+                db.ScheduledReminders.Add(new ScheduledReminder { Id = Guid.NewGuid(), AppointmentId = id,
+                    RecipientId = type == "Admin30Minutes" ? null : appointment.UserId, Type = type, DueAtUtc = due,
+                    EventKey = $"reschedule:{reschedule.Id}:reminder:{type}" });
+            }
+            if (appointment.UserId is { } owner)
+            {
+                var local = TimeZoneInfo.ConvertTime(reschedule.NewStartUtc, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv"));
+                NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "InspectionRescheduled", "Огляд перенесено",
+                    $"Новий час огляду: {local:dd.MM.yyyy HH:mm} (Київ, UTC{local:zzz}).", reschedule.ChangedAtUtc, $"reschedule:{reschedule.Id}:customer:{owner}");
+            }
+            await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminInspectionRescheduled", "Огляд перенесено",
+                "Час огляду змінено. Перегляньте замовлення.", reschedule.ChangedAtUtc, $"reschedule:{reschedule.Id}", cancellationToken);
+        }
         if (mutation.InspectionRecorded)
         {
             var recordedAt = appointment.InspectionRecordedAtUtc!.Value;

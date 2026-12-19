@@ -22,6 +22,7 @@
       @if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }}</div> }
       @if (saving()) { <p role="status">Зберігаємо зміни…</p> }
       @if (item.dateConflict) { <div class="date-conflict" role="alert"><strong>Конфлікт дати</strong><p>План потребує узгодження з клієнтом. @if (item.alternativeStart) { Найближчий варіант: {{ item.alternativeStart }}. } @else { Вільний варіант поки не знайдено. }</p></div> }
+      @if (item.needsReschedule) { <div class="date-conflict" role="alert"><strong>↪ Потребує перенесення</strong><p>Час запису більше недоступний у графіку. Зв’яжіться з клієнтом і оберіть інший час.</p><button type="button" class="button button--secondary" (click)="openReschedule()">Перенести огляд</button></div> }
       @if (item.activePause; as pause) { <section class="profile-panel workspace-first-section" aria-labelledby="pause-details"><h2 id="pause-details">Пауза ремонту</h2><p>Причина: {{ pause.reason }}</p><p>Орієнтовне повернення: {{ pause.expectedReturn }}. {{ pause.workplaceReleased ? 'Робоче місце звільнено.' : 'Автомобіль займає робоче місце.' }}</p></section> }
       <section class="profile-panel workspace-first-section" aria-labelledby="customer-heading"><h2 id="customer-heading">Огляд і клієнт</h2>
         <dl class="detail-grid">
@@ -34,6 +35,16 @@
           @if (item.inspectionPerformed) { <div><dt>Огляд проведено</dt><dd>{{ item.inspectionPerformedOn || 'Дата невідома' }}</dd></div> }
           <div class="full"><dt>Опис проблеми</dt><dd class="problem">{{ item.problemDescription }}</dd></div>
         </dl>
+        @if (item.status === 'AwaitingInspection' && !item.inspectionPerformed) {
+          @if (!rescheduling()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="openReschedule()">Перенести огляд</button> }
+          @else { <form class="profile-form" [formGroup]="rescheduleForm" (ngSubmit)="saveReschedule()">
+            <p>Поточний час: {{ format(item.inspectionStartUtc) }}. Старий запис залишиться до успішного підтвердження.</p>
+            <div class="field"><label class="field__label" for="reschedule-date">Нова дата огляду</label><input id="reschedule-date" class="field__input" type="date" formControlName="date" [min]="today" [max]="latestInspection" (change)="loadRescheduleSlots()" /></div>
+            <p role="status">{{ rescheduleMessage() }}</p>
+            @if (rescheduleSlots().length) { <div class="field"><label class="field__label" for="reschedule-slot">Новий час огляду</label><select id="reschedule-slot" class="field__input" formControlName="slot"><option value="">Оберіть час</option>@for (slot of rescheduleSlots(); track slot.startUtc) { <option [value]="slot.startUtc">{{ format(slot.startUtc) }}</option> }</select></div> }
+            <div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving() || rescheduleForm.invalid">Підтвердити перенесення</button><button class="button button--secondary" type="button" [disabled]="saving()" (click)="rescheduling.set(false)">Закрити</button></div>
+          </form> }
+        }
         @if (!editingDetails()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="editDetails()">Редагувати дані</button> }
         @if (editingDetails()) { <form class="profile-form" [formGroup]="detailsForm" (ngSubmit)="saveDetails()" novalidate>
           @if (item.isGuest) { <div class="field"><label class="field__label" for="detail-customer-name">Ім’я клієнта</label><input id="detail-customer-name" class="field__input" maxlength="200" formControlName="customerName" /></div><div class="field"><label class="field__label" for="detail-customer-phone">Телефон клієнта</label><input id="detail-customer-phone" type="tel" class="field__input" maxlength="32" formControlName="customerPhone" /></div> }
@@ -136,6 +147,7 @@
 
       </div>
       <div id="detail-panel-history" role="tabpanel" aria-labelledby="detail-tab-history" [hidden]="activeTab() !== 'history'">
+      @if (item.inspectionReschedules?.length) { <section class="profile-panel"><h2>Перенесення огляду</h2><ol class="history">@for (event of item.inspectionReschedules; track event.changedAtUtc) { <li><strong>{{ format(event.previousStartUtc) }} → {{ format(event.newStartUtc) }}</strong><span>{{ event.actorName }}</span><time [attr.datetime]="event.changedAtUtc">{{ format(event.changedAtUtc) }}</time></li> }</ol></section> }
       @if (item.inspectionPerformed) { <section class="profile-panel"><h2>Огляд проведено</h2><p>Дата: {{ item.inspectionPerformedOn || 'невідома' }}.</p>@if (item.inspectionRecordedAtUtc; as recorded) { <p>Зафіксував: {{ item.inspectionRecordedByName || 'невідомо' }} · {{ format(recorded) }}</p> }</section> }
       <section class="profile-panel" aria-labelledby="assignments-heading"><h2 id="assignments-heading">Призначення працівників</h2>
         @if (item.assignments; as assignments) {

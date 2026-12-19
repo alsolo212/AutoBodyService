@@ -7,6 +7,7 @@
     <dl><div><dt>Клієнт</dt><dd>{{ customer.customerName }}</dd></div><div><dt>Автомобіль</dt><dd>{{ customer.make }} {{ customer.model }}</dd></div>
       <div><dt>Привід</dt><dd>{{ labels[reason()] }}</dd></div><div><dt>Телефон</dt><dd><a [href]="'tel:' + customer.customerPhone">{{ customer.customerPhone }}</a> <button type="button" class="text-link" (click)="copy(customer.customerPhone)">Копіювати телефон</button></dd></div></dl>
     @if (reason() === 'AwaitingAgreement') { <p>Дата огляду: {{ customer.inspectionPerformedOn || 'невідома' }}.</p><a [routerLink]="['/admin/appointments', customer.id]">Перейти до планування замовлення</a> }
+    @if (reason() === 'ScheduleConflictOrReschedule') { <p>Поточний час огляду: {{ kyivWithOffset(customer.inspectionStartUtc) }}</p>@if (customer.status === 'AwaitingInspection' && !customer.inspectionPerformed) { <a [routerLink]="['/admin/appointments', customer.id]" [queryParams]="{ action: 'reschedule', version: customer.version }">Перенести огляд</a> } }
     <p>{{ message(customer) }}</p><button type="button" class="button button--secondary" (click)="copy(message(customer))">Копіювати текст</button>
     @if (reason() === 'RepairDateConflict' && customer.repairPlan; as plan) { <p>Раніше погоджений початок: {{ kyivDate(plan.plannedStartUtc) }}. @if (customer.alternativeStart) { Запропонована дата: {{ customer.alternativeStart }}. } @else { Альтернативу поки не знайдено. }</p> }
     @if (copied()) { <p role="status">{{ copied() }}</p> }

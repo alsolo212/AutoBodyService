@@ -11,6 +11,7 @@ export interface AdminAppointment extends Omit<AppointmentDetails, 'history' | '
   registrationNumber?: string | null;
   isGuest?: boolean;
   inspectionRecordedAtUtc?: string | null; inspectionRecordedByName?: string | null;
+  needsReschedule?: boolean; inspectionReschedules?: { previousStartUtc: string; newStartUtc: string; actorName: string; changedAtUtc: string }[];
   customerName: string; customerPhone: string; version: number; history: AdminStatusHistory[];
   paymentConfirmation: PaymentConfirmation | null; manualContacts: ManualContact[];
   paymentHistory?: PaymentConfirmation[];
@@ -21,7 +22,7 @@ export interface AdminAppointment extends Omit<AppointmentDetails, 'history' | '
 }
 export interface RepairPlanChange { version: number; price: string; plannedStartUtc: string; estimatedFinishUtc: string; inspectionPerformed: boolean; customerAgreed?: boolean; priceReason?: string; }
 export interface TransitionChange { version: number; target: AppointmentStatus; inspectionPerformed?: boolean; paymentReceived?: boolean; vehicleHandedOver?: boolean; registrationNumber?: string; }
-export interface AdminBoardCard { id: string; customerName: string; vin: string | null; registrationNumber?: string | null; make: string; model: string; inspectionStartUtc: string; inspectionStartLocal: string; status: AppointmentStatus; repairPlan: RepairPlan | null; version: number; dateConflict?: boolean; inspectionPerformed?: boolean; inspectionPerformedOn?: string | null; }
+export interface AdminBoardCard { id: string; customerName: string; vin: string | null; registrationNumber?: string | null; make: string; model: string; inspectionStartUtc: string; inspectionStartLocal: string; status: AppointmentStatus; repairPlan: RepairPlan | null; version: number; dateConflict?: boolean; inspectionPerformed?: boolean; inspectionPerformedOn?: string | null; needsReschedule?: boolean; }
 export interface AdminBoardPage { items: AdminBoardCard[]; page: number; pageSize: number; total: number; }
 export interface AdminBoardFilter { search: string; from: string; to: string; sort: string; direction: string; pageSize: number; onlyUninspected?: boolean; }
 export interface DashboardItem { id: string; customerName: string; make: string; model: string; status: AppointmentStatus; inspectionStartUtc: string; inspectionStartLocal: string; occurredAtUtc: string; eventId?: string | null; }
@@ -64,6 +65,7 @@ export class AdminAppointmentApi {
     return this.token().pipe(switchMap(() => this.http.put<void>(`${this.path(id)}/repair-plan`, json, { headers: new HttpHeaders({ 'Content-Type': 'application/json' }) })));
   }
   recordInspection(id: string, version: number, date: string) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/inspection-performed`, { version, date }))); }
+  rescheduleInspection(id: string, version: number, inspectionStartUtc: string) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/reschedule-inspection`, { version, inspectionStartUtc }))); }
   schedule(id: string, body: { version: number; price: string; start: string; durationDays: number; inspectionPerformed: boolean; inspectionPerformedOn?: string; priceReason?: string; registrationNumber?: string }) {
     const { price, ...fields } = body;
     const json = JSON.stringify(fields).slice(0, -1) + ',"price":' + price + '}';

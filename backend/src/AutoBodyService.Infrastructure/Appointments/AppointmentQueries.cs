@@ -1,11 +1,12 @@
 using AutoBodyService.Application.Appointments;
+using AutoBodyService.Application.InspectionSchedule;
 using AutoBodyService.Domain.Appointments;
 using AutoBodyService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace AutoBodyService.Infrastructure.Appointments;
 
-public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning planning) : IAppointmentQueries
+public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning planning, IInspectionCalendarService calendar) : IAppointmentQueries
 {
     public async Task<IReadOnlyList<AppointmentSummary>> GetMineAsync(string userId, AppointmentCategory? category, CancellationToken cancellationToken)
     {
@@ -70,6 +71,11 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
                               where e.AppointmentId == id
                               orderby e.RecordedAtUtc descending, e.Id
                               select new AdminManualContact(e.Reason, actor.Name, e.RecordedAtUtc)).ToListAsync(cancellationToken);
+        var inspectionReschedules = await (from e in db.InspectionRescheduleEvents.AsNoTracking()
+                                           join actor in db.Users.AsNoTracking() on e.ActorId equals actor.Id
+                                           where e.AppointmentId == id
+                                           orderby e.ChangedAtUtc descending, e.Id
+                                           select new AdminInspectionReschedule(e.PreviousStartUtc, e.NewStartUtc, actor.Name, e.ChangedAtUtc)).ToListAsync(cancellationToken);
         var assignments = await (from a in db.EmployeeAssignments.AsNoTracking()
                                  join actor in db.Users.AsNoTracking() on a.AssignedById equals actor.Id
                                  where a.AppointmentId == id
@@ -87,7 +93,8 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
         return new AdminAppointmentDetails(row.Id, row.Vin, row.Make, row.Model, row.ProblemDescription, row.InspectionStartUtc,
             row.Status, row.CustomerName, row.CustomerPhone, history, row.Plan, participants, row.Version,
             row.Status == AppointmentStatus.Completed ? payment.FirstOrDefault() : null, contacts, assignments, pause, conflict is not null, conflict?.AlternativeStart, pauseHistory,
-            payment, await PricesAsync(id, cancellationToken), row.RegistrationNumber, row.IsGuest, row.InspectionPerformed, row.InspectionPerformedOn, row.InspectionRecordedAtUtc, row.InspectionRecordedByName);
+            payment, await PricesAsync(id, cancellationToken), row.RegistrationNumber, row.IsGuest, row.InspectionPerformed, row.InspectionPerformedOn, row.InspectionRecordedAtUtc, row.InspectionRecordedByName,
+            (await calendar.GetConflictingIdsAsync([id], cancellationToken)).Contains(id), inspectionReschedules);
     }
     private async Task<IReadOnlyList<PriceChangeDetails>> PricesAsync(Guid id, CancellationToken ct) =>
         await db.RepairPriceChanges.AsNoTracking().Where(p => p.AppointmentId == id).OrderByDescending(p => p.ChangedAtUtc).ThenByDescending(p => p.Id)

@@ -126,7 +126,13 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
         await SetWeekly(date.DayOfWeek);
         using var first = await Login("+380000000044");
         using var second = await Login("+380000000045");
-        var slot = Start(date, 10, 30);
+        DateTimeOffset slot;
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var available = await scope.ServiceProvider.GetRequiredService<IInspectionSlotsService>().GetAvailableAsync(date, default);
+            Assert.NotEmpty(available);
+            slot = available.First().StartUtc;
+        }
         var responses = await Task.WhenAll(first.PostAsJsonAsync(Url, Payload(slot)), second.PostAsJsonAsync(Url, Payload(slot)));
         try
         {

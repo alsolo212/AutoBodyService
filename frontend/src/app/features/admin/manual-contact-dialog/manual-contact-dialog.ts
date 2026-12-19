@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { AdminAppointment, AdminAppointmentApi, ContactReason } from '../appointment-details/admin-appointment-api';
 import { kyivDate } from '../../../shared/time/kyiv-time';
+import { kyivWithOffset } from '../appointment-details/kyiv-date';
 import { RouterLink } from '@angular/router';
 
 const labels: Record<ContactReason, string> = {
@@ -30,6 +31,7 @@ export class ManualContactDialog {
   readonly reason = signal<ContactReason>('NewAppointment');
   readonly labels = labels;
   readonly kyivDate = kyivDate;
+  readonly kyivWithOffset = kyivWithOffset;
 
   open(id: string, reason: ContactReason, expected?: { customerName: string; make: string; model: string }, checkTaskStatus = false) {
     if (this.saving()) return;
@@ -49,6 +51,9 @@ export class ManualContactDialog {
         }
         if (checkTaskStatus && reason === 'AwaitingAgreement' && (item.status !== 'AwaitingInspection' || !item.inspectionPerformed)) {
           this.error.set('Стан замовлення змінився. Оновіть список завдань перед зв’язком.'); return;
+        }
+        if (checkTaskStatus && reason === 'ScheduleConflictOrReschedule' && !item.needsReschedule) {
+          this.error.set('Конфлікт розкладу вже усунуто. Оновіть список завдань.'); return;
         }
         if (!item.customerPhone?.trim() || ['Completed', 'Cancelled'].includes(item.status)) {
           this.error.set('Телефон недоступний або замовлення вже завершено. Оновіть дані.'); return;

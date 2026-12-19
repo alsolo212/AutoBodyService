@@ -22,6 +22,7 @@ internal static class AuditDetails
             "InspectionScheduleChanged" or "InspectionExceptionChanged" => new[] { "before", "after" },
             "ManualContactRecorded" => new[] { "reason" },
             "InspectionPerformed" => new[] { "date" },
+            "InspectionRescheduled" => new[] { "previous", "next" },
             _ => Array.Empty<string>()
         };
         return Object(document.RootElement, keys, action);
@@ -48,6 +49,11 @@ internal static class AuditDetails
     private static bool TryValue(string key, JsonElement value, string action, out object? result)
     {
         result = null;
+        if (action == "InspectionRescheduled" && key is ("previous" or "next"))
+        {
+            if (value.ValueKind != JsonValueKind.String || !DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var instant) || instant.Offset != TimeSpan.Zero) return false;
+            result = instant; return true;
+        }
         if (key == "date" && action == "InspectionPerformed")
         {
             if (value.ValueKind != JsonValueKind.String || !DateOnly.TryParseExact(value.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return false;

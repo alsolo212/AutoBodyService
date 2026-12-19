@@ -21,13 +21,24 @@ public sealed class InspectionCalendarService(ApplicationDbContext db, IInspecti
     {
         var from = TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(TimeOnly.MinValue), Zone);
         var to = TimeZoneInfo.ConvertTimeToUtc(date.AddDays(1).ToDateTime(TimeOnly.MinValue), Zone);
-        return await Appointments(from, to, false, date).ToListAsync(cancellationToken);
+        var rows = await Appointments(from, to, false, date).ToListAsync(cancellationToken);
+        var candidates = rows.Where(a => a.Status == AppointmentStatus.AwaitingInspection && !a.InspectionPerformed).ToList();
+        var conflicts = (await FindConflictsAsync(candidates, date, cancellationToken)).Select(c => c.Id).ToHashSet();
+        return rows.Select(row => row with { NeedsReschedule = conflicts.Contains(row.Id) }).ToArray();
     }
 
     public async Task<IReadOnlyList<CalendarAppointment>> GetCurrentConflictsAsync(CancellationToken cancellationToken)
     {
         var rows = await Appointments(clock.GetUtcNow(), null, true).ToListAsync(cancellationToken);
-        return await FindConflictsAsync(rows, null, cancellationToken);
+        return (await FindConflictsAsync(rows, null, cancellationToken)).Select(row => row with { NeedsReschedule = true }).ToArray();
+    }
+
+    public async Task<IReadOnlySet<Guid>> GetConflictingIdsAsync(IReadOnlyCollection<Guid> appointmentIds, CancellationToken cancellationToken)
+    {
+        if (appointmentIds.Count == 0) return new HashSet<Guid>();
+        var ids = appointmentIds.ToArray();
+        var rows = await Appointments(clock.GetUtcNow(), null, true, ids: ids).ToListAsync(cancellationToken);
+        return (await FindConflictsAsync(rows, null, cancellationToken)).Select(a => a.Id).ToHashSet();
     }
 
     public Task<ScheduleChangeResult> ChangeWeeklyAsync(string actorId, Guid version, IReadOnlyList<WeeklyInterval> intervals, bool preview, string? confirmationToken, CancellationToken cancellationToken) =>
@@ -64,6 +75,15 @@ public sealed class InspectionCalendarService(ApplicationDbContext db, IInspecti
         if ((confirmationToken is not null && confirmationToken != fingerprint) || (conflicts.Count > 0 && confirmationToken != fingerprint))
             return new(ScheduleUpdateResult.Conflict, response);
         recordAudit(before);
+        var currentConflicts = conflicts.Select(c => c.Id).ToHashSet();
+        var closed = currentConflicts.Except(previousConflicts).ToArray();
+        var reopened = previousConflicts.Except(currentConflicts).ToArray();
+        if (closed.Length != 0)
+            await db.ScheduledReminders.Where(r => closed.Contains(r.AppointmentId) && r.ProcessedAtUtc == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Outcome, "SuspendedSchedule"), cancellationToken);
+        if (reopened.Length != 0)
+            await db.ScheduledReminders.Where(r => reopened.Contains(r.AppointmentId) && r.ProcessedAtUtc == null && r.Outcome == "SuspendedSchedule")
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Outcome, "ResumedSchedule"), cancellationToken);
         foreach (var conflict in conflicts.Where(c => !previousConflicts.Contains(c.Id) && c.Status is not (AppointmentStatus.Cancelled or AppointmentStatus.Completed)))
             await NotificationEvents.AddForAdministratorsAsync(db, conflict.Id, "AdminCalendarConflict", "Конфлікт розкладу",
                 "Зміна графіка вплинула на запис. Зв’яжіться з клієнтом вручну.", now,
@@ -78,24 +98,27 @@ public sealed class InspectionCalendarService(ApplicationDbContext db, IInspecti
     private async Task<List<CalendarAppointment>> FindConflictsAsync(IReadOnlyList<CalendarAppointment> rows, DateOnly? date, CancellationToken cancellationToken)
     {
         var conflicts = new List<CalendarAppointment>();
-        foreach (var group in rows.GroupBy(a => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.InspectionStartUtc, Zone).DateTime)))
+        var dates = rows.GroupBy(a => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.InspectionStartUtc, Zone).DateTime))
+            .Where(group => !date.HasValue || date == group.Key);
+        foreach (var month in dates.GroupBy(group => (group.Key.Year, group.Key.Month)))
         {
-            if (date.HasValue && date != group.Key) continue;
-            var template = await exceptions.GetAsync(group.Key, cancellationToken);
-            var starts = template.TemplateSlots.Select(slot => slot.StartUtc).ToHashSet();
-            conflicts.AddRange(group.Where(appointment => !starts.Contains(appointment.InspectionStartUtc)));
+            var templates = (await exceptions.GetRangeAsync(month.Min(group => group.Key), month.Max(group => group.Key), cancellationToken))
+                .ToDictionary(schedule => schedule.Date, schedule => schedule.TemplateSlots.Select(slot => slot.StartUtc).ToHashSet());
+            foreach (var group in month)
+                conflicts.AddRange(group.Where(appointment => !templates[group.Key].Contains(appointment.InspectionStartUtc)));
         }
         return conflicts;
     }
 
-    private IQueryable<CalendarAppointment> Appointments(DateTimeOffset from, DateTimeOffset? to, bool onlyActive, DateOnly? day = null)
+    private IQueryable<CalendarAppointment> Appointments(DateTimeOffset from, DateTimeOffset? to, bool onlyActive, DateOnly? day = null, Guid[]? ids = null)
     {
         var appointments = db.Appointments.AsNoTracking();
+        if (ids is not null) appointments = appointments.Where(a => ids.Contains(a.Id));
         if (day.HasValue && to.HasValue)
             appointments = appointments.Where(a => a.InspectionPerformed && a.InspectionPerformedOn != null
                 ? a.InspectionPerformedOn == day : a.InspectionStartUtc >= from && a.InspectionStartUtc < to.Value);
-        else appointments = appointments.Where(a => a.InspectionStartUtc >= from);
-        if (onlyActive) appointments = appointments.Where(a => a.InspectionStartUtc > from && a.Status == AppointmentStatus.AwaitingInspection && !a.InspectionPerformed);
+        else if (!onlyActive) appointments = appointments.Where(a => a.InspectionStartUtc >= from);
+        if (onlyActive) appointments = appointments.Where(a => a.Status == AppointmentStatus.AwaitingInspection && !a.InspectionPerformed);
         return from a in appointments
                join customer in db.Users.AsNoTracking() on a.UserId equals customer.Id into customers
                from customer in customers.DefaultIfEmpty()

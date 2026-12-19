@@ -76,7 +76,16 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         return Result(await commands.PutPlanAsync(id, request.Version!.Value, actor, command, cancellationToken));
     }
 
-    /// <summary>Agree a repair plan and schedule the order in one transaction.</summary>
+    /// <summary>Move an unperformed inspection to an available slot.</summary>
+    [HttpPost("{id:guid}/reschedule-inspection")]
+    public async Task<IActionResult> RescheduleInspection(Guid id, RescheduleInspectionRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        return Result(await commands.RescheduleInspectionAsync(id, request.Version!.Value, actor, request.InspectionStartUtc!.Value, cancellationToken));
+    }
+
+    /// <summary>Record a completed inspection while the customer considers the repair.</summary>
     [HttpPost("{id:guid}/inspection-performed")]
     public async Task<IActionResult> RecordInspection(Guid id, InspectionPerformedRequest request, CancellationToken cancellationToken)
     {
@@ -212,6 +221,10 @@ public sealed record RepairPlanRequest
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record StatusCorrectionRequest([Required] uint? Version, [Required] AppointmentStatus? Target,
     [Required, StringLength(500)] string Reason, [Required] bool? Confirmed, DateTimeOffset? InspectionStartUtc);
+
+/// <summary>Current order version and proposed inspection time in UTC.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record RescheduleInspectionRequest([Required] uint? Version, [Required] DateTimeOffset? InspectionStartUtc);
 
 /// <summary>Calendar dates and agreed price for the initial repair plan.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

@@ -210,6 +210,20 @@ describe('Dashboard', () => {
     expect(component.data()?.contactTasks).toEqual([]);
     http.expectNone('/api/admin/dashboard');
   });
+  it('keeps a schedule conflict task after contact and links to rescheduling', () => {
+    const conflict = { ...task, reason: 'ScheduleConflictOrReschedule' as const };
+    const fixture = create({ ...dashboard, contactTasks: [conflict] });
+    fixture.componentInstance.markContact(conflict);
+    http.expectOne('/api/appointments/one').flush({ ...details, status: 'AwaitingInspection', needsReschedule: true, inspectionPerformed: false }); fixture.detectChanges();
+    const dialog = fixture.debugElement.queryAll(By.directive(ManualContactDialog)).at(-1)!.componentInstance as ManualContactDialog;
+    const view = Array.from(fixture.nativeElement.querySelectorAll('app-manual-contact-dialog dialog') as NodeListOf<HTMLElement>).at(-1)!;
+    expect(view.textContent).toContain('Поточний час огляду');
+    expect(view.querySelector('a[href*="action=reschedule"]')).not.toBeNull();
+    dialog.confirm(); http.expectOne('/api/auth/antiforgery').flush(null);
+    http.expectOne('/api/admin/appointments/one/manual-contact').flush(null);
+    http.expectOne('/api/admin/dashboard').flush({ ...dashboard, contactTasks: [conflict] }); fixture.detectChanges();
+    expect(fixture.componentInstance.data()?.contactTasks).toEqual([conflict]);
+  });
   it('retains a task on save failure and reports forbidden or failed loads with retry', () => {
     const fixture = create(); const component = fixture.componentInstance;
     component.markContact(task); http.expectOne('/api/appointments/one').flush(details);

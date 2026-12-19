@@ -33,6 +33,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<RepairPause> RepairPauses => Set<RepairPause>();
     public DbSet<RepairOfferDecline> RepairOfferDeclines => Set<RepairOfferDecline>();
     public DbSet<AppointmentStatusEvent> AppointmentStatusEvents => Set<AppointmentStatusEvent>();
+    public DbSet<InspectionRescheduleEvent> InspectionRescheduleEvents => Set<InspectionRescheduleEvent>();
     public DbSet<PaymentHandoverConfirmation> PaymentHandoverConfirmations => Set<PaymentHandoverConfirmation>();
     public DbSet<RepairPriceChange> RepairPriceChanges => Set<RepairPriceChange>();
     public DbSet<ManualContactEvent> ManualContactEvents => Set<ManualContactEvent>();
@@ -234,6 +235,13 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
                 table.HasCheckConstraint("CK_Appointment_Customer", "(\"UserId\" IS NOT NULL AND \"CustomerName\" IS NULL AND \"CustomerPhone\" IS NULL) OR (\"UserId\" IS NULL AND \"CustomerName\" IS NOT NULL AND \"CustomerPhone\" IS NOT NULL AND \"CustomerName\" ~ '[^[:space:]]' AND \"CustomerPhone\" ~ '^\\+380[0-9]{9}$')");
                 table.HasCheckConstraint("CK_Appointment_RequiredText", "\"Make\" ~ '[^[:space:]]' AND \"Model\" ~ '[^[:space:]]' AND \"ProblemDescription\" ~ '[^[:space:]]'");
             });
+        });
+        builder.Entity<InspectionRescheduleEvent>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.AppointmentId, x.ChangedAtUtc });
         });
         builder.Entity<RepairPlan>(entity =>
         {

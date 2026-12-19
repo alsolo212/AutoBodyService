@@ -19,7 +19,7 @@ const preview = <T>(items: T[]): ListState<T> => ({ items: items.slice(0, pageSi
 const shortDate = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit' });
 
 const reasons: Record<ContactReason, string> = {
-  NewAppointment: 'Нова заявка', ScheduleConflictOrReschedule: 'Конфлікт або перенесення огляду',
+  NewAppointment: 'Нова заявка', ScheduleConflictOrReschedule: 'Потребує перенесення',
   Agreement: 'Узгодження ремонту', ReadyForPayment: 'Автомобіль готовий до оплати',
   RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження',
 };

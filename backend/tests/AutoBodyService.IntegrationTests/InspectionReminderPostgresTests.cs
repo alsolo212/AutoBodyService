@@ -67,7 +67,7 @@ public sealed class InspectionReminderPostgresTests(PostgresIdentityFixture fixt
     private async Task Process(FakeTimeProvider clock, DateTimeOffset started)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
-        await new ReminderProcessor(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), clock).ProcessDueAsync(started, default);
+        await new ReminderProcessor(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), clock, testAvailability: (_, _) => Task.FromResult(true)).ProcessDueAsync(started, default);
     }
 
     [PostgresFact]
@@ -180,8 +180,8 @@ public sealed class InspectionReminderPostgresTests(PostgresIdentityFixture fixt
         var blocker = blockScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await using var transaction = await blocker.Database.BeginTransactionAsync();
         await blocker.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Appointments\" WHERE \"Id\" = {pair.Appointment} FOR UPDATE");
-        var first = new ReminderProcessor(firstDb, clock).ProcessDueAsync(due.AddMinutes(-1), default);
-        var second = new ReminderProcessor(secondDb, clock).ProcessDueAsync(due.AddMinutes(-1), default);
+        var first = new ReminderProcessor(firstDb, clock, testAvailability: (_, _) => Task.FromResult(true)).ProcessDueAsync(due.AddMinutes(-1), default);
+        var second = new ReminderProcessor(secondDb, clock, testAvailability: (_, _) => Task.FromResult(true)).ProcessDueAsync(due.AddMinutes(-1), default);
         await using var observer = new NpgsqlConnection(baseConnection); await observer.OpenAsync();
         await using var command = new NpgsqlCommand("SELECT count(*) FROM pg_stat_activity WHERE application_name IN (@a, @b) AND wait_event_type = 'Lock'", observer);
         command.Parameters.AddWithValue("a", tag + "a"); command.Parameters.AddWithValue("b", tag + "b");
@@ -326,9 +326,9 @@ public sealed class InspectionReminderPostgresTests(PostgresIdentityFixture fixt
             }
             Task<CancelAppointmentResult>? cancellation = null; Task<int>? processing = null;
             if (cancelFirst) cancellation = new CancelAppointmentService(cancelDb, clock).CancelOwnAsync(item.Appointment, owner, default);
-            else processing = new ReminderProcessor(workerDb, clock).ProcessDueAsync(due.AddMinutes(-1), default);
+            else processing = new ReminderProcessor(workerDb, clock, testAvailability: (_, _) => Task.FromResult(true)).ProcessDueAsync(due.AddMinutes(-1), default);
             await WaitForLocks(1);
-            if (cancelFirst) processing = new ReminderProcessor(workerDb, clock).ProcessDueAsync(due.AddMinutes(-1), default);
+            if (cancelFirst) processing = new ReminderProcessor(workerDb, clock, testAvailability: (_, _) => Task.FromResult(true)).ProcessDueAsync(due.AddMinutes(-1), default);
             else cancellation = new CancelAppointmentService(cancelDb, clock).CancelOwnAsync(item.Appointment, owner, default);
             await WaitForLocks(2);
             await held.CommitAsync();
@@ -468,7 +468,7 @@ public sealed class InspectionReminderPostgresTests(PostgresIdentityFixture fixt
         var due = start.AddHours(-2); var clock = new FakeTimeProvider(due); var published = false;
         var publisher = new CallbackPublisher(_ => { published = true; throw new InvalidOperationException("Disconnected"); });
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
-            await new ReminderProcessor(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), clock, publisher).ProcessDueAsync(due.AddSeconds(-1), default);
+            await new ReminderProcessor(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), clock, publisher, (_, _) => Task.FromResult(true)).ProcessDueAsync(due.AddSeconds(-1), default);
         Assert.True(published);
         await Process(clock, due.AddSeconds(1));
         await using var verifyScope = fixture.Factory.Services.CreateAsyncScope(); var db = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -494,6 +494,7 @@ public sealed class InspectionReminderPostgresTests(PostgresIdentityFixture fixt
         var services = new ServiceCollection(); services.AddLogging();
         services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")));
         services.AddSingleton<TimeProvider>(clock); services.AddScoped<ReminderProcessor>();
+        services.AddSingleton<Func<DateTimeOffset, CancellationToken, Task<bool>>>((_, _) => Task.FromResult(true));
         services.AddSingleton<INotificationRealtimePublisher>(publisher);
         await using var provider = services.BuildServiceProvider();
         using var worker = new ReminderBackgroundService(provider.GetRequiredService<IServiceScopeFactory>(), clock, NullLogger<ReminderBackgroundService>.Instance);

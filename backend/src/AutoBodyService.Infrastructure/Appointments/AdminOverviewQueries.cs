@@ -56,8 +56,9 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
                 x.Appointment.Status, x.Appointment.InspectionPerformed, x.Appointment.InspectionPerformedOn, Version = EF.Property<uint>(x.Appointment, "Version"), Plan = x.Appointment.RepairPlan == null ? null : new AgreedRepairDetails(x.Appointment.RepairPlan.AgreedPrice,
                     x.Appointment.RepairPlan.Currency, x.Appointment.RepairPlan.PlannedStartUtc, x.Appointment.RepairPlan.EstimatedFinishUtc, x.Appointment.RepairPlan.CalendarDatesOnly) }).ToListAsync(cancellationToken);
         var conflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts.Select(c => c.Id).ToHashSet();
+        var inspectionConflicts = await calendar.GetConflictingIdsAsync(rows.Select(x => x.Id).ToArray(), cancellationToken);
         return new(rows.Select(x => new AdminAppointmentListItem(x.Id, x.Customer, x.Vin, x.Make, x.Model, x.InspectionStartUtc,
-            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.Contains(x.Id), x.RegistrationNumber, x.InspectionPerformed, x.InspectionPerformedOn)).ToArray(), filter.Page, filter.PageSize, total);
+            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.Contains(x.Id), x.RegistrationNumber, x.InspectionPerformed, x.InspectionPerformedOn, inspectionConflicts.Contains(x.Id))).ToArray(), filter.Page, filter.PageSize, total);
     }
 
     public async Task<AdminDashboard> GetDashboardAsync(CancellationToken cancellationToken)
@@ -159,30 +160,13 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
             guestChangeIds.Add(guest.Id);
             tasks.Add(new AdminContactTask(guest.Id, guest.Customer, guest.Make, guest.Model, ManualContactReason.Agreement, guest.Trigger));
         }
-        // Keep historical calendar/conflict reads intact; terminal orders cannot have new contact tasks.
-        var conflicts = (await calendar.GetCurrentConflictsAsync(cancellationToken))
-            .Where(c => c.Status is not (AppointmentStatus.Completed or AppointmentStatus.Cancelled)).ToList();
-        if (conflicts.Count > 0)
-        {
-            var ids = conflicts.Select(c => c.Id).ToArray();
-            var created = await db.Appointments.AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => new { a.Id, a.CreatedAtUtc }).ToDictionaryAsync(x => x.Id, x => x.CreatedAtUtc, cancellationToken);
-            var contacts = await db.ManualContactEvents.AsNoTracking().Where(c => ids.Contains(c.AppointmentId) && c.Reason == ManualContactReason.ScheduleConflictOrReschedule)
-                .GroupBy(c => c.AppointmentId).Select(g => new { Id = g.Key, Last = g.Max(c => c.RecordedAtUtc) }).ToDictionaryAsync(x => x.Id, x => x.Last, cancellationToken);
-            var dateKeys = conflicts.Select(c => Local(c.InspectionStartUtc).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)).Distinct().ToArray();
-            var weekly = await db.AdminAuditEvents.AsNoTracking().Where(e => e.Action == "InspectionScheduleChanged")
-                .MaxAsync(e => (DateTimeOffset?)e.OccurredAtUtc, cancellationToken);
-            var dateChanges = await db.AdminAuditEvents.AsNoTracking().Where(e => e.Action == "InspectionExceptionChanged" && dateKeys.Contains(e.ObjectId))
-                .GroupBy(e => e.ObjectId).Select(g => new { Date = g.Key, Last = g.Max(e => e.OccurredAtUtc) }).ToListAsync(cancellationToken);
-            var byDate = dateChanges.ToDictionary(e => e.Date, e => e.Last);
-            foreach (var c in conflicts)
-            {
-                DateTimeOffset? trigger = weekly > created[c.Id] ? weekly : null;
-                var date = Local(c.InspectionStartUtc).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-                if (byDate.TryGetValue(date, out var changed) && changed > created[c.Id] && (trigger is null || changed > trigger)) trigger = changed;
-                if (!contacts.TryGetValue(c.Id, out var contact) || (trigger.HasValue && contact < trigger))
-                    tasks.Add(new AdminContactTask(c.Id, c.CustomerName, c.Make, c.Model, ManualContactReason.ScheduleConflictOrReschedule, trigger));
-            }
-        }
+        // Contact is recorded separately; a schedule conflict remains open until resolved.
+        var conflicts = await calendar.GetCurrentConflictsAsync(cancellationToken);
+        var now = clock.GetUtcNow();
+        foreach (var conflict in conflicts.OrderBy(c => c.InspectionStartUtc < now)
+                     .ThenBy(c => c.InspectionStartUtc >= now ? c.InspectionStartUtc : DateTimeOffset.MaxValue)
+                     .ThenByDescending(c => c.InspectionStartUtc))
+            tasks.Add(new AdminContactTask(conflict.Id, conflict.CustomerName, conflict.Make, conflict.Model, ManualContactReason.ScheduleConflictOrReschedule, null));
         var repairConflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts;
         foreach (var conflict in repairConflicts.OrderBy(c => c.Id))
             tasks.Add(new AdminContactTask(conflict.Id, conflict.CustomerName, conflict.Make, conflict.Model, ManualContactReason.RepairDateConflict, null));

@@ -82,6 +82,15 @@ public sealed class Appointment
 
     public DateTimeOffset InspectionStartUtc { get; private set; }
 
+    public void RescheduleInspection(DateTimeOffset newStartUtc)
+    {
+        if (Status != AppointmentStatus.AwaitingInspection || InspectionPerformed)
+            throw new InvalidOperationException("Only an unperformed inspection can be rescheduled.");
+        if (newStartUtc.Offset != TimeSpan.Zero || newStartUtc.Year is < 2 or > 9998 || newStartUtc == InspectionStartUtc)
+            throw new ArgumentException("Invalid inspection slot.", nameof(newStartUtc));
+        InspectionStartUtc = newStartUtc;
+    }
+
     // Legacy facts can lack a reliable date or recording actor.
     public bool InspectionPerformed { get; private set; }
     public DateOnly? InspectionPerformedOn { get; private set; }

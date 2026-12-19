@@ -95,6 +95,17 @@ describe('administrative board', () => {
     expect(article.querySelector('.card-menu')?.textContent).not.toContain('Очікує погодження');
   });
 
+  it('shows a reschedule marker and opens the same order with its current version', () => {
+    const waiting = { ...card('AwaitingInspection', 'waiting'), needsReschedule: true };
+    const fixture = create([waiting]);
+    const router = TestBed.inject(Router); const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const article = fixture.nativeElement.querySelector('[data-card-id="waiting"]') as HTMLElement;
+    expect(article.textContent).toContain('Потребує перенесення');
+    const action = Array.from(article.querySelectorAll('button')).find(button => button.textContent?.includes('Перенести огляд'))!;
+    action.click();
+    expect(navigate).toHaveBeenCalledWith(['/admin/appointments', 'waiting'], { queryParams: { action: 'reschedule', version: 42 } });
+  });
+
   it('opens the same order from the name and menu while retaining cancellation for active orders', () => {
     const fixture = create([card('InProgress')]);
     const article = fixture.nativeElement.querySelector('[data-card-id="InProgress"]') as HTMLElement;
