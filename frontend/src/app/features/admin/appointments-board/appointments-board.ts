@@ -7,10 +7,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import { Subject, catchError, filter, finalize, forkJoin, map, of, switchMap } from 'rxjs';
-import { AppointmentStatus, price, statusLabel } from '../../appointments/appointments-api';
+import { AppointmentStatus, forecastFinish, price, statusLabel } from '../../appointments/appointments-api';
 import { AdminAppointmentApi, AdminBoardCard, AdminBoardFilter, AdminBoardPage } from '../appointment-details/admin-appointment-api';
 import { kyivInput, kyivOffsets, kyivWithOffset } from '../appointment-details/kyiv-date';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
+import { calendarDate } from '../../../shared/time/kyiv-time';
 import { BoardSnapshot, BoardState, StatusFilter } from './board-state';
 
 interface Column { status: AppointmentStatus; page: number; total: number; items: AdminBoardCard[]; filtered: boolean; }
@@ -60,6 +61,8 @@ export class AppointmentsBoard {
   readonly rollbackReason = this.fb.control('', [Validators.required, Validators.maxLength(500)]);
   readonly statusLabel = statusLabel;
   readonly price = price;
+  readonly forecastFinish = forecastFinish;
+  readonly calendarDate = calendarDate;
   readonly format = kyivWithOffset;
   readonly statuses = statuses;
   readonly filterStatuses = filterStatuses;

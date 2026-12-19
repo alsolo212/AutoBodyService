@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 
 const statusNames = ['AwaitingInspection', 'Scheduled', 'InProgress', 'AwaitingPayment', 'Completed', 'Cancelled'];
-const visibleNames = ['Очікує огляду', 'Заплановано', 'У роботі', 'Очікує оплати'];
+const visibleNames = ['Очікують огляду', 'Заплановано', 'У роботі', 'Очікує оплати'];
 const id = '00000000-0000-0000-0000-000000000001';
 
 async function setup(page: Page) {
@@ -34,7 +34,7 @@ test('dashboard status links open the matching board column', async ({ page }) =
     await page.goto('/admin');
     await page.locator('.summary-grid').getByRole('link', { name: new RegExp(label) }).click();
     const status = statusNames[index];
-    await expect(page).toHaveURL(new RegExp(`status=${status}$`));
+    await expect(page).toHaveURL(new RegExp(`status=${status}(?:&|$)`));
     await expect(page.locator('#filter-status')).toHaveValue(status);
     await expect(page.locator(`#column-${status}`)).toBeFocused();
     await expect(page.locator(`#column-${status}`)).toBeInViewport();
@@ -223,6 +223,9 @@ test('a restored page is clamped when records disappear', async ({ page }) => {
 
 test('returning to the board restores independent pages of different columns', async ({ page }) => {
   const state = await setup(page); await page.goto('/admin/appointments');
+  await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
+  await page.getByLabel('На сторінці').selectOption({ label: '5' });
+  await page.getByRole('button', { name: 'Застосувати' }).click();
   await page.getByRole('button', { name: 'Наступна сторінка: Очікує огляду' }).click();
   const waiting = page.locator('section').filter({ has: page.locator('#column-AwaitingInspection') });
   await expect(waiting.getByText('Стор. 2 / 3')).toBeVisible();

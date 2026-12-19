@@ -633,6 +633,36 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
     }
 
     [PostgresFact]
+    public async Task PauseReturnDelayAndResumeNotifyTheOwnerOncePerOperation()
+    {
+        var owner = await User("User"); var outsider = await User("User"); var admin = await User("Admin");
+        var id = await Add(owner.Id, AppointmentStatus.InProgress);
+        using var actor = await Login(admin.Phone);
+        var version = await Version(actor, id);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", durationDays = 3, workplaceReleased = false })).StatusCode);
+        var paused = await Details(actor, id);
+        var expectedReturn = DateOnly.Parse(paused.GetProperty("activePause").GetProperty("expectedReturn").GetString()!).AddDays(1);
+        version = paused.GetProperty("version").GetUInt32();
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PutAsJsonAsync(Url(id) + "/pause/expected-return", new { version, expectedReturn })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await actor.PutAsJsonAsync(Url(id) + "/pause/expected-return", new { version, expectedReturn })).StatusCode);
+        var extended = await Details(actor, id);
+        var current = extended.GetProperty("repairPlan").GetProperty("forecastFinishUtc").GetDateTimeOffset();
+        var finish = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(current, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(1);
+        var preview = await actor.GetFromJsonAsync<JsonElement>($"/api/admin/repair-planning/{id}/delay-preview?finish={finish:yyyy-MM-dd}");
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync($"/api/admin/repair-planning/{id}/delay", new { version = extended.GetProperty("version").GetUInt32(), finish, confirmationToken = preview.GetProperty("confirmationToken").GetString(), confirmed = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/resume", new { version = await Version(actor, id) })).StatusCode);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var notes = await db.Notifications.AsNoTracking().Where(n => n.AppointmentId == id && n.Audience == NotificationAudience.Personal).ToListAsync();
+        Assert.Single(notes, n => n.RecipientId == owner.Id && n.Type == "AppointmentPaused");
+        Assert.Single(notes, n => n.RecipientId == owner.Id && n.Type == "RepairPauseReturnChanged");
+        Assert.Single(notes, n => n.RecipientId == owner.Id && n.Type == "RepairPlanChanged");
+        var resumed = Assert.Single(notes, n => n.RecipientId == owner.Id && n.Type == "AppointmentInProgress");
+        Assert.Equal("Роботу відновлено", resumed.Title);
+        Assert.DoesNotContain(notes, n => n.RecipientId == outsider.Id);
+    }
+
+    [PostgresFact]
     public async Task ConcurrentResumeAndStartCannotOccupyTheLastPlaceTwice()
     {
         var owner = await User("User"); var admin = await User("Admin"); var secondAdmin = await User("SuperAdmin");
@@ -1004,6 +1034,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/manual-contact", new { version = await Version(actor, id), reason = "Agreement", customerName = "Guest test", customerPhone = "+380000000001" })).StatusCode);
             Assert.DoesNotContain((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");
             Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version = await Version(actor, id), reason = "Parts", durationDays = 3, workplaceReleased = false })).StatusCode);
+            Assert.Contains((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");
             var paused = await Details(actor, id);
             var expectedReturn = DateOnly.Parse(paused.GetProperty("activePause").GetProperty("expectedReturn").GetString()!).AddDays(1);
             Assert.Equal(HttpStatusCode.NoContent, (await actor.PutAsJsonAsync(Url(id) + "/pause/expected-return", new { version = paused.GetProperty("version").GetUInt32(), expectedReturn })).StatusCode);

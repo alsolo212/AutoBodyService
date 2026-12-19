@@ -60,6 +60,12 @@ describe('administrative board', () => {
     }
   });
 
+  it('shows the server forecast and expected return for a paused order', () => {
+    const paused = { ...card('Paused'), pauseExpectedReturn: '2026-12-20', repairPlan: { agreedPriceExact: '200', currency: 'UAH', plannedStartUtc: '2026-12-10T22:00:00Z', estimatedFinishUtc: '2026-12-15T22:00:00Z', calendarDatesOnly: true, forecastFinishUtc: '2026-12-21T22:00:00Z', forecastCalendarDatesOnly: true } };
+    const fixture = create([paused]); const text = (fixture.nativeElement.querySelector('[data-card-id="Paused"]') as HTMLElement).textContent!;
+    expect(text).toContain('22.12.2026'); expect(text).toContain('20.12.2026'); expect(text).not.toContain('16.12.2026');
+  });
+
   it('defaults each column to ten and offers five page sizes', () => {
     const fixture = TestBed.createComponent(AppointmentsBoard); fixture.detectChanges();
     const initial = flushPages(); fixture.detectChanges();
@@ -237,7 +243,7 @@ describe('administrative board', () => {
     const planned = fixture.nativeElement.querySelector('[data-card-id="scheduled"]') as HTMLElement;
     const stopped = fixture.nativeElement.querySelector('[data-card-id="paused"]') as HTMLElement;
     expect(waiting.textContent).toContain('Огляд:'); expect(waiting.querySelector('.registration')).toBeNull();
-    expect(planned.textContent).not.toContain('Огляд:'); expect(planned.textContent).toContain('01.01.2026 — 02.01.2026');
+    expect(planned.textContent).not.toContain('Огляд:'); expect(planned.textContent).toContain('Початок: 01.01.2026'); expect(planned.textContent).toContain('Орієнтовна готовність: 02.01.2026');
     expect(stopped.querySelector('.registration')).toBeNull(); expect(stopped.textContent).not.toContain('Огляд:'); expect(stopped.querySelector('.plan')).toBeNull();
     expect(Array.from(planned.children).map(item => item.className)).toEqual(['card-top', 'card-heading', 'plan', 'button button--secondary card-action']);
   });

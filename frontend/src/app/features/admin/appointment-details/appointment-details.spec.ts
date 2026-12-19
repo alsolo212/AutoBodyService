@@ -49,6 +49,59 @@ describe('administrative appointment details', () => {
   }
   function token() { http.expectOne('/api/auth/antiforgery').flush(null); }
 
+  it('proposes remaining work and preserves the pause draft on conflict', () => {
+    const fixture = create({ ...base, status: 'InProgress', repairPlan: { ...plan, forecastFinishUtc: '2026-12-19T22:00:00Z', forecastCalendarDatesOnly: true }, suggestedRemainingWorkDays: 2 });
+    const component = fixture.componentInstance; vi.spyOn(component, 'today', 'get').mockReturnValue('2026-12-18');
+    component.openPause(); component.pauseForm.patchValue({ reason: 'Запчастина', expectedReturn: '2026-12-20', workplaceReleased: true }); fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#pause-remaining') as HTMLInputElement).value).toBe('2');
+    expect(fixture.nativeElement.querySelector('#pause-heading').parentElement.textContent).toContain('22.12.2026');
+    component.pauseRepair(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/pause');
+    expect(request.request.body).toEqual({ version: 41, reason: 'Запчастина', expectedReturn: '2026-12-20', remainingWorkDays: 2, workplaceReleased: true });
+    request.flush(null, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', repairPlan: plan, version: 42 }); fixture.detectChanges();
+    expect(component.editingPause()).toBe(true);
+    expect(component.pauseForm.getRawValue()).toMatchObject({ reason: 'Запчастина', remainingWorkDays: 2, expectedReturn: '2026-12-20' });
+  });
+
+  it('requires a new remaining-work estimate for an overdue repair', () => {
+    const fixture = create({ ...base, status: 'InProgress', repairPlan: plan, suggestedRemainingWorkDays: null });
+    const component = fixture.componentInstance; vi.spyOn(component, 'today', 'get').mockReturnValue('2026-12-18');
+    component.openPause(); component.pauseForm.patchValue({ reason: 'Причина', expectedReturn: '2026-12-20' }); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Вкажіть нову оцінку');
+    component.pauseRepair(); http.expectNone('/api/auth/antiforgery');
+    expect(component.actionError()).toContain('залишок роботи');
+  });
+
+  it('changes the return date in the active pause and preserves the delay action', () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-21T10:00:00Z'));
+    const pause = { id: 'pause-1', reason: 'Запчастина', durationDays: 2, workplaceReleased: false, startedOn: '2026-12-18', expectedReturn: '2026-12-20', remainingWorkDays: 2 };
+    const paused = { ...base, status: 'Paused' as const, repairPlan: { ...plan, forecastFinishUtc: '2026-12-21T22:00:00Z', forecastCalendarDatesOnly: true }, activePause: pause };
+    const fixture = create(paused); const component = fixture.componentInstance; fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#pause-details').parentElement.textContent).toContain('дата відновлення минула');
+    expect(fixture.nativeElement.querySelector('#delay-heading')).not.toBeNull();
+    component.openPauseReturn(); component.pauseReturn.setValue('2026-12-24'); fixture.detectChanges();
+    fixture.nativeElement.querySelector('#pause-return-change').closest('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/pause/expected-return');
+    expect(request.request.method).toBe('PUT'); expect(request.request.body).toEqual({ version: 41, expectedReturn: '2026-12-24' });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...paused, activePause: { ...pause, expectedReturn: '2026-12-24' }, version: 42 });
+  });
+
+  it('requires a feasible forecast when resuming late and sends it with the current version', () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-21T10:00:00Z'));
+    const pause = { id: 'pause-1', reason: 'Запчастина', durationDays: 2, workplaceReleased: false, startedOn: '2026-12-18', expectedReturn: '2026-12-20', remainingWorkDays: 2 };
+    const fixture = create({ ...base, status: 'Paused', repairPlan: { ...plan, forecastFinishUtc: '2026-12-21T22:00:00Z', forecastCalendarDatesOnly: true }, activePause: pause });
+    const component = fixture.componentInstance; fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#resume-finish')).not.toBeNull();
+    component.requestAdvance(); expect(component.actionError()).toContain('23.12.2026'); http.expectNone('/api/auth/antiforgery');
+    component.resumeFinish.setValue('2026-12-23');
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="detail-transition-title"]') as HTMLDialogElement;
+    dialog.showModal = vi.fn(); component.requestAdvance(); component.confirmAdvance(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/resume');
+    expect(request.request.body).toEqual({ version: 41, forecastFinish: '2026-12-23' });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', repairPlan: plan, version: 42 });
+  });
+
   it('keeps the overview above tabs and preserves the existing contact and history blocks', () => {
     const fixture = create({ ...base, status: 'InProgress', repairPlan: plan });
     const root = fixture.nativeElement as HTMLElement;

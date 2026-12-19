@@ -5,7 +5,7 @@ import { Subject, catchError, of, startWith, switchMap, tap } from 'rxjs';
 import { ApiStatus } from '../../../core/api-status/api-status';
 import { CancelAppointment } from '../cancel-appointment/cancel-appointment';
 import { AccountShell } from '../account-shell/account-shell';
-import { AppointmentCategory, AppointmentSummary, AppointmentsApi, kyivTime, price, statusLabel } from '../appointments-api';
+import { AppointmentCategory, AppointmentSummary, AppointmentsApi, formatForecast, kyivTime, price, statusLabel } from '../appointments-api';
 import { PublicContacts } from '../../../shared/public-contacts/public-contacts';
 const numericDate = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -22,6 +22,7 @@ export class AppointmentList {
   readonly contactOpen = signal(false);
   private readonly contactDialog = viewChild.required<ElementRef<HTMLDialogElement>>('contactDialog');
   private contactOpener: HTMLElement | null = null;
+  readonly formatForecast = formatForecast;
   readonly statusLabel = statusLabel; readonly price = price; readonly kyivTime = kyivTime;
   date(value: string, withTime = false): string { return `${numericDate.format(new Date(value))}${withTime ? ` · ${kyivTime(value)}` : ''}`; }
   pauseDate(value: string): string { const [year, month, day] = value.split('-'); return `${day}.${month}.${year}`; }

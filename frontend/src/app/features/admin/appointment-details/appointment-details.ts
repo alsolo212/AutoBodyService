@@ -3,16 +3,16 @@ import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
+import { FormControl, NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, Subject, catchError, debounceTime, finalize, of, switchMap, tap } from 'rxjs';
-import { AppointmentStatus, price, statusLabel } from '../../appointments/appointments-api';
+import { AppointmentStatus, forecastFinish, formatForecast, price, statusLabel } from '../../appointments/appointments-api';
 import { AdminAppointment, AdminAppointmentApi, ContactReason, TransitionChange } from './admin-appointment-api';
 import { decimalLiteral } from '../../../shared/money/money';
 import { kyivInput, kyivLocalToUtc, kyivOffsets, kyivWithOffset } from './kyiv-date';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { RepairCapacityApi, RepairPreview } from '../repair-capacity-api';
-import { kyivDate } from '../../../shared/time/kyiv-time';
+import { addCalendarDays, calendarDate, kyivDate, kyivDateKey } from '../../../shared/time/kyiv-time';
 import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
 import { RepairOffer } from '../repair-offer/repair-offer';
 import { DelayPreview, RepairPlanningApi } from '../repair-planning-api';
@@ -81,7 +81,10 @@ export class AppointmentDetailsAdmin {
   readonly registrationConflict = signal(false);
   readonly registrationError = signal('');
   readonly cancelForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]] });
-  readonly pauseForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], durationDays: [1, [Validators.required, Validators.min(1)]], workplaceReleased: [false] });
+  readonly pauseForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], expectedReturn: ['', Validators.required], remainingWorkDays: new FormControl<number | null>(null, [Validators.required, Validators.min(0)]), workplaceReleased: [false] });
+  readonly pauseReturn = this.fb.control('', Validators.required);
+  readonly editingPauseReturn = signal(false);
+  readonly resumeFinish = this.fb.control('');
   readonly customerAgreed = this.fb.control(false);
   readonly priceReason = this.fb.control('', Validators.maxLength(1000));
   readonly correcting = signal(false);
@@ -129,6 +132,9 @@ export class AppointmentDetailsAdmin {
   });
   readonly format = kyivWithOffset;
   readonly kyivDate = kyivDate;
+  readonly forecastFinish = forecastFinish;
+  readonly formatForecast = formatForecast;
+  readonly calendarDate = calendarDate;
   readonly offsets = kyivOffsets;
   readonly status = statusLabel;
   readonly price = price;
@@ -137,7 +143,7 @@ export class AppointmentDetailsAdmin {
   readonly suggestedReason = computed<ContactReason>(() => {
     if (this.item()?.status === 'AwaitingInspection' && this.item()?.inspectionPerformed) return 'AwaitingAgreement';
     switch (this.item()?.status) {
-      case 'Scheduled': case 'InProgress': return 'Agreement';
+      case 'Scheduled': case 'InProgress': case 'Paused': return 'Agreement';
       case 'AwaitingPayment': return 'ReadyForPayment';
       default: return 'NewAppointment';
     }
@@ -187,7 +193,7 @@ export class AppointmentDetailsAdmin {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       this.id = params.get('id') ?? '';
       this.boardActionHandled = false;
-      this.notice.set(''); this.conflict.set(false); this.actionError.set(''); this.editingPlan.set(false); this.editingDetails.set(false); this.activeTab.set('actions'); this.saving.set(false);
+      this.notice.set(''); this.conflict.set(false); this.actionError.set(''); this.editingPause.set(false); this.editingPauseReturn.set(false); this.editingPlan.set(false); this.editingDetails.set(false); this.activeTab.set('actions'); this.saving.set(false);
       this.correcting.set(false); this.correctionSlots.set([]); this.slotMessage.set(''); this.correctionForm.reset();
       this.rescheduling.set(false); this.rescheduleSlots.set([]); this.rescheduleMessage.set('');
       this.load();
@@ -291,12 +297,44 @@ export class AppointmentDetailsAdmin {
     const { inspectionPerformedOn, ...rest } = data;
     this.run(this.api.schedule(this.id, { ...rest, version: item.version, price: amount, ...(!item.inspectionPerformed ? { inspectionPerformedOn } : {}), ...(changed ? { priceReason: this.priceReason.value.trim() } : {}) }), 'Ремонт заплановано.');
   }
+  openPause() {
+    const item = this.item(); if (!item || item.status !== 'InProgress' || this.saving()) return;
+    this.actionError.set('');
+    this.pauseForm.reset({ reason: '', expectedReturn: addCalendarDays(this.today, 1) ?? '', remainingWorkDays: item.suggestedRemainingWorkDays ?? null, workplaceReleased: false });
+    this.editingPause.set(true);
+  }
+  pauseFinish(): string | null {
+    const { expectedReturn, remainingWorkDays } = this.pauseForm.getRawValue();
+    return remainingWorkDays === null ? null : addCalendarDays(expectedReturn, remainingWorkDays);
+  }
   pauseRepair() {
     const item = this.item(); if (!item || item.status !== 'InProgress' || this.saving()) return;
     const value = this.pauseForm.getRawValue(); this.pauseForm.markAllAsTouched();
-    if (this.pauseForm.invalid || !value.reason.trim() || !Number.isSafeInteger(value.durationDays)) { this.actionError.set('Вкажіть причину та додатну кількість календарних днів.'); return; }
-    this.editingPause.set(false);
-    this.run(this.api.pause(this.id, { ...value, reason: value.reason.trim(), version: item.version }), 'Ремонт призупинено.');
+    if (this.pauseForm.invalid || !value.reason.trim() || value.expectedReturn <= this.today || value.remainingWorkDays === null || !this.pauseFinish()) {
+      this.actionError.set('Вкажіть причину, майбутню дату відновлення та невід’ємний цілий залишок роботи.'); return;
+    }
+    this.run(this.api.pause(this.id, { ...value, remainingWorkDays: value.remainingWorkDays, reason: value.reason.trim(), version: item.version }), 'Ремонт призупинено.', () => this.editingPause.set(false));
+  }
+  openPauseReturn() {
+    const pause = this.item()?.activePause; if (!pause || this.saving()) return;
+    this.actionError.set(''); this.pauseReturn.setValue(pause.expectedReturn < this.today ? this.today : pause.expectedReturn);
+    this.editingPauseReturn.set(true);
+  }
+  savePauseReturn() {
+    const item = this.item(), pause = item?.activePause, date = this.pauseReturn.value;
+    if (!item || !pause || this.saving()) return;
+    if (!date || date < this.today || date <= pause.startedOn || !addCalendarDays(date, 0)) {
+      this.actionError.set('Оберіть дату відновлення не раніше сьогодні та після початку паузи.'); return;
+    }
+    this.run(this.api.changePauseReturn(this.id, item.version, date), 'Дату відновлення змінено.', () => this.editingPauseReturn.set(false));
+  }
+  resumeMinimum(): string | null {
+    const item = this.item(), pause = item?.activePause, plan = item?.repairPlan;
+    if (!pause || !plan) return null;
+    const forecast = kyivDateKey(forecastFinish(plan));
+    const remaining = pause.remainingWorkDays ?? Math.max(0, Math.round((Date.parse(`${forecast}T00:00:00Z`) - Date.parse(`${pause.expectedReturn}T00:00:00Z`)) / 86400000));
+    const minimum = addCalendarDays(this.today, remaining);
+    return minimum && minimum > forecast ? minimum : null;
   }
   previewDelay() {
     const finish = this.delayFinish.value, id = this.id;
@@ -392,13 +430,17 @@ export class AppointmentDetailsAdmin {
     }
     const command: TransitionChange = { version: item.version, target, inspectionPerformed: facts.inspectionPerformed, paymentReceived: facts.paymentReceived, vehicleHandedOver: facts.vehicleHandedOver,
       ...(item.status === 'Scheduled' && !item.registrationNumber ? { registrationNumber: facts.registrationNumber.trim() } : {}) };
-    this.run(item.status === 'Paused' ? this.api.resume(this.id, item.version) : this.api.transition(this.id, command), 'Статус замовлення оновлено.');
+    this.run(item.status === 'Paused' ? this.api.resume(this.id, item.version, this.resumeMinimum() ? this.resumeFinish.value : undefined) : this.api.transition(this.id, command), item.status === 'Paused' ? 'Роботу відновлено.' : 'Статус замовлення оновлено.');
   }
   requestAdvance() {
     const target = this.nextStatus(), item = this.item();
     if (!item || !target || this.saving()) return;
     if (item.status === 'Scheduled' && !item.registrationNumber && (!this.transitionForm.controls.registrationNumber.value.trim() || this.transitionForm.controls.registrationNumber.invalid)) {
       this.actionError.set('Вкажіть номер автомобіля перед початком ремонту.'); return;
+    }
+    const resumeMinimum = item.status === 'Paused' ? this.resumeMinimum() : null;
+    if (resumeMinimum && (!addCalendarDays(this.resumeFinish.value, 0) || this.resumeFinish.value < resumeMinimum)) {
+      this.actionError.set(`Уточніть прогноз готовності: не раніше ${calendarDate(resumeMinimum)}.`); return;
     }
     if (target === 'InProgress' || target === 'AwaitingPayment') {
       this.pendingTransition.set({ id: this.id, version: item.version, target });
@@ -484,8 +526,8 @@ export class AppointmentDetailsAdmin {
     }, { injector: this.injector });
   }
   private resetForms(item: AdminAppointment) {
-    this.fillPlan(item); this.transitionForm.reset(); this.cancelForm.reset(); this.editingRegistration.set(false); this.planError.set(''); this.cancelError.set('');
-    const reason: ContactReason = item.status === 'Scheduled' || item.status === 'InProgress' ? 'Agreement' : item.status === 'AwaitingPayment' ? 'ReadyForPayment' : 'NewAppointment';
+    this.fillPlan(item); this.transitionForm.reset(); this.resumeFinish.reset(); this.cancelForm.reset(); this.editingRegistration.set(false); this.planError.set(''); this.cancelError.set('');
+    const reason: ContactReason = item.status === 'Scheduled' || item.status === 'InProgress' || item.status === 'Paused' ? 'Agreement' : item.status === 'AwaitingPayment' ? 'ReadyForPayment' : 'NewAppointment';
     this.contactForm.setValue({ reason });
   }
   private fillPlan(item: AdminAppointment) {

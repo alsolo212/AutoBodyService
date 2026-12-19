@@ -276,6 +276,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             var (title, message) = statusEvent.IsCorrection ? ("Статус замовлення виправлено", "Перегляньте актуальний стан замовлення.") : statusEvent.ToStatus switch
             {
                 AppointmentStatus.Scheduled => ("Ремонт заплановано", "Умови ремонту погоджено. Перегляньте план замовлення."),
+                AppointmentStatus.InProgress when statusEvent.FromStatus == AppointmentStatus.Paused => ("Роботу відновлено", "Роботу над вашим автомобілем продовжено. Перегляньте актуальний прогноз готовності."),
                 AppointmentStatus.InProgress => ("Ремонт розпочато", "Ваш автомобіль передано в роботу."),
                 AppointmentStatus.Paused => ("Ремонт призупинено", "Ремонт тимчасово призупинено. Зв’яжіться з майстернею для уточнень."),
                 AppointmentStatus.AwaitingPayment => ("Автомобіль готовий", "Ремонт завершено. Зв’яжіться з нами щодо оплати та отримання автомобіля."),
@@ -293,6 +294,18 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
                 await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactAgreement", "Завдання зв’язатися з клієнтом",
                     "Умови ремонту погоджено. За потреби зв’яжіться з клієнтом.", statusEvent.ChangedAtUtc, eventId, cancellationToken);
             audit.RecordAppointmentStatusChange(actorId, id, statusEvent.FromStatus!.Value, statusEvent.ToStatus, statusEvent.Id);
+        }
+        if (oldReturn is { } previousReturn && newReturn is { } changedReturn && previousReturn != changedReturn && appointment.UserId is { } pauseOwner)
+        {
+            var eventId = $"pause-return:{id}:{Guid.NewGuid()}";
+            NotificationEvents.Add(db, pauseOwner, id, NotificationAudience.Personal, "RepairPauseReturnChanged", "Дату відновлення змінено",
+                "Орієнтовну дату відновлення та прогноз готовності змінено. Перегляньте замовлення.", clock.GetUtcNow(), $"{eventId}:customer:{pauseOwner}");
+        }
+        if (appointment.UserId is null && (mutation.Pause is not null || mutation.Resume || oldReturn is not null && oldReturn != newReturn))
+        {
+            var eventId = $"pause-contact:{id}:{Guid.NewGuid()}";
+            await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", "Завдання зв’язатися з клієнтом",
+                "Стан паузи або дата відновлення змінилися. За потреби зв’яжіться з клієнтом.", clock.GetUtcNow(), eventId, cancellationToken);
         }
         if (mutation.Confirmation is not null) db.PaymentHandoverConfirmations.Add(mutation.Confirmation);
         if (mutation.PriceChange is not null) db.RepairPriceChanges.Add(mutation.PriceChange);

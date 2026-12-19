@@ -46,12 +46,12 @@
                         <div class="card-menu__items"><a [routerLink]="['/admin/appointments', card.id]" (click)="cardMenu.open = false">Перегляд</a>@if (card.status === 'AwaitingInspection' && !card.inspectionPerformed) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; reschedule(card)">Перенести огляд</button><button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; openInspection(card)">Очікує погодження</button> }@if (canCancel(card.status)) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; cancel(card)">Скасувати</button> }</div>
                       </details>
                     </div>
-                    @if (card.status === 'Paused') { <p class="paused-label">Призупинено</p> }
+                    @if (card.status === 'Paused') { <p class="paused-label">Призупинено</p>@if (card.pauseExpectedReturn) { <p>Орієнтовне відновлення: {{ calendarDate(card.pauseExpectedReturn) }}</p> } }
                     @if (card.status === 'AwaitingInspection' && card.inspectionPerformed) { <p class="inspection-label">Очікує погодження</p> }
                     @if (card.needsReschedule) { <p class="inspection-label"><span aria-hidden="true">↪</span> Потребує перенесення</p> }
                     @if (card.dateConflict) { <p class="conflict-label">Конфлікт дати</p> }
                     @if (card.status === 'AwaitingInspection') { <p class="meta">Огляд: <time [attr.datetime]="card.inspectionStartUtc">{{ format(card.inspectionStartUtc) }}</time></p> }
-                    @if (card.repairPlan; as plan) { <p class="plan">{{ price(plan.agreedPriceExact, plan.currency) }}<br /><span>{{ repairDate(plan.plannedStartUtc, !!plan.calendarDatesOnly) }} — {{ repairDate(plan.estimatedFinishUtc, !!plan.calendarDatesOnly) }}</span></p> }
+                    @if (card.repairPlan; as plan) { <p class="plan">{{ price(plan.agreedPriceExact, plan.currency) }}<br /><span>Початок: {{ repairDate(plan.plannedStartUtc, !!plan.calendarDatesOnly) }}<br />Орієнтовна готовність: {{ repairDate(forecastFinish(plan), !!(plan.forecastFinishUtc ? plan.forecastCalendarDatesOnly : plan.calendarDatesOnly)) }}</span></p> }
                     @if (next(card.status); as target) { <button class="button button--secondary card-action" type="button" [disabled]="saving() || loading()" (click)="advance(card)">{{ card.status === 'Paused' ? 'Відновити роботу' : 'Перевести: ' + statusLabel(target) }}</button> }
                   </article>
                 } @empty { @if (column.filtered) { <p class="empty">Статус відфільтровано.</p> } @else { <p class="empty">Замовлень немає.</p> } }

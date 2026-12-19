@@ -22,7 +22,8 @@
       @if (!(item.status === 'AwaitingInspection' && item.inspectionPerformed) && item.repairPlan; as plan) {
         <dl class="detail-grid">
           <div><dt>Плановий початок</dt><dd><time [attr.datetime]="plan.plannedStartUtc">{{ plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : kyivTime(plan.plannedStartUtc, true) }}</time></dd></div>
-          <div><dt>Орієнтовне завершення</dt><dd><time [attr.datetime]="plan.estimatedFinishUtc">{{ plan.calendarDatesOnly ? kyivDate(plan.estimatedFinishUtc) : kyivTime(plan.estimatedFinishUtc, true) }}</time></dd></div>
+          <div><dt>Орієнтовне завершення</dt><dd><time [attr.datetime]="forecastFinish(plan)">{{ formatForecast(plan) }}</time></dd></div>
+          @if (item.status === 'Paused' && item.pauseExpectedReturn) { <div><dt>Орієнтовне відновлення</dt><dd>{{ calendarDate(item.pauseExpectedReturn) }}</dd></div> }
           <div class="full"><dt>Узгоджена вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
         </dl>
       } @else { <p>Вартість і терміни ще не узгоджені. Вони з’являться тут після обговорення з автосервісом.</p> }

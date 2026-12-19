@@ -35,7 +35,7 @@ describe('personal appointments pages', () => {
     c.select('cancelled'); http.expectOne('/api/appointments/my?category=cancelled').flush(null, { status: 500, statusText: 'Error' }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Не вдалося завантажити записи');
     c.select('cancelled'); http.expectOne('/api/appointments/my?category=cancelled').flush([{ ...summary, status: 'Cancelled', repairPlan: plan }]); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Скасовано'); expect(fixture.nativeElement.textContent).toContain('₴'); expect(fixture.nativeElement.textContent).toContain('Планові терміни');
+    expect(fixture.nativeElement.textContent).toContain('Скасовано'); expect(fixture.nativeElement.textContent).toContain('₴'); expect(fixture.nativeElement.textContent).toContain('Орієнтовна готовність');
   });
   it('shows the information relevant to each order stage, without VIN', () => {
     const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
@@ -69,11 +69,11 @@ describe('personal appointments pages', () => {
     expect(cards[5].textContent).toContain('У роботі');
     expect(cards[6].textContent).toContain('Очікує оплати');
     expect(cards[6].textContent).toContain('0,00 ₴');
-    expect(cards[7].textContent).toContain('Планові терміни');
+    expect(cards[7].textContent).toContain('Орієнтовна готовність');
     expect(cards[7].textContent).not.toContain('Запланований огляд');
     expect(cards[8].textContent).toContain('Час огляду');
     expect(cards[8].textContent).toContain('Дата огляду');
-    expect(cards[8].textContent).toContain('Планові терміни');
+    expect(cards[8].textContent).toContain('Орієнтовна готовність');
     expect(cards[0].querySelector('.card-vehicle .vehicle-plate')).not.toBeNull();
     expect(cards[0].querySelector('.card-badges .vehicle-plate')).toBeNull();
     expect(cards[2].querySelector('.card-badges .pause-return')?.textContent).toContain('20.12.2026');
@@ -90,8 +90,22 @@ describe('personal appointments pages', () => {
     const card = fixture.nativeElement.querySelector('article.card') as HTMLElement;
     expect(card.textContent).toContain('Очікує погодження');
     expect(card.textContent).toContain('Огляд проведено. Ремонт ще не заплановано.');
-    expect(card.textContent).not.toContain('Планові терміни');
+    expect(card.textContent).not.toContain('Орієнтовна готовність');
     expect(card.textContent).not.toContain('Скасувати запис');
+  });
+  it('shows the same current forecast and separate return date on the list and detail', () => {
+    const forecast = { ...plan, calendarDatesOnly: true, estimatedFinishUtc: '2026-12-15T22:00:00Z', forecastFinishUtc: '2026-12-21T22:00:00Z', forecastCalendarDatesOnly: true };
+    const list = TestBed.createComponent(AppointmentList); list.detectChanges();
+    http.expectOne('/api/health').flush({ status: 'Healthy' });
+    http.expectOne('/api/appointments/my?category=active').flush([{ ...summary, status: 'Paused', repairPlan: forecast, pauseExpectedReturn: '2026-12-20' }]); list.detectChanges();
+    const listText = list.nativeElement.textContent as string;
+    expect(listText).toContain('22 грудня 2026'); expect(listText).toContain('20.12.2026'); expect(listText).not.toContain('16 грудня 2026');
+    list.destroy();
+    const details = TestBed.createComponent(AppointmentDetail); details.detectChanges();
+    http.expectOne('/api/appointments/my').flush([]);
+    http.expectOne('/api/appointments/my/one').flush({ ...detail, status: 'Paused', repairPlan: forecast, pauseExpectedReturn: '2026-12-20' }); details.detectChanges();
+    const section = details.nativeElement.querySelector('[aria-labelledby="customer-plan-heading"]') as HTMLElement;
+    expect(section.textContent).toContain('22 грудня 2026'); expect(section.textContent).toContain('20.12.2026'); expect(section.textContent).not.toContain('16 грудня 2026');
   });
   it('loads the current service phone on request and supports retry', () => {
     const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();

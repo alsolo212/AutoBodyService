@@ -38,7 +38,7 @@
             }
             @if (!(item.status === 'AwaitingInspection' && item.inspectionPerformed) && item.repairPlan; as plan) {
               <div><dt>Узгоджена вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
-              <div><dt>Планові терміни</dt><dd>{{ date(plan.plannedStartUtc, !plan.calendarDatesOnly) }} — {{ date(plan.estimatedFinishUtc, !plan.calendarDatesOnly) }}</dd></div>
+              <div><dt>Початок ремонту</dt><dd>{{ date(plan.plannedStartUtc, !plan.calendarDatesOnly) }}</dd></div><div><dt>Орієнтовна готовність</dt><dd>{{ formatForecast(plan) }}</dd></div>
             }
           </dl>
         </article>
