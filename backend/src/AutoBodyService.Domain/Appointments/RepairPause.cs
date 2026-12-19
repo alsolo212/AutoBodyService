@@ -21,6 +21,20 @@ public sealed class RepairPause
     public string Reason { get; private set; }
     public int DurationDays { get; private set; }
     public bool WorkplaceReleased { get; private set; }
+    public int? RemainingWorkDays { get; private set; }
+
+    public void SetRemainingWorkDays(int days)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(days);
+        RemainingWorkDays = days;
+    }
+
+    public void ChangeExpectedReturn(DateOnly date)
+    {
+        if (EndedAtUtc is not null || date <= StartedOn) throw new ArgumentException("Invalid return date.");
+        ExpectedReturn = date;
+        DurationDays = date.DayNumber - StartedOn.DayNumber;
+    }
     public DateOnly StartedOn { get; private set; }
     public DateOnly ExpectedReturn { get; private set; }
     public string ActorId { get; private set; }

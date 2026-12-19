@@ -31,6 +31,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<RepairPause> RepairPauses => Set<RepairPause>();
+    public DbSet<RepairForecastChange> RepairForecastChanges => Set<RepairForecastChange>();
     public DbSet<RepairOfferDecline> RepairOfferDeclines => Set<RepairOfferDecline>();
     public DbSet<AppointmentStatusEvent> AppointmentStatusEvents => Set<AppointmentStatusEvent>();
     public DbSet<InspectionRescheduleEvent> InspectionRescheduleEvents => Set<InspectionRescheduleEvent>();
@@ -111,6 +112,14 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<RepairForecastChange>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<RepairPause>().WithMany().HasForeignKey(x => x.PauseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.AppointmentId, x.ChangedAtUtc });
+        });
         builder.Entity<RepairPause>(entity =>
         {
             entity.HasKey(x => x.Id);

@@ -325,3 +325,10 @@ GET {{baseUrl}}/api/admin/reports/finance?year=2026&month=11
 
 ### Daily availability for a Kyiv month (authenticated cookie)
 GET {{baseUrl}}/api/inspection-slots/month?year=2099&month=1
+
+### Update the expected return of an existing pause (Admin cookie and antiforgery token).
+PUT {{baseUrl}}/api/admin/appointments/{{appointmentId}}/pause/expected-return
+Content-Type: application/json
+RequestVerificationToken: {{xsrfToken}}
+
+{ "version": {{appointmentVersion}}, "expectedReturn": "{{expectedReturn}}" }

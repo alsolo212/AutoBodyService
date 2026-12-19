@@ -28,6 +28,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         var oldStatus = appointment.Status;
         var oldRegistrationNumber = appointment.RegistrationNumber;
         var oldStart = appointment.RepairPlan?.PlannedStartUtc;
+        var oldForecast = appointment.RepairPlan is { } initialPlan ? initialPlan.ForecastFinishUtc ?? initialPlan.EstimatedFinishUtc : (DateTimeOffset?)null;
         var activePause = oldStatus == AppointmentStatus.Paused
             ? await db.RepairPauses.SingleOrDefaultAsync(p => p.AppointmentId == id && p.EndedAtUtc == null, cancellationToken) : null;
         if (oldStatus == AppointmentStatus.Paused && activePause is null) return AdminAppointmentResult.Conflict;
@@ -110,8 +111,60 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         }
         if (mutation.DelayToken is { } delayToken)
         {
-            var finish = RepairCapacityStore.LocalDate(appointment.RepairPlan!.EstimatedFinishUtc);
+            var finish = mutation.ForecastFinish!.Value;
             if (planning is null || !await planning.VerifyDelayAsync(id, finish, delayToken, cancellationToken)) return AdminAppointmentResult.Conflict;
+        }
+        var currentPlan = appointment.RepairPlan;
+        var todayForForecast = RepairCapacityStore.LocalDate(clock.GetUtcNow());
+        DateOnly? oldReturn = null;
+        DateOnly? newReturn = null;
+        Guid? forecastPauseId = null;
+        if (mutation.Pause is { } newPause && currentPlan is not null)
+        {
+            var finish = RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc);
+            var remaining = mutation.RemainingWorkDays ?? (finish >= todayForForecast ? finish.DayNumber - todayForForecast.DayNumber : -1);
+            if (remaining < 0 || newPause.ExpectedReturn.Year is < 2 or > 9998 ||
+                (long)newPause.ExpectedReturn.DayNumber + remaining > new DateOnly(9998, 12, 31).DayNumber) return AdminAppointmentResult.Invalid;
+            newPause.SetRemainingWorkDays(remaining);
+            currentPlan.SetForecast(RepairCapacityStore.MidnightUtc(newPause.ExpectedReturn.AddDays(remaining)));
+            forecastPauseId = newPause.Id;
+            newReturn = newPause.ExpectedReturn;
+        }
+        if (mutation.PauseReturn is { } returnDate && activePause is not null && currentPlan is not null)
+        {
+            var remaining = activePause.RemainingWorkDays ?? Math.Max(0, RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc).DayNumber - activePause.ExpectedReturn.DayNumber);
+            if (returnDate.Year is < 2 or > 9998 || returnDate <= activePause.StartedOn || returnDate < todayForForecast ||
+                (long)returnDate.DayNumber + remaining > new DateOnly(9998, 12, 31).DayNumber) return AdminAppointmentResult.Invalid;
+            oldReturn = activePause.ExpectedReturn; newReturn = returnDate; forecastPauseId = activePause.Id;
+            db.Entry(appointment).Property(a => a.Status).IsModified = true;
+            activePause.SetRemainingWorkDays(remaining);
+            activePause.ChangeExpectedReturn(returnDate);
+            currentPlan.SetForecast(RepairCapacityStore.MidnightUtc(returnDate.AddDays(remaining)));
+        }
+        if (mutation.ForecastFinish is { } proposed && currentPlan is not null)
+        {
+            if (proposed.Year is < 2 or > 9998) return AdminAppointmentResult.Invalid;
+            if (mutation.Resume && activePause is not null && proposed < RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc)) return AdminAppointmentResult.Invalid;
+            if (activePause is not null && !mutation.Resume)
+            {
+                var remaining = activePause.RemainingWorkDays ?? 0;
+                if ((long)activePause.ExpectedReturn.DayNumber + remaining > proposed.DayNumber) return AdminAppointmentResult.Invalid;
+                activePause.SetRemainingWorkDays(proposed.DayNumber - activePause.ExpectedReturn.DayNumber);
+                forecastPauseId = activePause.Id;
+            }
+            currentPlan.SetForecast(RepairCapacityStore.MidnightUtc(proposed));
+        }
+        if (mutation.Resume && activePause is not null && currentPlan is not null)
+        {
+            var remaining = activePause.RemainingWorkDays ?? Math.Max(0, RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc).DayNumber - activePause.ExpectedReturn.DayNumber);
+            if ((long)todayForForecast.DayNumber + remaining > RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc).DayNumber)
+                return AdminAppointmentResult.Conflict;
+        }
+        if (currentPlan is not null && oldForecast is { } previousForecast)
+        {
+            var revisedForecast = currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc;
+            if (previousForecast != revisedForecast || oldReturn != newReturn && oldReturn is not null)
+                db.RepairForecastChanges.Add(new RepairForecastChange(id, forecastPauseId, previousForecast, revisedForecast, oldReturn, newReturn, actorId, clock.GetUtcNow()));
         }
         if (mutation.OfferPauseId is { } offerPause)
         {
@@ -130,8 +183,8 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         {
             var places = (await db.RepairCapacity.SingleAsync(cancellationToken)).Workplaces;
             var actual = await RepairCapacityStore.ActualCountAsync(db, cancellationToken);
-            if (oldStatus == AppointmentStatus.Paused && activePause is { WorkplaceReleased: false }) actual--;
-            if (places is null || actual >= places.Value) return AdminAppointmentResult.Conflict;
+            if (oldStatus != AppointmentStatus.Paused || activePause is not { WorkplaceReleased: false })
+                if (places is null || actual >= places.Value) return AdminAppointmentResult.Conflict;
         }
         if (appointment.Status == AppointmentStatus.Paused && mutation.DatesChanged && mutation.DelayToken is null)
             return AdminAppointmentResult.Conflict;
@@ -147,7 +200,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             var reservations = await RepairCapacityStore.ReservationsAsync(db, id, today, cancellationToken);
             if (places is null || !RepairAvailability.Fits(new(start, end), reservations, places.Value)) return AdminAppointmentResult.Conflict;
         }
-        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged && !mutation.RegistrationNumberChanged && !mutation.DetailsChanged && !mutation.InspectionRecorded && mutation.Reschedule is null)
+        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged && !mutation.RegistrationNumberChanged && !mutation.DetailsChanged && !mutation.InspectionRecorded && mutation.Reschedule is null && mutation.PauseReturn is null && mutation.ForecastFinish is null)
             return AdminAppointmentResult.Success;
         if (mutation.Reschedule is { } reschedule)
         {
@@ -243,15 +296,15 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         }
         if (mutation.Confirmation is not null) db.PaymentHandoverConfirmations.Add(mutation.Confirmation);
         if (mutation.PriceChange is not null) db.RepairPriceChanges.Add(mutation.PriceChange);
-        if (mutation.PriceChanged || mutation.DatesChanged)
+        if (mutation.PriceChanged || mutation.DatesChanged || mutation.DelayToken is not null)
         {
-            audit.RecordRepairPlanChange(actorId, id, mutation.PriceChanged, mutation.DatesChanged);
+            audit.RecordRepairPlanChange(actorId, id, mutation.PriceChanged, mutation.DatesChanged || mutation.DelayToken is not null);
             var now = clock.GetUtcNow();
             var eventId = $"plan:{id}:{Guid.NewGuid()}";
             if (appointment.UserId is { } owner) NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "RepairPlanChanged", "План ремонту змінено",
                 "Вартість або терміни ремонту змінено. Перегляньте актуальний план замовлення.", now, $"{eventId}:customer:{appointment.UserId}");
             if (oldStatus != AppointmentStatus.AwaitingInspection &&
-                (appointment.Status == AppointmentStatus.Scheduled || (appointment.UserId is null && mutation.DatesChanged)))
+                (appointment.Status == AppointmentStatus.Scheduled || (appointment.UserId is null && (mutation.DatesChanged || mutation.DelayToken is not null))))
                 await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", "Завдання зв’язатися з клієнтом",
                     "План ремонту змінено. За потреби зв’яжіться з клієнтом.", now, eventId, cancellationToken);
         }

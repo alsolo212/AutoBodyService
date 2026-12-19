@@ -34,6 +34,15 @@ public sealed class RepairPlan
 
     public bool CalendarDatesOnly { get; private set; }
 
+    // Null for pre-migration orders: their last known agreed finish is the forecast.
+    public DateTimeOffset? ForecastFinishUtc { get; private set; }
+
+    public void SetForecast(DateTimeOffset finishUtc)
+    {
+        EnsureUtc(finishUtc, nameof(finishUtc));
+        ForecastFinishUtc = finishUtc;
+    }
+
     internal void Update(decimal agreedPrice, DateTimeOffset plannedStartUtc, DateTimeOffset estimatedFinishUtc, DateTimeOffset updatedAtUtc)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(agreedPrice);
@@ -43,6 +52,8 @@ public sealed class RepairPlan
         if (estimatedFinishUtc < plannedStartUtc)
             throw new ArgumentException("Estimated finish time cannot be earlier than the planned start time.", nameof(estimatedFinishUtc));
 
+        if (PlannedStartUtc != plannedStartUtc || EstimatedFinishUtc != estimatedFinishUtc)
+            ForecastFinishUtc = null;
         AgreedPrice = agreedPrice;
         PlannedStartUtc = plannedStartUtc;
         EstimatedFinishUtc = estimatedFinishUtc;

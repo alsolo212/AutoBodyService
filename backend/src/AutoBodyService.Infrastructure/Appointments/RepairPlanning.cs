@@ -28,10 +28,10 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
                              where (a.Status == AppointmentStatus.Scheduled || a.Status == AppointmentStatus.InProgress || a.Status == AppointmentStatus.Paused) && a.RepairPlan != null
                              select new { a.Id, a.Status, Version = EF.Property<uint>(a, "Version"), a.CreatedAtUtc,
                                  Name = u != null ? u.Name : a.CustomerName!, Phone = u != null ? u.PhoneNormalized : a.CustomerPhone!,
-                                 a.Make, a.Model, a.RepairPlan!.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc }).ToListAsync(ct);
+                                 a.Make, a.Model, a.RepairPlan!.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc, a.RepairPlan.ForecastFinishUtc }).ToListAsync(ct);
         var rows = records.Select(r =>
         {
-            var start = RepairCapacityStore.LocalDate(r.PlannedStartUtc); var finish = RepairCapacityStore.LocalDate(r.EstimatedFinishUtc);
+            var start = RepairCapacityStore.LocalDate(r.PlannedStartUtc); var finish = RepairCapacityStore.LocalDate(r.ForecastFinishUtc ?? r.EstimatedFinishUtc);
             pauseByOrder.TryGetValue(r.Id, out var pause);
             var effective = RepairLoadPlanner.EffectivePeriod(r.Status, new(start, finish), today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
             return new Row(r.Id, r.Status, r.Version, r.CreatedAtUtc, r.Name, r.Phone, r.Make, r.Model, start, finish, effective);
@@ -103,7 +103,7 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
     {
         var state = await LoadAsync(cancellationToken);
         var row = state.Rows.SingleOrDefault(r => r.Id == id);
-        if (row is null || row.Status is not (AppointmentStatus.InProgress or AppointmentStatus.Paused) || finish <= row.Finish) return null;
+        if (row is null || row.Status is not (AppointmentStatus.InProgress or AppointmentStatus.Paused) || finish.Year is < 2 or > 9998 || finish <= row.Finish) return null;
         var effectiveEnd = finish > row.Effective.Finish ? finish : row.Effective.Finish;
         var changed = state with { Rows = state.Rows.Select(r => r.Id == id ? r with { Finish = finish, Effective = new(r.Effective.Start, effectiveEnd) } : r).ToArray() };
         var before = Conflicts(state).Select(c => c.Id).ToHashSet();

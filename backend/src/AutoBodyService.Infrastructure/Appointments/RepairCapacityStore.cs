@@ -25,12 +25,12 @@ public sealed class RepairCapacityStore(ApplicationDbContext db, IAdminAuditWrit
     {
         var plans = await db.Appointments.AsNoTracking().Where(a => a.Id != excluded &&
             (a.Status == AppointmentStatus.Scheduled || a.Status == AppointmentStatus.InProgress || a.Status == AppointmentStatus.Paused) && a.RepairPlan != null)
-            .Select(a => new { a.Id, a.Status, a.RepairPlan!.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc }).ToListAsync(ct);
+            .Select(a => new { a.Id, a.Status, a.RepairPlan!.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc, a.RepairPlan.ForecastFinishUtc }).ToListAsync(ct);
         var pauses = await db.RepairPauses.AsNoTracking().Where(p => p.EndedAtUtc == null).ToDictionaryAsync(p => p.AppointmentId, ct);
         return plans.Select(p =>
         {
             pauses.TryGetValue(p.Id, out var pause);
-            return RepairLoadPlanner.EffectivePeriod(p.Status, new(LocalDate(p.PlannedStartUtc), LocalDate(p.EstimatedFinishUtc)),
+            return RepairLoadPlanner.EffectivePeriod(p.Status, new(LocalDate(p.PlannedStartUtc), LocalDate(p.ForecastFinishUtc ?? p.EstimatedFinishUtc)),
                 today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
         }).ToList();
     }

@@ -6,7 +6,7 @@ public enum AdminAppointmentResult { Success, NotFound, Conflict, Invalid }
 public sealed record RepairPlanCommand(decimal Price, DateTimeOffset PlannedStartUtc, DateTimeOffset EstimatedFinishUtc, bool InspectionPerformed, bool CustomerAgreed = false, string? PriceReason = null);
 public sealed record TransitionCommand(AppointmentStatus Target, bool InspectionPerformed, bool PaymentReceived, bool VehicleHandedOver, string? RegistrationNumber = null);
 public sealed record ScheduleRepairCommand(DateOnly Start, int DurationDays, decimal Price, bool InspectionPerformed, string? PriceReason = null, string? RegistrationNumber = null, DateOnly? InspectionPerformedOn = null);
-public sealed record PauseRepairCommand(string Reason, int DurationDays, bool WorkplaceReleased);
+public sealed record PauseRepairCommand(string Reason, int DurationDays, bool WorkplaceReleased, int? RemainingWorkDays = null, DateOnly? ExpectedReturn = null);
 public sealed record CorrectAppointmentDetailsCommand(string Make, string Model, string? Vin, string? RegistrationNumber, string ProblemDescription, string? CustomerName, string? CustomerPhone);
 
 public interface IAdminAppointmentCommands
@@ -19,6 +19,8 @@ public interface IAdminAppointmentCommands
     Task<AdminAppointmentResult> CancelAsync(Guid id, uint version, string actorId, bool confirmed, string reason, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> PauseAsync(Guid id, uint version, string actorId, PauseRepairCommand command, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> ResumeAsync(Guid id, uint version, string actorId, CancellationToken cancellationToken);
+    Task<AdminAppointmentResult> ResumeWithForecastAsync(Guid id, uint version, string actorId, DateOnly? finish, CancellationToken cancellationToken);
+    Task<AdminAppointmentResult> ChangePauseReturnAsync(Guid id, uint version, string actorId, DateOnly expectedReturn, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> DelayAsync(Guid id, uint version, string actorId, DateOnly finish, string confirmationToken, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> AcceptEarlierAsync(Guid id, uint version, string actorId, Guid? pauseId, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> CorrectStatusAsync(Guid id, uint version, string actorId, AppointmentStatus target, string reason, bool confirmed, DateTimeOffset? inspectionStartUtc, CancellationToken cancellationToken);
@@ -29,7 +31,7 @@ public interface IAdminAppointmentCommands
 /// <summary>Describes writes staged together with one appointment change.</summary>
 public sealed record AdminAppointmentMutation(AdminAppointmentResult Result, AppointmentStatusEvent? StatusEvent = null,
     PaymentHandoverConfirmation? Confirmation = null, bool PriceChanged = false, bool DatesChanged = false, RepairPause? Pause = null,
-    string? DelayToken = null, Guid? OfferPauseId = null, bool EarlyOffer = false, RepairPriceChange? PriceChange = null, bool RegistrationNumberChanged = false, bool DetailsChanged = false, bool InspectionRecorded = false, InspectionRescheduleEvent? Reschedule = null);
+    string? DelayToken = null, Guid? OfferPauseId = null, bool EarlyOffer = false, RepairPriceChange? PriceChange = null, bool RegistrationNumberChanged = false, bool DetailsChanged = false, bool InspectionRecorded = false, InspectionRescheduleEvent? Reschedule = null, int? RemainingWorkDays = null, DateOnly? ForecastFinish = null, DateOnly? PauseReturn = null, bool Resume = false);
 
 /// <summary>Loads and locks an appointment and commits all staged writes atomically.</summary>
 public interface IAdminAppointmentStore

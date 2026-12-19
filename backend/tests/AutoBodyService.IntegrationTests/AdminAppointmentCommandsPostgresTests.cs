@@ -1004,7 +1004,12 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/manual-contact", new { version = await Version(actor, id), reason = "Agreement", customerName = "Guest test", customerPhone = "+380000000001" })).StatusCode);
             Assert.DoesNotContain((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");
             Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version = await Version(actor, id), reason = "Parts", durationDays = 3, workplaceReleased = false })).StatusCode);
-            var finish = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PlanStart.AddDays(3), TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+            var paused = await Details(actor, id);
+            var expectedReturn = DateOnly.Parse(paused.GetProperty("activePause").GetProperty("expectedReturn").GetString()!).AddDays(1);
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PutAsJsonAsync(Url(id) + "/pause/expected-return", new { version = paused.GetProperty("version").GetUInt32(), expectedReturn })).StatusCode);
+            Assert.Equal(expectedReturn.ToString("yyyy-MM-dd"), (await Details(actor, id)).GetProperty("activePause").GetProperty("expectedReturn").GetString());
+            var currentForecast = (await Details(actor, id)).GetProperty("repairPlan").GetProperty("forecastFinishUtc").GetDateTimeOffset();
+            var finish = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(currentForecast, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(1);
             var preview = await actor.GetFromJsonAsync<JsonElement>($"/api/admin/repair-planning/{id}/delay-preview?finish={finish:yyyy-MM-dd}");
             Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync($"/api/admin/repair-planning/{id}/delay", new { version = await Version(actor, id), finish, confirmationToken = preview.GetProperty("confirmationToken").GetString(), confirmed = true })).StatusCode);
             Assert.Contains((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");

@@ -140,7 +140,7 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actor is null) return Unauthorized();
         return Result(await commands.PauseAsync(id, request.Version!.Value, actor,
-            new(request.Reason, request.DurationDays!.Value, request.WorkplaceReleased!.Value), cancellationToken));
+            new(request.Reason, request.DurationDays ?? 0, request.WorkplaceReleased!.Value, request.RemainingWorkDays, request.ExpectedReturn), cancellationToken));
     }
 
     /// <summary>Resume a paused repair after checking actual occupancy.</summary>
@@ -149,7 +149,16 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actor is null) return Unauthorized();
-        return Result(await commands.ResumeAsync(id, request.Version!.Value, actor, cancellationToken));
+        return Result(await commands.ResumeWithForecastAsync(id, request.Version!.Value, actor, request.ForecastFinish, cancellationToken));
+    }
+
+    /// <summary>Change the expected return date of the active pause.</summary>
+    [HttpPut("{id:guid}/pause/expected-return")]
+    public async Task<IActionResult> ChangePauseReturn(Guid id, ChangePauseReturnRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        return Result(await commands.ChangePauseReturnAsync(id, request.Version!.Value, actor, request.ExpectedReturn!.Value, cancellationToken));
     }
 
     [HttpPost("{id:guid}/cancel")]
@@ -284,13 +293,19 @@ public sealed record PauseRepairRequest
 {
     [Required] public required uint? Version { get; init; }
     [Required, StringLength(500)] public required string Reason { get; init; }
-    [Required] public required int? DurationDays { get; init; }
+    public int? DurationDays { get; init; }
+    public DateOnly? ExpectedReturn { get; init; }
     [Required] public required bool? WorkplaceReleased { get; init; }
+    public int? RemainingWorkDays { get; init; }
 }
 
 /// <summary>Version of the paused order to resume.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ResumeRepairRequest([Required] uint? Version);
+public sealed record ResumeRepairRequest([Required] uint? Version, DateOnly? ForecastFinish = null);
+
+/// <summary>Updated expected return date of an existing pause.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ChangePauseReturnRequest([Required] uint? Version, [Required] DateOnly? ExpectedReturn);
 
 /// <summary>An explicit administrative cancellation and its reason.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

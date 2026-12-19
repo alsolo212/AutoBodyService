@@ -266,6 +266,48 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                     b.ToTable("PaymentHandoverConfirmations");
                 });
 
+            modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairForecastChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("NewFinishUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("NewReturn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("PauseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("PreviousFinishUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("PreviousReturn")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("PauseId");
+
+                    b.HasIndex("AppointmentId", "ChangedAtUtc");
+
+                    b.ToTable("RepairForecastChanges");
+                });
+
             modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairOfferDecline", b =>
                 {
                     b.Property<Guid>("Id")
@@ -327,6 +369,9 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<int?>("RemainingWorkDays")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("StartedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -367,6 +412,9 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(3)");
 
                     b.Property<DateTimeOffset>("EstimatedFinishUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ForecastFinishUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset>("PlannedStartUtc")
@@ -1313,6 +1361,26 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         .HasForeignKey("AppointmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairForecastChange", b =>
+                {
+                    b.HasOne("AutoBodyService.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AutoBodyService.Domain.Appointments.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AutoBodyService.Domain.Appointments.RepairPause", null)
+                        .WithMany()
+                        .HasForeignKey("PauseId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairOfferDecline", b =>

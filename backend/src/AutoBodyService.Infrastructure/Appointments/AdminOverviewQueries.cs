@@ -54,11 +54,11 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         var rows = await query.Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)
             .Select(x => new { x.Appointment.Id, x.Customer, x.Appointment.Vin, x.Appointment.RegistrationNumber, x.Appointment.Make, x.Appointment.Model, x.Appointment.InspectionStartUtc,
                 x.Appointment.Status, x.Appointment.InspectionPerformed, x.Appointment.InspectionPerformedOn, Version = EF.Property<uint>(x.Appointment, "Version"), Plan = x.Appointment.RepairPlan == null ? null : new AgreedRepairDetails(x.Appointment.RepairPlan.AgreedPrice,
-                    x.Appointment.RepairPlan.Currency, x.Appointment.RepairPlan.PlannedStartUtc, x.Appointment.RepairPlan.EstimatedFinishUtc, x.Appointment.RepairPlan.CalendarDatesOnly) }).ToListAsync(cancellationToken);
+                    x.Appointment.RepairPlan.Currency, x.Appointment.RepairPlan.PlannedStartUtc, x.Appointment.RepairPlan.EstimatedFinishUtc, x.Appointment.RepairPlan.CalendarDatesOnly, x.Appointment.RepairPlan.ForecastFinishUtc ?? x.Appointment.RepairPlan.EstimatedFinishUtc, x.Appointment.RepairPlan.ForecastFinishUtc != null || x.Appointment.RepairPlan.CalendarDatesOnly) }).ToListAsync(cancellationToken);
         var conflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts.Select(c => c.Id).ToHashSet();
         var inspectionConflicts = await calendar.GetConflictingIdsAsync(rows.Select(x => x.Id).ToArray(), cancellationToken);
         return new(rows.Select(x => new AdminAppointmentListItem(x.Id, x.Customer, x.Vin, x.Make, x.Model, x.InspectionStartUtc,
-            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.Contains(x.Id), x.RegistrationNumber, x.InspectionPerformed, x.InspectionPerformedOn, inspectionConflicts.Contains(x.Id))).ToArray(), filter.Page, filter.PageSize, total);
+            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.Contains(x.Id), x.RegistrationNumber, x.InspectionPerformed, x.InspectionPerformedOn, inspectionConflicts.Contains(x.Id), x.Status == AppointmentStatus.InProgress && x.Plan is not null && RepairCapacityStore.LocalDate(x.Plan.ForecastFinishUtc ?? x.Plan.EstimatedFinishUtc) < RepairCapacityStore.LocalDate(clock.GetUtcNow()))).ToArray(), filter.Page, filter.PageSize, total);
     }
 
     public async Task<AdminDashboard> GetDashboardAsync(CancellationToken cancellationToken)

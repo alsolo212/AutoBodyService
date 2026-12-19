@@ -40,29 +40,36 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
         {
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Kyiv).DateTime);
-            var pause = new RepairPause(id, command.Reason, command.DurationDays, command.WorkplaceReleased, today, actorId, now);
+            var duration = command.ExpectedReturn is { } expected ? expected.DayNumber - today.DayNumber : command.DurationDays;
+            var pause = new RepairPause(id, command.Reason, duration, command.WorkplaceReleased, today, actorId, now);
             var from = appointment.Status; appointment.PauseRepair();
-            return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now), Pause: pause);
+            return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now), Pause: pause, RemainingWorkDays: command.RemainingWorkDays);
         }), cancellationToken);
 
     public Task<AdminAppointmentResult> ResumeAsync(Guid id, uint version, string actorId, CancellationToken cancellationToken) =>
+        ResumeWithForecastAsync(id, version, actorId, null, cancellationToken);
+
+    public Task<AdminAppointmentResult> ResumeWithForecastAsync(Guid id, uint version, string actorId, DateOnly? finish, CancellationToken cancellationToken) =>
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
         {
             var from = appointment.Status; appointment.ResumeRepair();
-            return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now));
+            return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now), ForecastFinish: finish, Resume: true);
         }), cancellationToken);
+
+    public Task<AdminAppointmentResult> ChangePauseReturnAsync(Guid id, uint version, string actorId, DateOnly expectedReturn, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) =>
+            appointment.Status == AppointmentStatus.Paused
+                ? new(AdminAppointmentResult.Success, PauseReturn: expectedReturn)
+                : new(AdminAppointmentResult.Conflict), cancellationToken);
 
     public Task<AdminAppointmentResult> DelayAsync(Guid id, uint version, string actorId, DateOnly finish, string confirmationToken, CancellationToken cancellationToken) =>
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
         {
             var plan = appointment.RepairPlan;
             if (plan is null || appointment.Status is not (AppointmentStatus.InProgress or AppointmentStatus.Paused) ||
-                finish <= DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(plan.EstimatedFinishUtc, Kyiv).DateTime) || confirmationToken.Length != 64)
+                finish <= DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(plan.ForecastFinishUtc ?? plan.EstimatedFinishUtc, Kyiv).DateTime) || confirmationToken.Length != 64)
                 return new(AdminAppointmentResult.Invalid);
-            var end = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(finish.ToDateTime(TimeOnly.MinValue), Kyiv));
-            if (plan.CalendarDatesOnly) appointment.ReviseCalendarRepairPlan(plan.AgreedPrice, plan.PlannedStartUtc, end, now);
-            else appointment.ReviseRepairPlan(plan.AgreedPrice, plan.PlannedStartUtc, end, now);
-            return new(AdminAppointmentResult.Success, DatesChanged: true, DelayToken: confirmationToken);
+            return new(AdminAppointmentResult.Success, DelayToken: confirmationToken, ForecastFinish: finish);
         }), cancellationToken);
 
     public Task<AdminAppointmentResult> AcceptEarlierAsync(Guid id, uint version, string actorId, Guid? pauseId, CancellationToken cancellationToken) =>
