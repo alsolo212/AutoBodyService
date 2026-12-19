@@ -6,17 +6,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AutoBodyService.Infrastructure.Appointments;
 
-public sealed class ManualContactService(ApplicationDbContext db, IAdminAuditWriter audit, TimeProvider clock) : IManualContactService
+public sealed class ManualContactService(ApplicationDbContext db, IAdminAuditWriter audit, TimeProvider clock, IRepairPlanning planning) : IManualContactService
 {
     public async Task<ManualContactResult> RecordAsync(Guid appointmentId, ManualContactReason reason, string actorId, uint expectedVersion, string expectedPhone, string expectedName, CancellationToken cancellationToken)
     {
         if (appointmentId == Guid.Empty || !Enum.IsDefined(reason) || string.IsNullOrWhiteSpace(actorId)) return ManualContactResult.Invalid;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Match the capacity-before-order lock order used by administrative changes.
+        if (reason == ManualContactReason.RepairDateConflict) await RepairCapacityStore.LockAsync(db, cancellationToken);
         // Use the same row lock as status transitions and customer cancellation.
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Appointments\" WHERE \"Id\" = {appointmentId} FOR UPDATE", cancellationToken);
         var appointment = await db.Appointments.SingleOrDefaultAsync(a => a.Id == appointmentId, cancellationToken);
         if (appointment is null) return ManualContactResult.NotFound;
         if (!appointment.CanRecordManualContact()) return ManualContactResult.Conflict;
+        if (reason == ManualContactReason.RepairDateConflict && (appointment.Status != AppointmentStatus.Scheduled ||
+            !(await planning.OverviewAsync(cancellationToken)).Conflicts.Any(c => c.Id == appointmentId && c.Status == AppointmentStatus.Scheduled)))
+            return ManualContactResult.Conflict;
         if (reason == ManualContactReason.AwaitingAgreement && (appointment.Status != AppointmentStatus.AwaitingInspection || !appointment.InspectionPerformed))
             return ManualContactResult.Conflict;
         if (string.IsNullOrWhiteSpace(expectedPhone) || db.Entry(appointment).Property<uint>("Version").CurrentValue != expectedVersion)

@@ -72,6 +72,11 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             return new(AdminAppointmentResult.Success, DelayToken: confirmationToken, ForecastFinish: finish);
         }), cancellationToken);
 
+    public Task<AdminAppointmentResult> RescheduleRepairAsync(Guid id, uint version, string actorId, DateOnly start, bool customerAgreed, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) =>
+            !customerAgreed ? new(AdminAppointmentResult.Invalid) : appointment.Status != AppointmentStatus.Scheduled || appointment.RepairPlan is null
+                ? new(AdminAppointmentResult.Conflict) : new(AdminAppointmentResult.Success, RepairRescheduleStart: start), cancellationToken);
+
     public Task<AdminAppointmentResult> AcceptEarlierAsync(Guid id, uint version, string actorId, Guid? pauseId, CancellationToken cancellationToken) =>
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
         {

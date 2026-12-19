@@ -224,6 +224,21 @@ describe('Dashboard', () => {
     http.expectOne('/api/admin/dashboard').flush({ ...dashboard, contactTasks: [conflict] }); fixture.detectChanges();
     expect(fixture.componentInstance.data()?.contactTasks).toEqual([conflict]);
   });
+  it('shows the repair conflict, prior contact and link while the task remains open', () => {
+    const conflict = { ...task, reason: 'RepairDateConflict' as const };
+    const fixture = create({ ...dashboard, contactTasks: [conflict] });
+    fixture.componentInstance.markContact(conflict);
+    const repairPlan = { agreedPriceExact: '100', currency: 'UAH', plannedStartUtc: '2026-12-17T22:00:00Z', estimatedFinishUtc: '2026-12-19T22:00:00Z', calendarDatesOnly: true };
+    http.expectOne('/api/appointments/one').flush({ ...details, dateConflict: true, alternativeStart: '2026-12-22', repairPlan, manualContacts: [{ reason: 'RepairDateConflict', actorName: 'Оператор', recordedAtUtc: '2026-12-01T10:00:00Z' }] }); fixture.detectChanges();
+    const dialog = fixture.debugElement.queryAll(By.directive(ManualContactDialog)).at(-1)!.componentInstance as ManualContactDialog;
+    const view = Array.from(fixture.nativeElement.querySelectorAll('app-manual-contact-dialog dialog') as NodeListOf<HTMLElement>).at(-1)!;
+    expect(view.textContent).toContain('Тривалість: 2'); expect(view.textContent).toContain('22.12.2026');
+    expect(view.textContent).toContain('Оператор'); expect(view.querySelector('a[href*="action=repair-reschedule"]')).not.toBeNull();
+    dialog.confirm(); http.expectOne('/api/auth/antiforgery').flush(null);
+    http.expectOne('/api/admin/appointments/one/manual-contact').flush(null);
+    http.expectOne('/api/admin/dashboard').flush({ ...dashboard, contactTasks: [conflict] });
+    expect(fixture.componentInstance.data()?.contactTasks).toEqual([conflict]);
+  });
   it('retains a task on save failure and reports forbidden or failed loads with retry', () => {
     const fixture = create(); const component = fixture.componentInstance;
     component.markContact(task); http.expectOne('/api/appointments/one').flush(details);

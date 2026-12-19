@@ -38,6 +38,23 @@ public sealed class RepairPlanningController(IRepairPlanning planning, IAdminApp
         return Result(await commands.AcceptEarlierAsync(id, request.Version!.Value, actor, request.PauseId, cancellationToken));
     }
 
+    /// <summary>Preview a full repair period for an order with an open date conflict.</summary>
+    [HttpGet("{id:guid}/reschedule-preview")]
+    public async Task<IActionResult> ReschedulePreview(Guid id, [FromQuery] DateOnly? start, CancellationToken cancellationToken)
+    {
+        var result = await planning.PreviewRescheduleAsync(id, start, cancellationToken);
+        return result is null ? Conflict(new ProblemDetails { Title = "Конфлікт уже усунуто або дані змінилися.", Status = 409 }) : Ok(result);
+    }
+
+    /// <summary>Save a new agreed start after checking the complete period again.</summary>
+    [HttpPost("{id:guid}/reschedule")]
+    public async Task<IActionResult> Reschedule(Guid id, RescheduleRepairRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier); if (actor is null) return Unauthorized();
+        if (request.CustomerAgreed != true) return BadRequest();
+        return Result(await commands.RescheduleRepairAsync(id, request.Version!.Value, actor, request.Start!.Value, true, cancellationToken));
+    }
+
     [HttpGet("{id:guid}/delay-preview")]
     public async Task<IActionResult> DelayPreview(Guid id, [FromQuery] DateOnly? finish, CancellationToken cancellationToken)
     {
@@ -69,6 +86,9 @@ public sealed record DeclineOfferRequest([Required] Guid? CandidateId);
 /// <summary>Explicit agreement to move a candidate earlier.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AcceptEarlierRequest([Required] uint? Version, Guid? PauseId, [Required] bool? CustomerAgreed);
+/// <summary>A customer-approved date for an order with an open repair conflict.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record RescheduleRepairRequest([Required] uint? Version, [Required] DateOnly? Start, [Required] bool? CustomerAgreed);
 /// <summary>Confirmed delay against the reviewed planning snapshot.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DelayRepairRequest([Required] uint? Version, [Required] DateOnly? Finish,

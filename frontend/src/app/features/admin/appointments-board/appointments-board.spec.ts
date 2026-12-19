@@ -66,6 +66,18 @@ describe('administrative board', () => {
     expect(text).toContain('22.12.2026'); expect(text).toContain('20.12.2026'); expect(text).not.toContain('16.12.2026');
   });
 
+  it('shows the agreed start and nearest option for every scheduled conflict', () => {
+    const plan = { agreedPriceExact: '200', currency: 'UAH', plannedStartUtc: '2026-12-17T22:00:00Z', estimatedFinishUtc: '2026-12-19T22:00:00Z', calendarDatesOnly: true };
+    const first = { ...card('Scheduled', 'first'), repairPlan: plan, dateConflict: true, alternativeStart: '2026-12-22' };
+    const second = { ...card('Scheduled', 'second'), repairPlan: plan, dateConflict: true, alternativeStart: null };
+    const fixture = create([first, second]);
+    const one = fixture.nativeElement.querySelector('[data-card-id="first"]') as HTMLElement;
+    const two = fixture.nativeElement.querySelector('[data-card-id="second"]') as HTMLElement;
+    expect(one.classList.contains('card--date-conflict')).toBe(true);
+    expect(one.textContent).toContain('Погоджено: 18.12.2026'); expect(one.textContent).toContain('22.12.2026');
+    expect(two.textContent).toContain('Вільного варіанта немає');
+  });
+
   it('defaults each column to ten and offers five page sizes', () => {
     const fixture = TestBed.createComponent(AppointmentsBoard); fixture.detectChanges();
     const initial = flushPages(); fixture.detectChanges();

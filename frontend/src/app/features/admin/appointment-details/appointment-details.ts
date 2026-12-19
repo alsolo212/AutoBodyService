@@ -15,7 +15,7 @@ import { RepairCapacityApi, RepairPreview } from '../repair-capacity-api';
 import { addCalendarDays, calendarDate, kyivDate, kyivDateKey } from '../../../shared/time/kyiv-time';
 import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
 import { RepairOffer } from '../repair-offer/repair-offer';
-import { DelayPreview, RepairPlanningApi } from '../repair-planning-api';
+import { DelayPreview, RepairPlanningApi, ReschedulePreview } from '../repair-planning-api';
 import { InspectionCalendarApi } from '../inspection-calendar/inspection-calendar-api';
 
 const exactPrice: ValidatorFn = control => decimalLiteral(String(control.value ?? '')) === null ? { invalidAmount: true } : null;
@@ -107,6 +107,11 @@ export class AppointmentDetailsAdmin {
   get today() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
   get latestInspection() { const [y, m] = this.today.split('-').map(Number); return new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10); }
   readonly editingPause = signal(false);
+  readonly editingRepairConflict = signal(false);
+  readonly repairMoveForm = this.fb.group({ start: ['', Validators.required], customerAgreed: [false] });
+  readonly repairMovePreview = signal<ReschedulePreview | null>(null);
+  readonly repairMoveLoading = signal(false);
+  readonly repairMoveError = signal('');
   readonly delayFinish = this.fb.control('', Validators.required);
   readonly delayPreview = signal<DelayPreview | null>(null);
   readonly delayLoading = signal(false);
@@ -172,6 +177,9 @@ export class AppointmentDetailsAdmin {
         if (request.recommend && result.nearestStart && result.nearestStart !== current.start) this.scheduleForm.controls.start.setValue(result.nearestStart);
       }), catchError(() => { this.availability.set(null); this.availabilityError.set('Не вдалося перевірити доступність. Перевірте дату та тривалість.'); return of(null); }),
     )), takeUntilDestroyed(this.destroyRef)).subscribe();
+    this.repairMoveForm.controls.start.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.repairMovePreview.set(null); this.repairMoveForm.controls.customerAgreed.setValue(false);
+    });
     this.scheduleForm.controls.start.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.previewSchedule());
     this.scheduleForm.controls.durationDays.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.previewSchedule());
     this.planForm.controls.start.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.planForm.controls.startOffset.setValue(''));
@@ -182,6 +190,9 @@ export class AppointmentDetailsAdmin {
         return this.api.details(request.id).pipe(
         tap(item => {
           this.item.set(item);
+          if (this.editingRepairConflict() && (item.status !== 'Scheduled' || !item.dateConflict)) {
+            this.editingRepairConflict.set(false); this.repairMovePreview.set(null); this.repairMoveError.set('');
+          }
           if (!request.preserveDraft) this.resetForms(item);
           if ((item.status === 'Completed' || item.status === 'Cancelled') && !this.canReviseCancelledPlan()) this.editingPlan.set(false);
           this.openBoardAction(item);
@@ -193,7 +204,7 @@ export class AppointmentDetailsAdmin {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       this.id = params.get('id') ?? '';
       this.boardActionHandled = false;
-      this.notice.set(''); this.conflict.set(false); this.actionError.set(''); this.editingPause.set(false); this.editingPauseReturn.set(false); this.editingPlan.set(false); this.editingDetails.set(false); this.activeTab.set('actions'); this.saving.set(false);
+      this.notice.set(''); this.conflict.set(false); this.actionError.set(''); this.editingPause.set(false); this.editingPauseReturn.set(false); this.editingRepairConflict.set(false); this.repairMovePreview.set(null); this.editingPlan.set(false); this.editingDetails.set(false); this.activeTab.set('actions'); this.saving.set(false);
       this.correcting.set(false); this.correctionSlots.set([]); this.slotMessage.set(''); this.correctionForm.reset();
       this.rescheduling.set(false); this.rescheduleSlots.set([]); this.rescheduleMessage.set('');
       this.load();
@@ -335,6 +346,49 @@ export class AppointmentDetailsAdmin {
     const remaining = pause.remainingWorkDays ?? Math.max(0, Math.round((Date.parse(`${forecast}T00:00:00Z`) - Date.parse(`${pause.expectedReturn}T00:00:00Z`)) / 86400000));
     const minimum = addCalendarDays(this.today, remaining);
     return minimum && minimum > forecast ? minimum : null;
+  }
+  openRepairReschedule() {
+    const item = this.item(); if (!item || item.status !== 'Scheduled' || !item.dateConflict || this.saving()) return;
+    this.selectTab('actions'); this.editingPlan.set(false); this.editingRepairConflict.set(true);
+    this.repairMoveForm.reset({ start: '', customerAgreed: false }); this.repairMoveError.set('');
+    this.loadRepairMovePreview();
+    const id = this.id;
+    afterNextRender(() => {
+      if (this.id !== id || !this.editingRepairConflict()) return;
+      this.document.getElementById('repair-move-start')?.focus();
+    }, { injector: this.injector });
+  }
+  loadRepairMovePreview() {
+    const item = this.item(), id = this.id, start = this.repairMoveForm.controls.start.value;
+    if (!item || this.repairMoveLoading() || this.saving()) return;
+    this.repairMovePreview.set(null); this.repairMoveError.set(''); this.repairMoveLoading.set(true);
+    this.planningApi.reschedulePreview(id, start || undefined).pipe(finalize(() => this.repairMoveLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: preview => {
+        if (id !== this.id || start !== this.repairMoveForm.controls.start.value) return;
+        if (!start && preview.alternativeStart) {
+          this.repairMoveForm.controls.start.setValue(preview.alternativeStart, { emitEvent: false });
+        }
+        this.repairMovePreview.set(preview);
+      },
+      error: (error: unknown) => {
+        if (id !== this.id) return;
+        if (error instanceof HttpErrorResponse && error.status === 409) {
+          this.repairMoveError.set('Конфлікт уже усунуто або замовлення змінилося.');
+          this.actionError.set('Конфлікт уже усунуто або замовлення змінилося. Дані оновлено.');
+          this.load(true);
+        } else this.repairMoveError.set('Не вдалося перевірити доступність. Спробуйте ще раз.');
+      },
+    });
+  }
+  saveRepairReschedule() {
+    const item = this.item(), preview = this.repairMovePreview(), value = this.repairMoveForm.getRawValue();
+    if (!item || this.saving()) return;
+    if (!preview || preview.version !== item.version || !preview.fits || preview.selectedStart !== value.start || !value.customerAgreed) {
+      this.repairMoveError.set('Перевірте обрану дату та підтвердіть згоду клієнта.'); return;
+    }
+    this.run(this.planningApi.reschedule(this.id, item.version, value.start), 'Узгоджену дату ремонту змінено.',
+      () => { this.editingRepairConflict.set(false); this.repairMovePreview.set(null); },
+      () => { this.repairMoveForm.controls.customerAgreed.setValue(false); this.repairMovePreview.set(null); this.repairMoveError.set('Доступність змінилася. Перевірте оновлений варіант і знову погодьте дату з клієнтом.'); });
   }
   previewDelay() {
     const finish = this.delayFinish.value, id = this.id;
@@ -514,15 +568,17 @@ export class AppointmentDetailsAdmin {
       || (action === 'resume' && item.status === 'Paused')
       || (action === 'start' && item.status === 'Scheduled')
       || (action === 'reschedule' && item.status === 'AwaitingInspection' && !item.inspectionPerformed)
+      || (action === 'repair-reschedule' && item.status === 'Scheduled' && !!item.dateConflict)
       || (action === 'cancel' && this.canCancel());
     if (!allowed) { this.conflict.set(true); return; }
     if (action === 'plan' || action === 'schedule') this.editPlan();
     if (action === 'reschedule') this.openReschedule();
+    if (action === 'repair-reschedule') this.openRepairReschedule();
     const id = this.id;
     afterNextRender(() => {
       if (this.id !== id || this.item()?.version !== item.version) return;
       if (action === 'cancel') this.openCancel();
-      else this.document.getElementById(action === 'reschedule' ? 'reschedule-date' : action === 'plan' || action === 'schedule' ? 'schedule-start' : action === 'start' && !item.registrationNumber ? 'transition-registration' : 'next-heading')?.focus();
+      else this.document.getElementById(action === 'repair-reschedule' ? 'repair-move-start' : action === 'reschedule' ? 'reschedule-date' : action === 'plan' || action === 'schedule' ? 'schedule-start' : action === 'start' && !item.registrationNumber ? 'transition-registration' : 'next-heading')?.focus();
     }, { injector: this.injector });
   }
   private resetForms(item: AdminAppointment) {

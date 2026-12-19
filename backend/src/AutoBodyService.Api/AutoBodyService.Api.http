@@ -332,3 +332,13 @@ Content-Type: application/json
 RequestVerificationToken: {{xsrfToken}}
 
 { "version": {{appointmentVersion}}, "expectedReturn": "{{expectedReturn}}" }
+
+### Preview a conflicting repair's alternative and then check a proposed start (Admin cookie).
+GET {{baseUrl}}/api/admin/repair-planning/{{appointmentId}}/reschedule-preview?start={{repairStartDate}}
+
+### Confirm a reviewed repair date after agreement (Admin cookie and antiforgery token).
+POST {{baseUrl}}/api/admin/repair-planning/{{appointmentId}}/reschedule
+Content-Type: application/json
+RequestVerificationToken: {{xsrfToken}}
+
+{ "version": {{appointmentVersion}}, "start": "{{repairStartDate}}", "customerAgreed": true }

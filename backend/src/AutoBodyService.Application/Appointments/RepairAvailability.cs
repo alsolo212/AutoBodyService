@@ -30,9 +30,9 @@ public static class RepairAvailability
 
     /// <summary>Finds the first full period, allowing the finish beyond the latest start.</summary>
     public static DateOnly? Nearest(DateOnly earliest, DateOnly latest, int durationDays,
-        IReadOnlyCollection<RepairPeriod> reservations, int capacity)
+        IReadOnlyCollection<RepairPeriod> reservations, int capacity, bool allowSameDay = false)
     {
-        if (durationDays <= 0 || capacity <= 0 || earliest > latest) return null;
+        if (durationDays < (allowSameDay ? 0 : 1) || capacity <= 0 || earliest > latest) return null;
         var candidates = reservations.Where(p => p.Finish.DayNumber < DateOnly.MaxValue.DayNumber)
             .Select(p => p.Finish.AddDays(1)).Where(d => d >= earliest && d <= latest)
             .Append(earliest).Distinct().Order();

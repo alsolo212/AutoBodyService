@@ -96,6 +96,12 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
             where change.AppointmentId == id
             orderby change.ChangedAtUtc descending, change.Id
             select new ForecastChangeDetails(change.PreviousFinishUtc, change.NewFinishUtc, change.PreviousReturn, change.NewReturn, actor.Name, change.ChangedAtUtc)).ToListAsync(cancellationToken);
+        var repairReschedules = await (from e in db.RepairRescheduleEvents.AsNoTracking()
+            join actor in db.Users.AsNoTracking() on e.ActorId equals actor.Id
+            where e.AppointmentId == id
+            orderby e.ChangedAtUtc descending, e.Id
+            select new RepairRescheduleDetails(e.PreviousStartUtc, e.PreviousFinishUtc, e.PreviousCalendarDatesOnly,
+                e.NewStartUtc, e.NewFinishUtc, e.NewCalendarDatesOnly, actor.Name, e.ChangedAtUtc)).ToListAsync(cancellationToken);
         var today = RepairCapacityStore.LocalDate((clock ?? TimeProvider.System).GetUtcNow());
         var finish = row.Plan is null ? (DateOnly?)null : RepairCapacityStore.LocalDate(row.Plan.ForecastFinishUtc ?? row.Plan.EstimatedFinishUtc);
         var overdue = row.Status == AppointmentStatus.InProgress && finish < today;
@@ -104,7 +110,7 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
             row.Status, row.CustomerName, row.CustomerPhone, history, row.Plan, participants, row.Version,
             row.Status == AppointmentStatus.Completed ? payment.FirstOrDefault() : null, contacts, assignments, pause, conflict is not null, conflict?.AlternativeStart, pauseHistory,
             payment, await PricesAsync(id, cancellationToken), row.RegistrationNumber, row.IsGuest, row.InspectionPerformed, row.InspectionPerformedOn, row.InspectionRecordedAtUtc, row.InspectionRecordedByName,
-            (await calendar.GetConflictingIdsAsync([id], cancellationToken)).Contains(id), inspectionReschedules, overdue, remaining, forecastHistory);
+            (await calendar.GetConflictingIdsAsync([id], cancellationToken)).Contains(id), inspectionReschedules, overdue, remaining, forecastHistory, repairReschedules);
     }
     private async Task<IReadOnlyList<PriceChangeDetails>> PricesAsync(Guid id, CancellationToken ct) =>
         await db.RepairPriceChanges.AsNoTracking().Where(p => p.AppointmentId == id).OrderByDescending(p => p.ChangedAtUtc).ThenByDescending(p => p.Id)

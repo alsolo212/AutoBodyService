@@ -3,7 +3,7 @@ import { Component, DestroyRef, ElementRef, Input, inject, output, signal, viewC
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { AdminAppointment, AdminAppointmentApi, ContactReason } from '../appointment-details/admin-appointment-api';
-import { kyivDate } from '../../../shared/time/kyiv-time';
+import { calendarDate, kyivDate, kyivDateKey } from '../../../shared/time/kyiv-time';
 import { kyivWithOffset } from '../appointment-details/kyiv-date';
 import { RouterLink } from '@angular/router';
 
@@ -26,11 +26,19 @@ export class ManualContactDialog {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private serial = 0;
   readonly recorded = output<void>();
+  readonly repairDateRequested = output<void>();
   readonly loading = signal(false); readonly saving = signal(false);
   readonly item = signal<AdminAppointment | null>(null); readonly error = signal(''); readonly copied = signal('');
   readonly reason = signal<ContactReason>('NewAppointment');
   readonly labels = labels;
   readonly kyivDate = kyivDate;
+  readonly calendarDate = calendarDate;
+  duration(item: AdminAppointment) {
+    if (!item.repairPlan) return null;
+    const start = kyivDateKey(item.repairPlan.plannedStartUtc), end = kyivDateKey(item.repairPlan.estimatedFinishUtc);
+    return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000);
+  }
+  lastConflictContact(item: AdminAppointment) { return item.manualContacts.find(contact => contact.reason === 'RepairDateConflict'); }
   readonly kyivWithOffset = kyivWithOffset;
 
   open(id: string, reason: ContactReason, expected?: { customerName: string; make: string; model: string }, checkTaskStatus = false) {
@@ -52,6 +60,9 @@ export class ManualContactDialog {
         if (checkTaskStatus && reason === 'AwaitingAgreement' && (item.status !== 'AwaitingInspection' || !item.inspectionPerformed)) {
           this.error.set('Стан замовлення змінився. Оновіть список завдань перед зв’язком.'); return;
         }
+        if (reason === 'RepairDateConflict' && (item.status !== 'Scheduled' || !item.dateConflict)) {
+          this.error.set('Конфлікт дати ремонту вже усунуто. Оновіть список завдань.'); return;
+        }
         if (checkTaskStatus && reason === 'ScheduleConflictOrReschedule' && !item.needsReschedule) {
           this.error.set('Конфлікт розкладу вже усунуто. Оновіть список завдань.'); return;
         }
@@ -64,6 +75,7 @@ export class ManualContactDialog {
     });
   }
   message(item: AdminAppointment) { return `Вітаємо! Будь ласка, зв’яжіться з автосервісом ${prompts[this.reason()]} автомобіля ${item.make} ${item.model}.`; }
+  chooseRepairDate() { if (this.saving()) return; this.close(); this.repairDateRequested.emit(); }
   close() { if (!this.saving()) this.dialog().nativeElement.close(); }
   closed() { this.serial++; this.item.set(null); }
   cancel(event: Event) { if (this.saving()) event.preventDefault(); }

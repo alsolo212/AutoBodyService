@@ -28,12 +28,23 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         var oldStatus = appointment.Status;
         var oldRegistrationNumber = appointment.RegistrationNumber;
         var oldStart = appointment.RepairPlan?.PlannedStartUtc;
+        var oldFinish = appointment.RepairPlan?.EstimatedFinishUtc;
+        var oldCalendarDatesOnly = appointment.RepairPlan?.CalendarDatesOnly;
         var oldForecast = appointment.RepairPlan is { } initialPlan ? initialPlan.ForecastFinishUtc ?? initialPlan.EstimatedFinishUtc : (DateTimeOffset?)null;
         var activePause = oldStatus == AppointmentStatus.Paused
             ? await db.RepairPauses.SingleOrDefaultAsync(p => p.AppointmentId == id && p.EndedAtUtc == null, cancellationToken) : null;
         if (oldStatus == AppointmentStatus.Paused && activePause is null) return AdminAppointmentResult.Conflict;
         var mutation = mutate(appointment, clock.GetUtcNow());
         if (mutation.Result != AdminAppointmentResult.Success) return mutation.Result;
+        if (mutation.RepairRescheduleStart is { } repairStart)
+        {
+            var preview = planning is null ? null : await planning.PreviewRescheduleAsync(id, repairStart, cancellationToken);
+            if (preview is null || preview.Version != version || !preview.Fits || preview.SelectedFinish is not { } repairFinish)
+                return AdminAppointmentResult.Conflict;
+            var plan = appointment.RepairPlan!;
+            appointment.ReviseCalendarRepairPlan(plan.AgreedPrice, RepairCapacityStore.MidnightUtc(repairStart), RepairCapacityStore.MidnightUtc(repairFinish), clock.GetUtcNow());
+            mutation = mutation with { DatesChanged = true };
+        }
         if (mutation.Reschedule is { } move)
         {
             var today = RepairCapacityStore.LocalDate(move.ChangedAtUtc);
@@ -189,7 +200,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         if (appointment.Status == AppointmentStatus.Paused && mutation.DatesChanged && mutation.DelayToken is null)
             return AdminAppointmentResult.Conflict;
         if (appointment.Status is AppointmentStatus.Scheduled or AppointmentStatus.InProgress &&
-            (oldStatus == AppointmentStatus.AwaitingInspection || mutation.DatesChanged) && mutation.DelayToken is null)
+            (oldStatus == AppointmentStatus.AwaitingInspection || mutation.DatesChanged) && mutation.DelayToken is null && mutation.RepairRescheduleStart is null)
         {
             var plan = appointment.RepairPlan!;
             var start = RepairCapacityStore.LocalDate(plan.PlannedStartUtc);
@@ -307,6 +318,10 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", "Завдання зв’язатися з клієнтом",
                 "Стан паузи або дата відновлення змінилися. За потреби зв’яжіться з клієнтом.", clock.GetUtcNow(), eventId, cancellationToken);
         }
+        if (mutation.DatesChanged && oldStart is { } previousStart && oldFinish is { } previousFinish && appointment.RepairPlan is { } changedPlan &&
+            (previousStart != changedPlan.PlannedStartUtc || previousFinish != changedPlan.EstimatedFinishUtc))
+            db.RepairRescheduleEvents.Add(new RepairRescheduleEvent(id, actorId, previousStart, previousFinish, oldCalendarDatesOnly ?? false,
+                changedPlan.PlannedStartUtc, changedPlan.EstimatedFinishUtc, changedPlan.CalendarDatesOnly, clock.GetUtcNow()));
         if (mutation.Confirmation is not null) db.PaymentHandoverConfirmations.Add(mutation.Confirmation);
         if (mutation.PriceChange is not null) db.RepairPriceChanges.Add(mutation.PriceChange);
         if (mutation.PriceChanged || mutation.DatesChanged || mutation.DelayToken is not null)
@@ -314,9 +329,13 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             audit.RecordRepairPlanChange(actorId, id, mutation.PriceChanged, mutation.DatesChanged || mutation.DelayToken is not null);
             var now = clock.GetUtcNow();
             var eventId = $"plan:{id}:{Guid.NewGuid()}";
-            if (appointment.UserId is { } owner) NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "RepairPlanChanged", "План ремонту змінено",
-                "Вартість або терміни ремонту змінено. Перегляньте актуальний план замовлення.", now, $"{eventId}:customer:{appointment.UserId}");
-            if (oldStatus != AppointmentStatus.AwaitingInspection &&
+            var title = mutation.RepairRescheduleStart is null ? "План ремонту змінено" : "Дату ремонту змінено";
+            var message = mutation.RepairRescheduleStart is { } agreedStart
+                ? $"Нову дату початку ремонту погоджено: {agreedStart:dd.MM.yyyy}."
+                : "Вартість або терміни ремонту змінено. Перегляньте актуальний план замовлення.";
+            if (appointment.UserId is { } owner) NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "RepairPlanChanged", title,
+                message, now, $"{eventId}:customer:{appointment.UserId}");
+            if (mutation.RepairRescheduleStart is null && oldStatus != AppointmentStatus.AwaitingInspection &&
                 (appointment.Status == AppointmentStatus.Scheduled || (appointment.UserId is null && (mutation.DatesChanged || mutation.DelayToken is not null))))
                 await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", "Завдання зв’язатися з клієнтом",
                     "План ремонту змінено. За потреби зв’яжіться з клієнтом.", now, eventId, cancellationToken);

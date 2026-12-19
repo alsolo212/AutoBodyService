@@ -56,10 +56,10 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
                 x.Appointment.Status, x.Appointment.InspectionPerformed, x.Appointment.InspectionPerformedOn,
                 PauseExpectedReturn = x.Appointment.Status == AppointmentStatus.Paused ? db.RepairPauses.Where(p => p.AppointmentId == x.Appointment.Id && p.EndedAtUtc == null).Select(p => (DateOnly?)p.ExpectedReturn).FirstOrDefault() : null, Version = EF.Property<uint>(x.Appointment, "Version"), Plan = x.Appointment.RepairPlan == null ? null : new AgreedRepairDetails(x.Appointment.RepairPlan.AgreedPrice,
                     x.Appointment.RepairPlan.Currency, x.Appointment.RepairPlan.PlannedStartUtc, x.Appointment.RepairPlan.EstimatedFinishUtc, x.Appointment.RepairPlan.CalendarDatesOnly, x.Appointment.RepairPlan.ForecastFinishUtc ?? x.Appointment.RepairPlan.EstimatedFinishUtc, x.Appointment.RepairPlan.ForecastFinishUtc != null || x.Appointment.RepairPlan.CalendarDatesOnly) }).ToListAsync(cancellationToken);
-        var conflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts.Select(c => c.Id).ToHashSet();
+        var conflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts.ToDictionary(c => c.Id);
         var inspectionConflicts = await calendar.GetConflictingIdsAsync(rows.Select(x => x.Id).ToArray(), cancellationToken);
         return new(rows.Select(x => new AdminAppointmentListItem(x.Id, x.Customer, x.Vin, x.Make, x.Model, x.InspectionStartUtc,
-            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.Contains(x.Id), x.RegistrationNumber, x.InspectionPerformed, x.InspectionPerformedOn, inspectionConflicts.Contains(x.Id), x.Status == AppointmentStatus.InProgress && x.Plan is not null && RepairCapacityStore.LocalDate(x.Plan.ForecastFinishUtc ?? x.Plan.EstimatedFinishUtc) < RepairCapacityStore.LocalDate(clock.GetUtcNow()), x.PauseExpectedReturn)).ToArray(), filter.Page, filter.PageSize, total);
+            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.ContainsKey(x.Id), x.RegistrationNumber, x.InspectionPerformed, x.InspectionPerformedOn, inspectionConflicts.Contains(x.Id), x.Status == AppointmentStatus.InProgress && x.Plan is not null && RepairCapacityStore.LocalDate(x.Plan.ForecastFinishUtc ?? x.Plan.EstimatedFinishUtc) < RepairCapacityStore.LocalDate(clock.GetUtcNow()), x.PauseExpectedReturn, conflicts.GetValueOrDefault(x.Id)?.AlternativeStart)).ToArray(), filter.Page, filter.PageSize, total);
     }
 
     public async Task<AdminDashboard> GetDashboardAsync(CancellationToken cancellationToken)
@@ -169,7 +169,7 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
                      .ThenByDescending(c => c.InspectionStartUtc))
             tasks.Add(new AdminContactTask(conflict.Id, conflict.CustomerName, conflict.Make, conflict.Model, ManualContactReason.ScheduleConflictOrReschedule, null));
         var repairConflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts;
-        foreach (var conflict in repairConflicts.OrderBy(c => c.Id))
+        foreach (var conflict in repairConflicts.Where(c => c.Status == AppointmentStatus.Scheduled).OrderBy(c => c.Start).ThenBy(c => c.Id))
             tasks.Add(new AdminContactTask(conflict.Id, conflict.CustomerName, conflict.Make, conflict.Model, ManualContactReason.RepairDateConflict, null));
         // Round-robin keeps each reason visible when another reason has a large backlog.
         var queues = tasks.GroupBy(t => (t.Reason, GuestPlanChange: t.Reason == ManualContactReason.Agreement && guestChangeIds.Contains(t.AppointmentId)))

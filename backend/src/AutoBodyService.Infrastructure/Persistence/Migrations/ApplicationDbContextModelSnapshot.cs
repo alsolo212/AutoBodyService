@@ -477,6 +477,49 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                     b.ToTable("RepairPriceChanges");
                 });
 
+            modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairRescheduleEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("NewCalendarDatesOnly")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("NewFinishUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("NewStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("PreviousCalendarDatesOnly")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("PreviousFinishUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("PreviousStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("AppointmentId", "ChangedAtUtc");
+
+                    b.ToTable("RepairRescheduleEvents");
+                });
+
             modelBuilder.Entity("AutoBodyService.Domain.Assignments.EmployeeAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1429,6 +1472,21 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairPriceChange", b =>
+                {
+                    b.HasOne("AutoBodyService.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AutoBodyService.Domain.Appointments.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairRescheduleEvent", b =>
                 {
                     b.HasOne("AutoBodyService.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()

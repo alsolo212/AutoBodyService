@@ -32,6 +32,8 @@ public sealed record AdminAssignmentDetails(Guid Id, Guid EmployeeId, string Nam
 public sealed record AdminPauseDetails(Guid Id, string Reason, int DurationDays, bool WorkplaceReleased, DateOnly StartedOn, DateOnly ExpectedReturn, int? RemainingWorkDays = null);
 public sealed record AdminPauseHistory(string Reason, int DurationDays, bool WorkplaceReleased, DateOnly StartedOn, DateOnly ExpectedReturn, DateTimeOffset StartedAtUtc, DateTimeOffset? EndedAtUtc, string? StartedByName = null, string? EndedByName = null, int? RemainingWorkDays = null);
 public sealed record ForecastChangeDetails(DateTimeOffset PreviousFinishUtc, DateTimeOffset NewFinishUtc, DateOnly? PreviousReturn, DateOnly? NewReturn, string ActorName, DateTimeOffset ChangedAtUtc);
+public sealed record RepairRescheduleDetails(DateTimeOffset PreviousStartUtc, DateTimeOffset PreviousFinishUtc, bool PreviousCalendarDatesOnly,
+    DateTimeOffset NewStartUtc, DateTimeOffset NewFinishUtc, bool NewCalendarDatesOnly, string ActorName, DateTimeOffset ChangedAtUtc);
 public sealed record PriceChangeDetails(decimal OldPrice, decimal NewPrice, string Reason, DateTimeOffset ChangedAtUtc)
 {
     public string OldPriceExact => OldPrice.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -50,7 +52,7 @@ public sealed record AdminAppointmentDetails(Guid Id, string? Vin, string Make, 
     AdminPauseDetails? ActivePause = null, bool DateConflict = false, DateOnly? AlternativeStart = null, IReadOnlyList<AdminPauseHistory>? PauseHistory = null,
     IReadOnlyList<AdminPaymentConfirmation>? PaymentHistory = null, IReadOnlyList<PriceChangeDetails>? PriceChanges = null, string? RegistrationNumber = null, bool IsGuest = false,
     bool InspectionPerformed = false, DateOnly? InspectionPerformedOn = null, DateTimeOffset? InspectionRecordedAtUtc = null, string? InspectionRecordedByName = null,
-    bool NeedsReschedule = false, IReadOnlyList<AdminInspectionReschedule>? InspectionReschedules = null, bool IsOverdue = false, int? SuggestedRemainingWorkDays = null, IReadOnlyList<ForecastChangeDetails>? ForecastHistory = null);
+    bool NeedsReschedule = false, IReadOnlyList<AdminInspectionReschedule>? InspectionReschedules = null, bool IsOverdue = false, int? SuggestedRemainingWorkDays = null, IReadOnlyList<ForecastChangeDetails>? ForecastHistory = null, IReadOnlyList<RepairRescheduleDetails>? RepairReschedules = null);
 
 public interface IAppointmentQueries
 {

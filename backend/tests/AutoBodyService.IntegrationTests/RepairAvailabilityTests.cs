@@ -40,6 +40,7 @@ public sealed class RepairAvailabilityTests
         Assert.False(RepairAvailability.Fits(new(start, start.AddDays(-1)), [], 1));
         Assert.False(RepairAvailability.Fits(new(start, start), [], 0));
         Assert.Null(RepairAvailability.Nearest(start, start.AddYears(1), 0, [], 1));
+        Assert.Equal(start, RepairAvailability.Nearest(start, start.AddYears(1), 0, [], 1, allowSameDay: true));
         Assert.Null(RepairAvailability.Nearest(DateOnly.MaxValue, DateOnly.MaxValue, 1, [], 1));
     }
 }

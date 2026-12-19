@@ -663,6 +663,58 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
     }
 
     [PostgresFact]
+    public async Task RepairConflictApiKeepsCustomerAgreementUntilConfirmed()
+    {
+        var owner = await User("User"); var admin = await User("Admin");
+        var simulatedNow = new DateTimeOffset(5001, 1, 1, 10, 0, 0, TimeSpan.Zero);
+        using var isolatedClockFactory = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddSingleton<TimeProvider>(new Microsoft.Extensions.Time.Testing.FakeTimeProvider(simulatedNow))));
+        async Task<HttpClient> LoginWithClock(string phone)
+        {
+            var client = isolatedClockFactory.CreateClient(new() { BaseAddress = new Uri("https://localhost"), HandleCookies = true, AllowAutoRedirect = false });
+            await Token(client);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/auth/login", new { phone, password = Password })).StatusCode);
+            await Token(client); return client;
+        }
+        using var actor = await LoginWithClock(admin.Phone); using var customer = await LoginWithClock(owner.Phone);
+        await using var scope = isolatedClockFactory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces;
+        capacity.Workplaces = 1; await db.SaveChangesAsync();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(simulatedNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        var start = today.AddMonths(9);
+        var oldStart = AutoBodyService.Infrastructure.Appointments.RepairCapacityStore.MidnightUtc(start);
+        var blocker = new Appointment(Guid.NewGuid(), owner.Id, PlanStart.AddYears(3), null, "Test", "Blocker", "Issue", DateTimeOffset.UtcNow.AddDays(-2));
+        blocker.Schedule(new RepairPlan(blocker.Id, 100, AutoBodyService.Infrastructure.Appointments.RepairCapacityStore.MidnightUtc(start.AddDays(-2)), AutoBodyService.Infrastructure.Appointments.RepairCapacityStore.MidnightUtc(start.AddDays(1)), DateTimeOffset.UtcNow.AddDays(-1), true), true); blocker.StartRepair();
+        var order = new Appointment(Guid.NewGuid(), owner.Id, PlanStart.AddYears(4), null, "Test", "Conflict", "Issue", DateTimeOffset.UtcNow.AddDays(-2));
+        order.Schedule(new RepairPlan(order.Id, 100, oldStart, AutoBodyService.Infrastructure.Appointments.RepairCapacityStore.MidnightUtc(start.AddDays(2)), DateTimeOffset.UtcNow.AddDays(-1), true), true);
+        db.Appointments.AddRange(blocker, order); await db.SaveChangesAsync();
+        try
+        {
+            var path = $"/api/admin/repair-planning/{order.Id}";
+            var preview = await actor.GetFromJsonAsync<JsonElement>(path + "/reschedule-preview");
+            var candidate = preview.GetProperty("alternativeStart").GetString(); Assert.NotNull(candidate);
+            var version = preview.GetProperty("version").GetUInt32();
+            var before = await Details(customer, order.Id);
+            Assert.Equal(oldStart, before.GetProperty("repairPlan").GetProperty("plannedStartUtc").GetDateTimeOffset());
+            Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync(path + "/reschedule", new { version, start = candidate, customerAgreed = false })).StatusCode);
+            Assert.Equal(oldStart, (await Details(customer, order.Id)).GetProperty("repairPlan").GetProperty("plannedStartUtc").GetDateTimeOffset());
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(path + "/reschedule", new { version, start = candidate, customerAgreed = true })).StatusCode);
+            var after = await Details(customer, order.Id);
+            Assert.Equal(DateOnly.Parse(candidate!), AutoBodyService.Infrastructure.Appointments.RepairCapacityStore.LocalDate(after.GetProperty("repairPlan").GetProperty("plannedStartUtc").GetDateTimeOffset()));
+            Assert.Equal(HttpStatusCode.Conflict, (await actor.PostAsJsonAsync(path + "/reschedule", new { version, start = candidate, customerAgreed = true })).StatusCode);
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            foreach (var item in await db.Appointments.Where(a => a.Id == blocker.Id || a.Id == order.Id).ToListAsync())
+                if (item.Status is AppointmentStatus.Scheduled or AppointmentStatus.InProgress or AppointmentStatus.Paused) item.CancelByAdmin(true, "Test cleanup");
+            (await db.RepairCapacity.SingleAsync()).Workplaces = previous;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [PostgresFact]
     public async Task ConcurrentResumeAndStartCannotOccupyTheLastPlaceTwice()
     {
         var owner = await User("User"); var admin = await User("Admin"); var secondAdmin = await User("SuperAdmin");

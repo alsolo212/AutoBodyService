@@ -9,7 +9,12 @@
     @if (reason() === 'AwaitingAgreement') { <p>Дата огляду: {{ customer.inspectionPerformedOn || 'невідома' }}.</p><a [routerLink]="['/admin/appointments', customer.id]">Перейти до планування замовлення</a> }
     @if (reason() === 'ScheduleConflictOrReschedule') { <p>Поточний час огляду: {{ kyivWithOffset(customer.inspectionStartUtc) }}</p>@if (customer.status === 'AwaitingInspection' && !customer.inspectionPerformed) { <a [routerLink]="['/admin/appointments', customer.id]" [queryParams]="{ action: 'reschedule', version: customer.version }">Перенести огляд</a> } }
     <p>{{ message(customer) }}</p><button type="button" class="button button--secondary" (click)="copy(message(customer))">Копіювати текст</button>
-    @if (reason() === 'RepairDateConflict' && customer.repairPlan; as plan) { <p>Раніше погоджений початок: {{ kyivDate(plan.plannedStartUtc) }}. @if (customer.alternativeStart) { Запропонована дата: {{ customer.alternativeStart }}. } @else { Альтернативу поки не знайдено. }</p> }
+    @if (reason() === 'RepairDateConflict' && customer.repairPlan; as plan) {
+      <p>Погоджений початок: {{ (plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : kyivWithOffset(plan.plannedStartUtc)) }}. Тривалість: {{ duration(customer) }} календарних днів.</p>
+      @if (customer.alternativeStart) { <p>Найближчий варіант: {{ calendarDate(customer.alternativeStart) }}.</p> } @else { <p>Вільного періоду поки не знайдено.</p> }
+      @if (lastConflictContact(customer); as contact) { <p>Зв’язок відмічено: {{ contact.actorName }} · {{ kyivWithOffset(contact.recordedAtUtc) }}. Питання залишається відкритим.</p> }
+      <a [routerLink]="['/admin/appointments', customer.id]" [queryParams]="{ action: 'repair-reschedule', version: customer.version }" (click)="chooseRepairDate()">Обрати дату ремонту</a>
+    }
     @if (copied()) { <p role="status">{{ copied() }}</p> }
   }
   <div class="dialog-actions"><button type="button" class="button button--secondary" [disabled]="saving()" (click)="close()">Закрити</button><button type="button" class="button button--primary" [disabled]="!item() || loading() || saving() || !!error()" (click)="confirm()">Позначити, що зв’язалися</button></div>

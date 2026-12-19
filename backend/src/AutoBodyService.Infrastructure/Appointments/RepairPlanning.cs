@@ -31,9 +31,11 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
                                  a.Make, a.Model, a.RepairPlan!.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc, a.RepairPlan.ForecastFinishUtc }).ToListAsync(ct);
         var rows = records.Select(r =>
         {
-            var start = RepairCapacityStore.LocalDate(r.PlannedStartUtc); var finish = RepairCapacityStore.LocalDate(r.ForecastFinishUtc ?? r.EstimatedFinishUtc);
+            var start = RepairCapacityStore.LocalDate(r.PlannedStartUtc);
+            var forecast = RepairCapacityStore.LocalDate(r.ForecastFinishUtc ?? r.EstimatedFinishUtc);
+            var finish = r.Status == AppointmentStatus.Scheduled ? RepairCapacityStore.LocalDate(r.EstimatedFinishUtc) : forecast;
             pauseByOrder.TryGetValue(r.Id, out var pause);
-            var effective = RepairLoadPlanner.EffectivePeriod(r.Status, new(start, finish), today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
+            var effective = RepairLoadPlanner.EffectivePeriod(r.Status, new(start, forecast), today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
             return new Row(r.Id, r.Status, r.Version, r.CreatedAtUtc, r.Name, r.Phone, r.Make, r.Model, start, finish, effective);
         }).ToArray();
         return new(today, capacity, actual, rows, pauses);
@@ -41,7 +43,7 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
 
     private static RepairLoad ToLoad(Row row) => new(row.Id, row.Status, row.Effective, row.CreatedAt);
     private static RepairPlanningOrder Map(Row row, DateOnly? alternative = null) =>
-        new(row.Id, row.Name, row.Phone, row.Make, row.Model, row.Start, row.Finish, alternative, row.Version);
+        new(row.Id, row.Name, row.Phone, row.Make, row.Model, row.Start, row.Finish, alternative, row.Version, row.Status);
 
     private static IReadOnlyList<RepairPlanningOrder> Conflicts(State state)
     {
@@ -52,10 +54,32 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
         {
             var duration = r.Finish.DayNumber - r.Start.DayNumber;
             var earliest = r.Start > state.Today ? r.Start : state.Today;
-            var others = state.Rows.Where(x => x.Id != r.Id).Select(x => x.Effective).ToArray();
-            var alternative = RepairAvailability.Nearest(earliest, state.Today.AddYears(1), duration, others, capacity);
+            var others = state.Rows.Where(x => x.Id != r.Id && (x.Status != AppointmentStatus.Scheduled || !conflictIds.Contains(x.Id))).Select(x => x.Effective).ToArray();
+            var alternative = RepairAvailability.Nearest(earliest, state.Today.AddYears(1), duration, others, capacity, allowSameDay: true);
             return Map(r, alternative);
         }).ToArray();
+    }
+
+    public async Task<RepairReschedulePreview?> PreviewRescheduleAsync(Guid id, DateOnly? start, CancellationToken cancellationToken)
+    {
+        var state = await LoadAsync(cancellationToken);
+        if (state.Capacity is not int capacity) return null;
+        var row = state.Rows.SingleOrDefault(r => r.Id == id && r.Status == AppointmentStatus.Scheduled);
+        if (row is null) return null;
+        var conflictIds = RepairLoadPlanner.Conflicts(state.Rows.Select(ToLoad).ToArray(), capacity);
+        if (!conflictIds.Contains(id)) return null;
+        var duration = row.Finish.DayNumber - row.Start.DayNumber;
+        if (duration < 0) return null;
+        var reservations = state.Rows.Where(r => r.Id != id && (r.Status != AppointmentStatus.Scheduled || !conflictIds.Contains(r.Id))).Select(r => r.Effective).ToArray();
+        var latest = state.Today.AddYears(1);
+        var earliest = row.Start > state.Today ? row.Start : state.Today;
+        var nearest = RepairAvailability.Nearest(earliest, latest, duration, reservations, capacity, allowSameDay: true);
+        DateOnly? finish = null;
+        if (start is { } proposed && proposed.Year is >= 2 and <= 9998 && proposed >= state.Today && proposed <= latest &&
+            (long)proposed.DayNumber + duration <= new DateOnly(9998, 12, 31).DayNumber)
+            finish = proposed.AddDays(duration);
+        var fits = start is { } selected && finish is { } end && RepairAvailability.Fits(new(selected, end), reservations, capacity);
+        return new(id, row.Version, row.Start, row.Finish, duration, nearest, start, finish, fits);
     }
 
     public async Task<RepairPlanningOverview> OverviewAsync(CancellationToken cancellationToken)

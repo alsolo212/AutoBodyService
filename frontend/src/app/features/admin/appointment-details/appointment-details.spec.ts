@@ -102,6 +102,41 @@ describe('administrative appointment details', () => {
     request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', repairPlan: plan, version: 42 });
   });
 
+  it('previews a chosen full period and requires fresh customer agreement after a conflict', () => {
+    const scheduled = { ...base, status: 'Scheduled' as const, repairPlan: plan, dateConflict: true, alternativeStart: '2026-12-20' };
+    const fixture = create(scheduled); const component = fixture.componentInstance;
+    component.openRepairReschedule();
+    const original = { appointmentId: 'order-1', version: 41, agreedStart: '2026-12-18', agreedFinish: '2026-12-20', durationDays: 2, alternativeStart: '2026-12-20', selectedStart: null, selectedFinish: null, fits: false };
+    http.expectOne('/api/admin/repair-planning/order-1/reschedule-preview').flush(original); fixture.detectChanges();
+    expect(component.repairMoveForm.controls.start.value).toBe('2026-12-20');
+    expect(fixture.nativeElement.textContent).toContain('не бронює місце');
+    component.repairMoveForm.controls.start.setValue('2026-12-23');
+    component.loadRepairMovePreview();
+    const preview = http.expectOne(r => r.url.endsWith('/reschedule-preview') && r.params.get('start') === '2026-12-23');
+    preview.flush({ ...original, selectedStart: '2026-12-23', selectedFinish: '2026-12-25', fits: true });
+    component.saveRepairReschedule(); expect(component.repairMoveError()).toContain('згоду клієнта'); http.expectNone('/api/auth/antiforgery');
+    component.repairMoveForm.controls.customerAgreed.setValue(true); component.saveRepairReschedule(); token();
+    const request = http.expectOne('/api/admin/repair-planning/order-1/reschedule');
+    expect(request.request.body).toEqual({ version: 41, start: '2026-12-23', customerAgreed: true });
+    request.flush(null, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/appointments/order-1').flush({ ...scheduled, version: 42, alternativeStart: '2026-12-26' }); fixture.detectChanges();
+    expect(component.repairMoveForm.controls.start.value).toBe('2026-12-23');
+    expect(component.repairMoveForm.controls.customerAgreed.value).toBe(false);
+    expect(component.repairMovePreview()).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('26.12.2026');
+  });
+
+  it('removes a resolved conflict after refreshing without changing the agreed plan', () => {
+    const scheduled = { ...base, status: 'Scheduled' as const, repairPlan: plan, dateConflict: true, alternativeStart: '2026-12-20' };
+    const fixture = create(scheduled); const component = fixture.componentInstance;
+    component.openRepairReschedule();
+    http.expectOne('/api/admin/repair-planning/order-1/reschedule-preview').flush(null, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/appointments/order-1').flush({ ...scheduled, dateConflict: false, alternativeStart: null }); fixture.detectChanges();
+    expect(component.editingRepairConflict()).toBe(false);
+    expect(fixture.nativeElement.querySelector('.date-conflict')).toBeNull();
+    expect(component.item()?.repairPlan?.plannedStartUtc).toBe(plan.plannedStartUtc);
+  });
+
   it('keeps the overview above tabs and preserves the existing contact and history blocks', () => {
     const fixture = create({ ...base, status: 'InProgress', repairPlan: plan });
     const root = fixture.nativeElement as HTMLElement;
