@@ -83,6 +83,40 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
     }
 
     [PostgresFact]
+    public async Task AwaitingColumnSortingAndPagingIgnoreAgreementBadge()
+    {
+        var tag = "MixedInspections" + Guid.NewGuid().ToString("N");
+        var admin = await User("Admin", "Sort operator");
+        var owners = new[] { await User("User", tag + "C"), await User("User", tag + "A"), await User("User", tag + "B") };
+        var slot = Now.AddDays(150).AddSeconds(RandomNumberGenerator.GetInt32(1, 10000));
+        var ids = new[] {
+            await Add(owners[0].Id, AppointmentStatus.AwaitingInspection, slot, Now.AddMinutes(-1)),
+            await Add(owners[1].Id, AppointmentStatus.AwaitingInspection, slot.AddMinutes(2), Now.AddMinutes(-3)),
+            await Add(owners[2].Id, AppointmentStatus.AwaitingInspection, slot.AddMinutes(1), Now.AddMinutes(-2)) };
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var inspected = await db.Appointments.SingleAsync(a => a.Id == ids[1]);
+            inspected.RecordInspection(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Now, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime), admin.Id, Now);
+            await db.SaveChangesAsync();
+        }
+        using var actor = await Login(admin.Phone);
+        foreach (var (sort, order) in new[] { ("inspection", new[] { ids[0], ids[2], ids[1] }), ("created", new[] { ids[1], ids[2], ids[0] }), ("customer", new[] { ids[1], ids[2], ids[0] }) })
+        foreach (var descending in new[] { false, true })
+        {
+            var actual = new List<Guid>();
+            for (var page = 1; page <= 2; page++)
+            {
+                var data = await Read(await actor.GetAsync($"/api/admin/appointments?status=AwaitingInspection&search={tag}&sort={sort}&direction={(descending ? "desc" : "asc")}&pageSize=2&page={page}"));
+                Assert.Equal(3, data.GetProperty("total").GetInt32());
+                actual.AddRange(data.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()));
+            }
+            Assert.Equal(descending ? order.Reverse() : order, actual);
+            Assert.Equal(3, actual.Distinct().Count());
+        }
+    }
+
+    [PostgresFact]
     public async Task TerminalColumnsSortByLatestStatusChangeAcrossPages()
     {
         var name = "TerminalOrder" + Guid.NewGuid().ToString("N");
@@ -421,7 +455,7 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
         var dashboard = await Read(await actor.GetAsync("/api/admin/dashboard"));
         var counts = dashboard.GetProperty("counts");
         foreach (var (name, status) in new[] { ("awaitingInspection", AppointmentStatus.AwaitingInspection), ("scheduled", AppointmentStatus.Scheduled), ("inProgress", AppointmentStatus.InProgress), ("awaitingPayment", AppointmentStatus.AwaitingPayment) })
-            Assert.Equal(await db.Appointments.CountAsync(a => a.Status == status), counts.GetProperty(name).GetInt32());
+            Assert.Equal(await db.Appointments.CountAsync(a => a.Status == status && (status != AppointmentStatus.AwaitingInspection || !a.InspectionPerformed)), counts.GetProperty(name).GetInt32());
         Assert.Contains(dashboard.GetProperty("upcomingInspections").EnumerateArray(), x => x.GetProperty("id").GetGuid() == id);
         Assert.Contains(dashboard.GetProperty("newAppointments").EnumerateArray(), x => x.GetProperty("id").GetGuid() == id);
         Assert.Contains(dashboard.GetProperty("cancellations").EnumerateArray(), x => x.GetProperty("id").GetGuid() == cancelled);
@@ -522,7 +556,7 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
         var before = new Dictionary<Guid, JsonElement>();
         foreach (var id in new[] { completed, cancelled }) before[id] = await Read(await actor.GetAsync($"/api/appointments/{id}"));
         var conflictRows = await scope.ServiceProvider.GetRequiredService<IInspectionCalendarService>().GetCurrentConflictsAsync(default);
-        Assert.Contains(conflictRows, item => item.Id == completed);
+        Assert.DoesNotContain(conflictRows, item => item.Id == completed);
         var dashboard = await Read(await actor.GetAsync("/api/admin/dashboard"));
         Assert.DoesNotContain(dashboard.GetProperty("contactTasks").EnumerateArray(), task => task.GetProperty("appointmentId").GetGuid() == completed || task.GetProperty("appointmentId").GetGuid() == cancelled);
         var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(firstSlot, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);

@@ -75,6 +75,26 @@ describe('administrative board', () => {
     }
   });
 
+  it('marks a completed inspection without changing its column or sort position', () => {
+    const waiting = card('AwaitingInspection', 'waiting');
+    const fixture = create([waiting]);
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="inspection-dialog-title"]') as HTMLDialogElement;
+    dialog.showModal = vi.fn(); dialog.close = vi.fn(() => dialog.dispatchEvent(new Event('close')));
+    fixture.componentInstance.openInspection(waiting);
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    fixture.componentInstance.confirmInspection();
+    http.expectOne('/api/auth/antiforgery').flush(null);
+    const request = http.expectOne('/api/admin/appointments/waiting/inspection-performed');
+    expect(request.request.body).toEqual({ version: 42, date: fixture.componentInstance.today });
+    request.flush(null);
+    const inspected = { ...waiting, inspectionPerformed: true };
+    const pages = flushPages([inspected]); fixture.detectChanges();
+    expect(pages.find(p => p.request.params.get('status') === 'AwaitingInspection')?.request.params.get('sort')).toBe('inspection');
+    const article = fixture.nativeElement.querySelector('[data-card-id="waiting"]') as HTMLElement;
+    expect(article.textContent).toContain('Очікує погодження');
+    expect(article.querySelector('.card-menu')?.textContent).not.toContain('Очікує погодження');
+  });
+
   it('opens the same order from the name and menu while retaining cancellation for active orders', () => {
     const fixture = create([card('InProgress')]);
     const article = fixture.nativeElement.querySelector('[data-card-id="InProgress"]') as HTMLElement;

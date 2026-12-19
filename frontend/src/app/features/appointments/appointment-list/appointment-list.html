@@ -22,20 +22,21 @@
               <h2>{{ item.make }} {{ item.model }}</h2>
               @if (item.registrationNumber) { <span class="vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + item.registrationNumber"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span> }
             </div>
-            <app-cancel-appointment [id]="item.id" [status]="item.status" [inspectionStartUtc]="item.inspectionStartUtc" [isOwn]="true" [vehicle]="item.make + ' ' + item.model" [showView]="true" (cancelled)="onCancelled()" (contactRequested)="openContact($event)" />
+            <app-cancel-appointment [id]="item.id" [status]="item.status" [inspectionStartUtc]="item.inspectionStartUtc" [inspectionPerformed]="!!item.inspectionPerformed" [isOwn]="true" [vehicle]="item.make + ' ' + item.model" [showView]="true" (cancelled)="onCancelled()" (contactRequested)="openContact($event)" />
           </div>
           <div class="card-badges">
-            <span class="status" [class.status--paused]="item.status === 'Paused'" [class.status--cancelled]="item.status === 'Cancelled'">{{ statusLabel(item.status) }}</span>
+            <span class="status" [class.status--paused]="item.status === 'Paused'" [class.status--cancelled]="item.status === 'Cancelled'">{{ item.status === 'AwaitingInspection' && item.inspectionPerformed ? 'Очікує погодження' : statusLabel(item.status) }}</span>
             @if (item.status === 'Paused' && item.pauseExpectedReturn) { <span class="pause-return">Орієнтовне відновлення: {{ pauseDate(item.pauseExpectedReturn) }}</span> }
           </div>
+          @if (item.status === 'AwaitingInspection' && item.inspectionPerformed) { <p>Огляд проведено. Ремонт ще не заплановано.</p> }
           <dl>
-            @if (item.status === 'AwaitingInspection') {
+            @if (item.status === 'AwaitingInspection' && !item.inspectionPerformed) {
               <div><dt>Час огляду</dt><dd>{{ kyivTime(item.inspectionStartUtc) }}</dd></div>
               <div><dt>Дата огляду</dt><dd>{{ date(item.inspectionStartUtc) }}</dd></div>
             } @else if (item.status === 'Cancelled' && !item.repairPlan) {
               <div><dt>Запланований огляд</dt><dd>{{ date(item.inspectionStartUtc, true) }}</dd></div>
             }
-            @if (item.repairPlan; as plan) {
+            @if (!(item.status === 'AwaitingInspection' && item.inspectionPerformed) && item.repairPlan; as plan) {
               <div><dt>Узгоджена вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
               <div><dt>Планові терміни</dt><dd>{{ date(plan.plannedStartUtc, !plan.calendarDatesOnly) }} — {{ date(plan.estimatedFinishUtc, !plan.calendarDatesOnly) }}</dd></div>
             }

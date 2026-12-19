@@ -82,6 +82,28 @@ public sealed class Appointment
 
     public DateTimeOffset InspectionStartUtc { get; private set; }
 
+    // Legacy facts can lack a reliable date or recording actor.
+    public bool InspectionPerformed { get; private set; }
+    public DateOnly? InspectionPerformedOn { get; private set; }
+    public DateTimeOffset? InspectionRecordedAtUtc { get; private set; }
+    public string? InspectionRecordedById { get; private set; }
+    public DateTimeOffset? InspectedBookingStartUtc { get; private set; }
+
+    public void RecordInspection(DateOnly performedOn, string actorId, DateTimeOffset nowUtc)
+    {
+        if (Status != AppointmentStatus.AwaitingInspection || InspectionPerformed)
+            throw new InvalidOperationException("This inspection cannot be recorded.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(actorId);
+        if (nowUtc.Offset != TimeSpan.Zero) throw new ArgumentException("Time must use UTC.", nameof(nowUtc));
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(nowUtc, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        if (performedOn > today || performedOn.Year < 2) throw new ArgumentException("Invalid inspection date.", nameof(performedOn));
+        InspectionPerformed = true;
+        InspectionPerformedOn = performedOn;
+        InspectionRecordedAtUtc = nowUtc;
+        InspectionRecordedById = actorId;
+        InspectedBookingStartUtc = InspectionStartUtc;
+    }
+
     public string? Vin { get; private set; }
     public const int MaxRegistrationNumberLength = 32;
     public string? RegistrationNumber { get; private set; }
@@ -138,7 +160,7 @@ public sealed class Appointment
     public AppointmentStatusEvent? CancelByOwner(DateTimeOffset nowUtc)
     {
         if (nowUtc.Offset != TimeSpan.Zero) throw new ArgumentException("Time must use the UTC offset.", nameof(nowUtc));
-        if (UserId is null || Status != AppointmentStatus.AwaitingInspection || InspectionStartUtc <= nowUtc)
+        if (UserId is null || Status != AppointmentStatus.AwaitingInspection || InspectionPerformed || InspectionStartUtc <= nowUtc)
             return null;
 
         var statusEvent = new AppointmentStatusEvent(Guid.NewGuid(), Id, Status, AppointmentStatus.Cancelled, UserId, nowUtc, null);
@@ -229,8 +251,12 @@ public sealed class Appointment
             throw new InvalidOperationException("Invalid correction target.");
         if (target != AppointmentStatus.AwaitingInspection && RepairPlan is null)
             throw new InvalidOperationException("A repair plan is required for this status.");
+        if (Status == AppointmentStatus.AwaitingInspection && target != AppointmentStatus.AwaitingInspection && !InspectionPerformed)
+            throw new InvalidOperationException("The inspection must be recorded before advancing the order.");
         if (inspectionStartUtc is not null)
         {
+            if (InspectionPerformed && inspectionStartUtc != InspectionStartUtc)
+                throw new InvalidOperationException("A completed inspection cannot be moved to another slot.");
             if (Status != AppointmentStatus.Cancelled || inspectionStartUtc.Value.Offset != TimeSpan.Zero || inspectionStartUtc.Value.Year is < 2 or > 9998)
                 throw new ArgumentException("Only a cancelled inspection can be rescheduled.");
             InspectionStartUtc = inspectionStartUtc.Value;

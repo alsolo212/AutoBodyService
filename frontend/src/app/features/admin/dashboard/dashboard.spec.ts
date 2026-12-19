@@ -42,7 +42,7 @@ describe('Dashboard', () => {
     const numbers = [...element.querySelectorAll('.summary-grid strong')].map(node => node.textContent?.trim());
     expect(numbers).toEqual(['5', '2', '3', '4']);
     expect([...element.querySelectorAll<HTMLAnchorElement>('.summary-grid a')].map(link => link.getAttribute('href'))).toEqual([
-      '/admin/appointments?status=AwaitingInspection', '/admin/appointments?status=Scheduled',
+      '/admin/appointments?status=AwaitingInspection&onlyUninspected=true', '/admin/appointments?status=Scheduled',
       '/admin/appointments?status=InProgress', '/admin/appointments?status=AwaitingPayment',
     ]);
     for (const text of ['Огляди сьогодні', 'Останні записи', 'Скасування', 'Зв’язок із клієнтами', 'Клієнт', 'Тест Авто', '12:00', '11:00']) expect(element.textContent).toContain(text);

@@ -83,6 +83,16 @@ describe('personal appointments pages', () => {
       expect(card.textContent).not.toContain('*************4352');
     }
   });
+  it('shows agreement waiting without repair terms or self-cancellation', () => {
+    const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
+    http.expectOne('/api/health').flush({ status: 'Healthy' });
+    http.expectOne('/api/appointments/my?category=active').flush([{ ...summary, inspectionStartUtc: '2099-01-01T08:00:00Z', inspectionPerformed: true, repairPlan: plan }]); fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('article.card') as HTMLElement;
+    expect(card.textContent).toContain('Очікує погодження');
+    expect(card.textContent).toContain('Огляд проведено. Ремонт ще не заплановано.');
+    expect(card.textContent).not.toContain('Планові терміни');
+    expect(card.textContent).not.toContain('Скасувати запис');
+  });
   it('loads the current service phone on request and supports retry', () => {
     const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
     http.expectOne('/api/health').flush({ status: 'Healthy' });

@@ -110,6 +110,25 @@ describe('administrative appointment details', () => {
     http.expectNone('/api/admin/appointments/order-1/transition');
   });
 
+  it('schedules an already inspected order without asking for inspection confirmation again', () => {
+    vi.useFakeTimers();
+    const fixture = create({ ...base, inspectionPerformed: true, inspectionPerformedOn: '2026-01-02' });
+    const component = fixture.componentInstance; component.editPlan(); fixture.detectChanges();
+    vi.advanceTimersByTime(200);
+    const preview = http.expectOne(r => r.url === '/api/admin/repair-capacity/preview');
+    const start = preview.request.params.get('start')!;
+    preview.flush({ today: start, latestStart: '2099-01-01', nearestStart: start, finish: '2099-01-02', fits: true });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#schedule-inspection-date')).toBeNull();
+    expect(fixture.nativeElement.querySelector('input[formcontrolname="inspectionPerformed"]')).toBeNull();
+    component.scheduleForm.patchValue({ price: '100' });
+    component.schedule(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/schedule');
+    expect(JSON.parse(request.request.body)).toMatchObject({ version: 41, inspectionPerformed: false, price: 100 });
+    expect(JSON.parse(request.request.body)).not.toHaveProperty('inspectionPerformedOn');
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, inspectionPerformed: true, inspectionPerformedOn: '2026-01-02', status: 'Scheduled', version: 42, repairPlan: plan });
+  });
+
   it('refuses a stale board action while displaying the current order', () => {
     snapshot.queryParamMap = convertToParamMap({ action: 'plan', version: '40' });
     const fixture = create();

@@ -21,6 +21,7 @@ internal static class AuditDetails
             "ExpenseCreated" or "ExpenseCorrected" => new[] { "before", "after", "descriptionChanged" },
             "InspectionScheduleChanged" or "InspectionExceptionChanged" => new[] { "before", "after" },
             "ManualContactRecorded" => new[] { "reason" },
+            "InspectionPerformed" => new[] { "date" },
             _ => Array.Empty<string>()
         };
         return Object(document.RootElement, keys, action);
@@ -47,6 +48,11 @@ internal static class AuditDetails
     private static bool TryValue(string key, JsonElement value, string action, out object? result)
     {
         result = null;
+        if (key == "date" && action == "InspectionPerformed")
+        {
+            if (value.ValueKind != JsonValueKind.String || !DateOnly.TryParseExact(value.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return false;
+            result = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); return true;
+        }
         if (value.ValueKind == JsonValueKind.Null && key is "before" or "after" or "value" or "statusEventId") return true;
         if (key is "priceChanged" or "datesChanged" or "value" or "automatic" or "hasDescription" or "descriptionChanged")
         {

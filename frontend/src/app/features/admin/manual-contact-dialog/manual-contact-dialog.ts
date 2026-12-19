@@ -4,19 +4,20 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { AdminAppointment, AdminAppointmentApi, ContactReason } from '../appointment-details/admin-appointment-api';
 import { kyivDate } from '../../../shared/time/kyiv-time';
+import { RouterLink } from '@angular/router';
 
 const labels: Record<ContactReason, string> = {
   NewAppointment: 'Нова заявка', ScheduleConflictOrReschedule: 'Конфлікт або перенесення огляду',
   Agreement: 'Узгодження ремонту', ReadyForPayment: 'Автомобіль готовий до оплати',
-  RepairDateConflict: 'Конфлікт дати ремонту',
+  RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження',
 };
 const prompts: Record<ContactReason, string> = {
   NewAppointment: 'щодо запису на огляд', ScheduleConflictOrReschedule: 'щодо зміни часу огляду',
   Agreement: 'щодо узгодження ремонту', ReadyForPayment: 'щодо оплати та видачі автомобіля',
-  RepairDateConflict: 'щодо перенесення запланованого ремонту',
+  RepairDateConflict: 'щодо перенесення запланованого ремонту', AwaitingAgreement: 'щодо погодження ремонту',
 };
 
-@Component({ selector: 'app-manual-contact-dialog', templateUrl: './manual-contact-dialog.html', styleUrl: './manual-contact-dialog.scss' })
+@Component({ selector: 'app-manual-contact-dialog', imports: [RouterLink], templateUrl: './manual-contact-dialog.html', styleUrl: './manual-contact-dialog.scss' })
 export class ManualContactDialog {
   @Input() dialogId = 'manual-contact';
   private readonly api = inject(AdminAppointmentApi);
@@ -44,6 +45,9 @@ export class ManualContactDialog {
         }
         const expectedStatus: Partial<Record<ContactReason, string>> = { NewAppointment: 'AwaitingInspection', Agreement: 'Scheduled', ReadyForPayment: 'AwaitingPayment' };
         if (checkTaskStatus && expectedStatus[reason] && item.status !== expectedStatus[reason]) {
+          this.error.set('Стан замовлення змінився. Оновіть список завдань перед зв’язком.'); return;
+        }
+        if (checkTaskStatus && reason === 'AwaitingAgreement' && (item.status !== 'AwaitingInspection' || !item.inspectionPerformed)) {
           this.error.set('Стан замовлення змінився. Оновіть список завдань перед зв’язком.'); return;
         }
         if (!item.customerPhone?.trim() || ['Completed', 'Cancelled'].includes(item.status)) {

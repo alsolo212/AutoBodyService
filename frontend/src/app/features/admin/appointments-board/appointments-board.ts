@@ -37,6 +37,7 @@ export class AppointmentsBoard {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly transitionDialog = viewChild<ConfirmDialog>('transitionDialog');
   private readonly rollbackDialog = viewChild.required<ElementRef<HTMLDialogElement>>('rollbackDialog');
+  private readonly inspectionDialog = viewChild.required<ElementRef<HTMLDialogElement>>('inspectionDialog');
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly reloads = new Subject<void>();
   private filter: AdminBoardFilter = { search: '', from: '', to: '', sort: 'inspection', direction: 'asc', pageSize: 10 };
@@ -52,6 +53,9 @@ export class AppointmentsBoard {
   readonly success = signal('');
   readonly pendingTransition = signal<{ card: AdminBoardCard; target: AppointmentStatus } | null>(null);
   readonly pendingRollback = signal<{ card: AdminBoardCard; target: AppointmentStatus } | null>(null);
+  readonly pendingInspection = signal<AdminBoardCard | null>(null);
+  readonly inspectionDate = this.fb.control('', Validators.required);
+  readonly today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   readonly rollbackError = signal('');
   readonly rollbackReason = this.fb.control('', [Validators.required, Validators.maxLength(500)]);
   readonly statusLabel = statusLabel;
@@ -84,6 +88,7 @@ export class AppointmentsBoard {
         this.selectedStatus = requestedStatus as AppointmentStatus;
         this.filterForm.controls.status.setValue(this.selectedStatus);
         this.pendingStatus = this.selectedStatus;
+        if (requestedStatus === 'AwaitingInspection' && this.route.snapshot.queryParamMap.get('onlyUninspected') === 'true') this.filter.onlyUninspected = true;
       }
     }
     this.router.events.pipe(filter((event): event is NavigationStart => event instanceof NavigationStart), takeUntilDestroyed(this.destroyRef)).subscribe(event => {
@@ -122,6 +127,20 @@ export class AppointmentsBoard {
     this.reload();
   }
   next(status: AppointmentStatus): AppointmentStatus | null { return successor[status] ?? null; }
+  openInspection(card: AdminBoardCard) {
+    if (this.saving() || this.loading() || card.inspectionPerformed) return;
+    this.actionMessage.set(''); this.inspectionDate.setValue(this.today); this.pendingInspection.set(card);
+    this.inspectionDialog().nativeElement.showModal();
+  }
+  confirmInspection() {
+    const card = this.pendingInspection(); const date = this.inspectionDate.value;
+    if (!card || !date || date > this.today || this.saving()) return;
+    this.saving.set(true);
+    this.api.recordInspection(card.id, card.version, date).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => { this.inspectionDialog().nativeElement.close(); this.success.set('Огляд проведено. Очікує погодження.'); this.reload(); },
+      error: () => { this.inspectionDialog().nativeElement.close(); this.actionMessage.set('Не вдалося зберегти огляд. Оновіть дошку та перевірте стан замовлення.'); this.reload(); },
+    });
+  }
   closeMenusOutside(event: Event) {
     for (const menu of this.host.nativeElement.querySelectorAll<HTMLDetailsElement>('.card-menu[open]'))
       if (!event.composedPath().includes(menu)) menu.open = false;
@@ -202,7 +221,8 @@ export class AppointmentsBoard {
     this.reload();
   }
   maxPage(column: Column) { return Math.max(1, Math.ceil(column.total / this.filter.pageSize)); }
-  hasAdvancedFilters(): boolean { return !!this.selectedStatus || !!this.filter.from || !!this.filter.to || this.filter.sort !== 'inspection' || this.filter.direction !== 'asc' || this.filter.pageSize !== 10; }
+  onlyUninspected(): boolean { return !!this.filter.onlyUninspected; }
+  hasAdvancedFilters(): boolean { return !!this.filter.onlyUninspected || !!this.selectedStatus || !!this.filter.from || !!this.filter.to || this.filter.sort !== 'inspection' || this.filter.direction !== 'asc' || this.filter.pageSize !== 10; }
   scrollToStatus(status: AppointmentStatus) {
     const heading = this.document.getElementById(`column-${status === 'Paused' ? 'InProgress' : status}`);
     heading?.focus({ preventScroll: true });

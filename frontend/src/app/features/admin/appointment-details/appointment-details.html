@@ -31,6 +31,7 @@
           @if (item.vin) { <div><dt>VIN</dt><dd>{{ item.vin }}</dd></div> }
           @if (item.registrationNumber) { <div><dt>Номер автомобіля</dt><dd><span class="vehicle-plate"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span></dd></div> }
           <div><dt>Огляд за Києвом</dt><dd><time [attr.datetime]="item.inspectionStartUtc">{{ format(item.inspectionStartUtc) }}</time></dd></div>
+          @if (item.inspectionPerformed) { <div><dt>Огляд проведено</dt><dd>{{ item.inspectionPerformedOn || 'Дата невідома' }}</dd></div> }
           <div class="full"><dt>Опис проблеми</dt><dd class="problem">{{ item.problemDescription }}</dd></div>
         </dl>
         @if (!editingDetails()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="editDetails()">Редагувати дані</button> }
@@ -81,7 +82,7 @@
             <div class="field"><label class="field__label" for="schedule-price">Орієнтовна вартість, ₴</label><input class="field__input" id="schedule-price" type="text" inputmode="decimal" formControlName="price" /></div>
             <div class="field"><label class="field__label" for="schedule-registration">Номер автомобіля (необов’язково)</label><input class="field__input" id="schedule-registration" maxlength="32" formControlName="registrationNumber" /><span class="field__hint">Можна вказати іноземний або нестандартний номер.</span></div>
             @if (item.repairPlan) { <div class="field"><label class="field__label" for="schedule-price-reason">Причина зміни вартості (якщо змінилася)</label><textarea id="schedule-price-reason" class="field__input" maxlength="1000" [formControl]="priceReason"></textarea></div> }
-            <label class="check"><input type="checkbox" formControlName="inspectionPerformed" /> Підтверджую, що огляд проведено і умови погоджено</label>
+            @if (!item.inspectionPerformed) { <div class="field"><label class="field__label" for="schedule-inspection-date">Дата проведення огляду</label><input class="field__input" id="schedule-inspection-date" type="date" formControlName="inspectionPerformedOn" [max]="today" /></div><label class="check"><input type="checkbox" formControlName="inspectionPerformed" /> Підтверджую, що огляд проведено і умови погоджено</label> }
             @if (planError()) { <p class="field__error" role="alert">{{ planError() }}</p> }
             <div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Підтвердити і запланувати</button><button class="button button--secondary" type="button" [disabled]="saving()" (click)="closePlan()">Закрити</button></div>
           </form>
@@ -135,6 +136,7 @@
 
       </div>
       <div id="detail-panel-history" role="tabpanel" aria-labelledby="detail-tab-history" [hidden]="activeTab() !== 'history'">
+      @if (item.inspectionPerformed) { <section class="profile-panel"><h2>Огляд проведено</h2><p>Дата: {{ item.inspectionPerformedOn || 'невідома' }}.</p>@if (item.inspectionRecordedAtUtc; as recorded) { <p>Зафіксував: {{ item.inspectionRecordedByName || 'невідомо' }} · {{ format(recorded) }}</p> }</section> }
       <section class="profile-panel" aria-labelledby="assignments-heading"><h2 id="assignments-heading">Призначення працівників</h2>
         @if (item.assignments; as assignments) {
           @if (assignments.length) { <ol class="history">@for (assignment of assignments; track assignment.id) {

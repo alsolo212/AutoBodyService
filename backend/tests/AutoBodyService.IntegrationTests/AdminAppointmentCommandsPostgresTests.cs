@@ -80,6 +80,118 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         client.PostAsJsonAsync(Url(id) + "/schedule", new { version, price = 100m, start = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PlanStart, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime), durationDays = 1, inspectionPerformed = true });
 
     [PostgresFact]
+    public async Task PerformedInspectionWaitsForAgreementWithoutPlanOrOwnerCancellation()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id);
+        using var actor = await Login(admin.Phone); using var customer = await Login(owner.Phone);
+        var version = await Version(actor, id);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        var inspectedOn = today.AddDays(-3);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.ScheduledReminders.Add(new ScheduledReminder { Id = Guid.NewGuid(), AppointmentId = id, RecipientId = owner.Id, Type = "Client2Hours", DueAtUtc = DateTimeOffset.UtcNow.AddHours(1), EventKey = "test:" + id });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync(Url(id) + "/inspection-performed", new { version, date = inspectedOn })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync(Url(id) + "/inspection-performed", new { version, date = today.AddDays(1) })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/inspection-performed", new { version, date = inspectedOn })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await actor.PostAsJsonAsync(Url(id) + "/inspection-performed", new { version, date = inspectedOn })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await customer.PostAsync($"/api/appointments/{id}/cancel", null)).StatusCode);
+        var details = await Details(actor, id);
+        Assert.Equal("AwaitingInspection", details.GetProperty("status").GetString());
+        Assert.True(details.GetProperty("inspectionPerformed").GetBoolean());
+        Assert.Equal(inspectedOn.ToString("yyyy-MM-dd"), details.GetProperty("inspectionPerformedOn").GetString());
+        Assert.Equal(JsonValueKind.Null, details.GetProperty("repairPlan").ValueKind);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var reminder = await db.ScheduledReminders.SingleAsync(r => r.AppointmentId == id);
+            Assert.NotNull(reminder.ProcessedAtUtc); Assert.Equal("SkippedInspectionPerformed", reminder.Outcome);
+            var calendar = scope.ServiceProvider.GetRequiredService<IInspectionCalendarService>();
+            Assert.Single(await calendar.GetDayAsync(inspectedOn, default), a => a.Id == id && a.InspectionPerformed);
+            var booked = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(details.GetProperty("inspectionStartUtc").GetDateTimeOffset(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+            Assert.DoesNotContain(await calendar.GetDayAsync(booked, default), a => a.Id == id);
+            var overview = scope.ServiceProvider.GetRequiredService<IAdminOverviewQueries>();
+            Assert.Single((await overview.GetContactTasksAsync(0, 10000, default)).Items, t => t.AppointmentId == id && t.Reason == ManualContactReason.AwaitingAgreement);
+            var all = await overview.GetAppointmentsAsync(new(AppointmentStatus.AwaitingInspection, owner.Phone, null, null, "inspection", false, 1, 25), default);
+            Assert.Single(all.Items, a => a.Id == id && a.InspectionPerformed);
+            var uninspected = await overview.GetAppointmentsAsync(new(AppointmentStatus.AwaitingInspection, owner.Phone, null, null, "inspection", false, 1, 25, OnlyUninspected: true), default);
+            Assert.DoesNotContain(uninspected.Items, a => a.Id == id);
+        }
+        var currentVersion = details.GetProperty("version").GetUInt32();
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/manual-contact", new { version = currentVersion, reason = "AwaitingAgreement", customerName = "Test", customerPhone = owner.Phone })).StatusCode);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var overview = scope.ServiceProvider.GetRequiredService<IAdminOverviewQueries>();
+            Assert.Single((await overview.GetContactTasksAsync(0, 10000, default)).Items, t => t.AppointmentId == id && t.Reason == ManualContactReason.AwaitingAgreement);
+        }
+        var start = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PlanStart, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/schedule", new { version = currentVersion, price = 100m, start, durationDays = 1, inspectionPerformed = false })).StatusCode);
+        var scheduled = await Details(actor, id);
+        Assert.Equal("Scheduled", scheduled.GetProperty("status").GetString());
+        Assert.Equal(inspectedOn.ToString("yyyy-MM-dd"), scheduled.GetProperty("inspectionPerformedOn").GetString());
+        await using var last = factory.Services.CreateAsyncScope();
+        var overviewAfter = last.ServiceProvider.GetRequiredService<IAdminOverviewQueries>();
+        Assert.DoesNotContain((await overviewAfter.GetContactTasksAsync(0, 10000, default)).Items, t => t.AppointmentId == id && t.Reason == ManualContactReason.AwaitingAgreement);
+    }
+
+    [PostgresFact]
+    public async Task GuestInspectionCreatesAgreementTaskWithoutCustomerAccount()
+    {
+        var admin = await User("Admin"); var id = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Appointments.Add(Appointment.ForGuest(id, admin.Id, "Guest", "+380000000001", PlanStart.AddSeconds(RandomNumberGenerator.GetInt32(1, 100000)), null, "Test", "Car", "Issue", DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+        }
+        using var actor = await Login(admin.Phone);
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/inspection-performed", new { version = await Version(actor, id), date })).StatusCode);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var tasks = await scope.ServiceProvider.GetRequiredService<IAdminOverviewQueries>().GetContactTasksAsync(0, 10000, default);
+            Assert.Single(tasks.Items, t => t.AppointmentId == id && t.Reason == ManualContactReason.AwaitingAgreement);
+            Assert.DoesNotContain(await db.Notifications.Where(n => n.AppointmentId == id).ToListAsync(), n => n.Audience == NotificationAudience.Personal);
+        }
+        Assert.Equal(HttpStatusCode.NoContent, (await Cancel(actor, id, await Version(actor, id), reason: "Guest declined")).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task OperatorCanCancelAfterInspectionOrNoShowWithReason()
+    {
+        var owner = await User("User"); var admin = await User("Admin");
+        var declined = await Add(owner.Id); var absent = await Add(owner.Id);
+        using var actor = await Login(admin.Phone);
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(declined) + "/inspection-performed", new { version = await Version(actor, declined), date })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Cancel(actor, declined, await Version(actor, declined), reason: "Declined")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Cancel(actor, absent, await Version(actor, absent), reason: "No show")).StatusCode);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var rows = await db.AppointmentStatusEvents.Where(e => e.AppointmentId == declined || e.AppointmentId == absent).ToListAsync();
+        Assert.Single(rows, e => e.AppointmentId == declined && e.ToStatus == AppointmentStatus.Cancelled && e.Reason == "Declined");
+        Assert.Single(rows, e => e.AppointmentId == absent && e.ToStatus == AppointmentStatus.Cancelled && e.Reason == "No show");
+        var tasks = await scope.ServiceProvider.GetRequiredService<IAdminOverviewQueries>().GetContactTasksAsync(0, 10000, default);
+        Assert.DoesNotContain(tasks.Items, t => t.AppointmentId == declined && t.Reason == ManualContactReason.AwaitingAgreement);
+    }
+
+    [PostgresFact]
+    public async Task ImmediateAgreementRecordsInspectionWithSchedule()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id);
+        using var actor = await Login(admin.Phone);
+        Assert.Equal(HttpStatusCode.NoContent, (await Schedule(actor, id, await Version(actor, id))).StatusCode);
+        var details = await Details(actor, id);
+        Assert.Equal("Scheduled", details.GetProperty("status").GetString());
+        Assert.True(details.GetProperty("inspectionPerformed").GetBoolean());
+        Assert.NotEqual(JsonValueKind.Null, details.GetProperty("inspectionPerformedOn").ValueKind);
+        Assert.NotEqual(JsonValueKind.Null, details.GetProperty("repairPlan").ValueKind);
+    }
+
+    [PostgresFact]
     public async Task CorrectRegisteredDetailsEnforcesRoleCsrfVersionAndAccountContacts()
     {
         var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id, AppointmentStatus.InProgress);
@@ -220,7 +332,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var old = await schedules.GetAsync(default);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
         var date = new DateOnly(today.Year, today.Month, 1).AddMonths(1).AddDays(20);
-        Assert.Equal(ScheduleUpdateResult.Success, await schedules.UpdateAsync(old.Version, [new(date.DayOfWeek, new(9, 0), new(11, 0))], default));
+        Assert.Equal(ScheduleUpdateResult.Success, await schedules.UpdateAsync(old.Version, [new(date.DayOfWeek, new(9, 0), new(17, 0))], default));
         try
         {
             var slots = await actor.GetFromJsonAsync<JsonElement>($"/api/inspection-slots?date={date:yyyy-MM-dd}");
@@ -254,6 +366,17 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
                 actor.PostAsJsonAsync(Url(two) + "/correct-status", new { version = twoVersion, target = "AwaitingInspection", reason = "Mistake", confirmed = true, inspectionStartUtc = freeSlot }));
             Assert.Equal(1, attempts.Count(r => r.StatusCode == HttpStatusCode.NoContent));
             Assert.Equal(1, attempts.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+
+            var remainingSlots = await actor.GetFromJsonAsync<JsonElement>($"/api/inspection-slots?date={date:yyyy-MM-dd}");
+            var inspectedSlot = remainingSlots.GetProperty("slots")[0].GetProperty("startUtc").GetDateTimeOffset();
+            var inspected = await Book(inspectedSlot);
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(inspected) + "/inspection-performed", new { version = await Version(actor, inspected), date = today })).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await Cancel(actor, inspected, await Version(actor, inspected))).StatusCode);
+            var restoreInspected = new { version = await Version(actor, inspected), target = "AwaitingInspection", reason = "Mistake", confirmed = true, inspectionStartUtc = inspectedSlot };
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(inspected) + "/correct-status", restoreInspected)).StatusCode);
+            await using var verifyScope = factory.Services.CreateAsyncScope();
+            var db = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            Assert.False(await db.ScheduledReminders.AnyAsync(r => r.AppointmentId == inspected && r.ProcessedAtUtc == null));
         }
         finally { var current = await schedules.GetAsync(default); await schedules.UpdateAsync(current.Version, old.Intervals, default); }
     }
@@ -418,8 +541,8 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.NoContent));
             Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
             var rows = await db.Appointments.AsNoTracking().Include(a => a.RepairPlan).Where(a => a.Id == firstId || a.Id == secondId).ToListAsync();
-            Assert.Single(rows, a => a.Status == AppointmentStatus.Scheduled && a.RepairPlan != null);
-            Assert.Single(rows, a => a.Status == AppointmentStatus.AwaitingInspection && a.RepairPlan == null);
+            Assert.Single(rows, a => a.Status == AppointmentStatus.Scheduled && a.RepairPlan != null && a.InspectionPerformed);
+            Assert.Single(rows, a => a.Status == AppointmentStatus.AwaitingInspection && a.RepairPlan == null && !a.InspectionPerformed);
             Assert.Single(await db.AppointmentStatusEvents.Where(e => (e.AppointmentId == firstId || e.AppointmentId == secondId) && e.ToStatus == AppointmentStatus.Scheduled).ToListAsync());
         }
         finally { item.Workplaces = previous; await db.SaveChangesAsync(); }
@@ -660,7 +783,8 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         Assert.InRange(confirmation.PaidAtUtc, before.AddSeconds(-1), after.AddSeconds(1));
         Assert.Equal(TimeSpan.Zero, confirmation.PaidAtUtc.Offset);
         var audit = await db.AdminAuditEvents.Where(e => e.ObjectId == id.ToString()).ToListAsync();
-        Assert.Equal(6, audit.Count);
+        Assert.Equal(7, audit.Count);
+        Assert.Single(audit, e => e.Action == "InspectionPerformed");
         Assert.Equal(4, audit.Count(e => e.Action == "AppointmentStatusChanged"));
         Assert.Single(audit, e => e.Action == "RepairPlanChanged");
         Assert.Single(audit, e => e.Action == "AppointmentRegistrationNumberChanged");
@@ -877,7 +1001,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var beforeHistory = await db.AppointmentStatusEvents.AsNoTracking().Where(e => e.AppointmentId == id).Select(e => e.Id).ToListAsync();
         Assert.Equal(2, beforeHistory.Count);
         var beforeAudit = await db.AdminAuditEvents.AsNoTracking().Where(e => e.ObjectId == id.ToString()).Select(e => e.Id).ToListAsync();
-        Assert.Equal(2, beforeAudit.Count);
+        Assert.Equal(3, beforeAudit.Count);
         var version = await Version(first, id);
         var board = await first.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/admin/appointments?status=Scheduled&search={Uri.EscapeDataString(owner.Phone)}");
         var card = Assert.Single(board.GetProperty("items").EnumerateArray());
@@ -896,7 +1020,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         Assert.Equal(winningState, winningEvent.ToStatus);
         Assert.Equal(winningActor, winningEvent.ActorId);
         var audit = await db.AdminAuditEvents.AsNoTracking().Where(e => e.ObjectId == id.ToString()).ToListAsync();
-        Assert.Equal(winningState == AppointmentStatus.InProgress ? 4 : 3, audit.Count);
+        Assert.Equal(winningState == AppointmentStatus.InProgress ? 5 : 4, audit.Count);
         Assert.All(beforeAudit, eventId => Assert.Contains(audit, e => e.Id == eventId));
         var newAudit = audit.Where(e => !beforeAudit.Contains(e.Id)).ToArray();
         Assert.All(newAudit, e => Assert.Equal(winningActor, e.ActorId));

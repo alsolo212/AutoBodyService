@@ -114,8 +114,24 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             var reservations = await RepairCapacityStore.ReservationsAsync(db, id, today, cancellationToken);
             if (places is null || !RepairAvailability.Fits(new(start, end), reservations, places.Value)) return AdminAppointmentResult.Conflict;
         }
-        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged && !mutation.RegistrationNumberChanged && !mutation.DetailsChanged)
+        if (mutation.StatusEvent is null && mutation.Confirmation is null && !mutation.PriceChanged && !mutation.DatesChanged && !mutation.RegistrationNumberChanged && !mutation.DetailsChanged && !mutation.InspectionRecorded)
             return AdminAppointmentResult.Success;
+        if (mutation.InspectionRecorded)
+        {
+            var recordedAt = appointment.InspectionRecordedAtUtc!.Value;
+            audit.RecordInspection(actorId, id, appointment.InspectionPerformedOn!.Value);
+            await db.ScheduledReminders.Where(r => r.AppointmentId == id && r.ProcessedAtUtc == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.ProcessedAtUtc, recordedAt).SetProperty(r => r.Outcome, "SkippedInspectionPerformed"), cancellationToken);
+            if (oldStatus == AppointmentStatus.AwaitingInspection && appointment.Status == AppointmentStatus.AwaitingInspection)
+            {
+                var eventId = $"inspection:{id}:{recordedAt.UtcTicks}";
+                if (appointment.UserId is { } owner)
+                    NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "InspectionPerformed", "Огляд проведено",
+                        "Огляд проведено. Ремонт ще не заплановано.", recordedAt, $"{eventId}:customer:{owner}");
+                await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminAwaitingAgreement", "Очікує погодження",
+                    "Огляд проведено. Узгодьте ремонт із клієнтом.", recordedAt, eventId, cancellationToken);
+            }
+        }
         if (mutation.DetailsChanged) audit.RecordAppointmentDetailsChange(actorId, id);
         if (oldRegistrationNumber != appointment.RegistrationNumber) audit.RecordRegistrationNumberChange(actorId, id);
         if (mutation.StatusEvent is { } statusEvent)
@@ -137,7 +153,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             if (statusEvent.ToStatus == AppointmentStatus.Cancelled)
                 await db.ScheduledReminders.Where(r => r.AppointmentId == id && r.ProcessedAtUtc == null)
                     .ExecuteUpdateAsync(set => set.SetProperty(r => r.ProcessedAtUtc, statusEvent.ChangedAtUtc).SetProperty(r => r.Outcome, "SkippedCancelled"), cancellationToken);
-            if (statusEvent.IsCorrection && statusEvent.FromStatus == AppointmentStatus.Cancelled && statusEvent.ToStatus == AppointmentStatus.AwaitingInspection)
+            if (statusEvent.IsCorrection && statusEvent.FromStatus == AppointmentStatus.Cancelled && statusEvent.ToStatus == AppointmentStatus.AwaitingInspection && !appointment.InspectionPerformed)
             {
                 foreach (var (type, lead) in new[] { ("Client24Hours", TimeSpan.FromHours(24)), ("Client2Hours", TimeSpan.FromHours(2)), ("Admin30Minutes", TimeSpan.FromMinutes(30)) })
                 {

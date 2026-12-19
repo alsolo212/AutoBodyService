@@ -21,7 +21,7 @@ const shortDate = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', da
 const reasons: Record<ContactReason, string> = {
   NewAppointment: 'Нова заявка', ScheduleConflictOrReschedule: 'Конфлікт або перенесення огляду',
   Agreement: 'Узгодження ремонту', ReadyForPayment: 'Автомобіль готовий до оплати',
-  RepairDateConflict: 'Конфлікт дати ремонту',
+  RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження',
 };
 
 @Component({ selector: 'app-admin-dashboard', imports: [RouterLink, ManualContactDialog, RepairOffer, DashboardPager],
@@ -67,7 +67,7 @@ export class Dashboard {
     this.inspections.set(null); this.inspectionsError.set(''); this.inspectionsLoading.set(true);
     this.slots.set(null); this.slotsError.set(''); this.slotsLoading.set(true);
     this.calendarApi.appointments(date).pipe(finalize(() => this.inspectionsLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: items => this.inspections.set(items.filter(item => item.status === 'AwaitingInspection')),
+      next: items => this.inspections.set(items.filter(item => item.status === 'AwaitingInspection' && !item.inspectionPerformed)),
       error: () => this.inspectionsError.set('Не вдалося завантажити огляди на сьогодні.'),
     });
     this.calendarApi.available(date).pipe(finalize(() => this.slotsLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({

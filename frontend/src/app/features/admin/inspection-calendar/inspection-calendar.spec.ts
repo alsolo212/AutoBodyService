@@ -29,7 +29,7 @@ describe('InspectionCalendar', () => {
     load([appointment, { ...appointment, id: 'confirmed', inspectionPerformed: true },
       { ...appointment, id: 'cancelled', status: 'Cancelled', inspectionPerformed: true }]); fixture.detectChanges();
     const cards = Array.from(fixture.nativeElement.querySelectorAll('.appointment-card') as NodeListOf<HTMLElement>);
-    expect(cards.map(card => card.querySelector('.appointment-card__status')?.textContent?.trim())).toEqual(['Очікує огляду', 'Оглянуто', 'Скасовано']);
+    expect(cards.map(card => card.querySelector('.appointment-card__status')?.textContent?.trim())).toEqual(['Очікує огляду', 'Оглянуто', 'Оглянуто · Скасовано']);
     expect(cards[2].classList.contains('appointment-card--cancelled')).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Усього записів: 3');
   });

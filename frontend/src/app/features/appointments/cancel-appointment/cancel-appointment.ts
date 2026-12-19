@@ -12,6 +12,7 @@ export class CancelAppointment {
   readonly id = input.required<string>();
   readonly status = input.required<AppointmentStatus>();
   readonly inspectionStartUtc = input.required<string>();
+  readonly inspectionPerformed = input(false);
   readonly isOwn = input.required<boolean>();
   readonly vehicle = input('');
   readonly showView = input(false);
@@ -24,7 +25,7 @@ export class CancelAppointment {
   private readonly element = inject(ElementRef<HTMLElement>);
   private readonly dialog = viewChild.required(ConfirmDialog);
   private readonly now = signal(Date.now());
-  readonly available = computed(() => this.isOwn() && this.status() === 'AwaitingInspection' && Date.parse(this.inspectionStartUtc()) > this.now());
+  readonly available = computed(() => this.isOwn() && !this.inspectionPerformed() && this.status() === 'AwaitingInspection' && Date.parse(this.inspectionStartUtc()) > this.now());
   readonly description = computed(() => {
     const vehicle = this.vehicle() ? ` для ${this.vehicle()}` : '';
     const date = Number.isFinite(Date.parse(this.inspectionStartUtc())) ? ` на ${kyivTime(this.inspectionStartUtc(), true)} за Києвом` : '';
@@ -53,7 +54,7 @@ export class CancelAppointment {
   }
   confirm() {
     if (this.saving()) return;
-    if (!this.isOwn() || this.status() !== 'AwaitingInspection' || Date.parse(this.inspectionStartUtc()) <= Date.now()) {
+    if (!this.isOwn() || this.inspectionPerformed() || this.status() !== 'AwaitingInspection' || Date.parse(this.inspectionStartUtc()) <= Date.now()) {
       this.now.set(Date.now()); this.error.set('Час огляду вже настав або запис змінився. Оновіть сторінку.'); return;
     }
     this.error.set(''); this.saving.set(true);

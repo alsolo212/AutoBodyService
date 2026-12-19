@@ -63,6 +63,7 @@ public sealed class InspectionCalendarPostgresTests(PostgresIdentityFixture fixt
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var confirmed = new Appointment(confirmedId, owner.Id, Start(9, 30), null, "Test", "Car", "Issue", now.AddMinutes(-30));
             confirmed.AgreeRepairPlan(new RepairPlan(confirmedId, 100m, Start(10, 0), Start(11, 0), now.AddMinutes(-20)), true);
+            confirmed.RecordInspection(date, admin.Id, Start(12, 0));
             var rescheduled = new Appointment(rescheduledId, owner.Id, Start(10, 0), null, "Test", "Car", "Issue", now.AddMinutes(-30));
             rescheduled.AgreeRepairPlan(new RepairPlan(rescheduledId, 100m, Start(10, 0), Start(11, 0), now.AddMinutes(-20)), true);
             rescheduled.CancelByAdmin(true, "Test"); rescheduled.CorrectStatus(AppointmentStatus.AwaitingInspection, Start(10, 30));

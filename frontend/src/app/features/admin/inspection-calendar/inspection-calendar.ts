@@ -26,7 +26,7 @@ export class InspectionCalendar {
   readonly slots = signal<{ startUtc: string; endUtc: string }[]>([]);
   readonly formatSelectedDate = (value: string) => new Intl.DateTimeFormat('uk-UA', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T12:00:00Z`));
   inspectionStatus(item: CalendarAppointment): string {
-    return item.status === 'Cancelled' ? 'Скасовано' : item.inspectionPerformed ? 'Оглянуто' : 'Очікує огляду';
+    return item.status === 'Cancelled' ? (item.inspectionPerformed ? 'Оглянуто · Скасовано' : 'Скасовано') : item.inspectionPerformed ? 'Оглянуто' : 'Очікує огляду';
   }
   private requestSerial = 0;
   constructor() { this.load(); }
@@ -48,4 +48,5 @@ export class InspectionCalendar {
   }
   formatTimeEnd(value: string) { return this.formatTime(new Date(new Date(value).getTime() + 30 * 60_000).toISOString()); }
   formatTime(value: string) { return kyivTime(value); }
+  formatBooking(value: string) { return kyivTime(value, true); }
 }

@@ -7,6 +7,13 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
 {
     private static readonly TimeZoneInfo Kyiv = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
 
+    public Task<AdminAppointmentResult> RecordInspectionAsync(Guid id, uint version, string actorId, DateOnly date, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
+        {
+            appointment.RecordInspection(date, actorId, now);
+            return new(AdminAppointmentResult.Success, InspectionRecorded: true);
+        }), cancellationToken);
+
     public Task<AdminAppointmentResult> CorrectStatusAsync(Guid id, uint version, string actorId, AppointmentStatus target,
         string reason, bool confirmed, DateTimeOffset? inspectionStartUtc, CancellationToken cancellationToken) =>
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
@@ -71,8 +78,10 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
         {
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Kyiv).DateTime);
             if (command.Start < today || command.Start > today.AddYears(1) || command.DurationDays <= 0 ||
-                (long)command.Start.DayNumber + command.DurationDays > DateOnly.MaxValue.DayNumber || !command.InspectionPerformed)
+                (long)command.Start.DayNumber + command.DurationDays > DateOnly.MaxValue.DayNumber || (!appointment.InspectionPerformed && !command.InspectionPerformed))
                 return new(AdminAppointmentResult.Invalid);
+            var recorded = !appointment.InspectionPerformed;
+            if (recorded) appointment.RecordInspection(command.InspectionPerformedOn ?? today, actorId, now);
             var end = command.Start.AddDays(command.DurationDays);
             var startUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(command.Start.ToDateTime(TimeOnly.MinValue), Kyiv));
             var endUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(end.ToDateTime(TimeOnly.MinValue), Kyiv));
@@ -83,7 +92,7 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             if (command.RegistrationNumber is not null) appointment.SetRegistrationNumber(command.RegistrationNumber);
             appointment.AgreeRepairPlan(plan, true);
             appointment.Schedule(appointment.RepairPlan!, true);
-            return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now), PriceChanged: true, DatesChanged: true, PriceChange: priceChange);
+            return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now), PriceChanged: true, DatesChanged: true, PriceChange: priceChange, InspectionRecorded: recorded);
         }), cancellationToken);
 
     public Task<AdminAppointmentResult> PutPlanAsync(Guid id, uint version, string actorId, RepairPlanCommand command, CancellationToken cancellationToken) =>

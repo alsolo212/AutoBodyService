@@ -12,7 +12,7 @@ import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 interface AuditEntry { id: string; occurredAtUtc: string; actorId: string; actorName?: string | null; actorRoles?: string[] | null; objectName?: string | null; action: string; objectType: string; objectId: string; details: Record<string, unknown>; }
 interface AuditPage { total: number; page: number; pageSize: number; items: AuditEntry[]; }
 const actions: Record<string, string> = {
-  AppointmentStatusChanged: 'Зміна статусу замовлення', AppointmentRegistrationNumberChanged: 'Зміна номера автомобіля', AppointmentDetailsChanged: 'Зміна даних замовлення', RepairPlanChanged: 'Зміна плану ремонту',
+  AppointmentStatusChanged: 'Зміна статусу замовлення', AppointmentRegistrationNumberChanged: 'Зміна номера автомобіля', AppointmentDetailsChanged: 'Зміна даних замовлення', RepairPlanChanged: 'Зміна плану ремонту', InspectionPerformed: 'Огляд проведено',
   InspectionScheduleChanged: 'Зміна тижневого розкладу', InspectionExceptionChanged: 'Зміна винятку розкладу',
   AssignmentCreated: 'Призначення працівника', AssignmentReleased: 'Зняття призначення',
   AccountPasswordReset: 'Скидання пароля', AccountAdminChanged: 'Зміна ролі адміністратора', AccountBlockedChanged: 'Зміна блокування',
@@ -23,7 +23,7 @@ const actions: Record<string, string> = {
 const objects: Record<string, string> = { RepairCapacity: 'Робочі місця', WorkshopContacts: 'Контакти майстерні', Appointment: 'Замовлення', EmployeeAssignment: 'Призначення', ApplicationUser: 'Обліковий запис', MonthlyExpense: 'Витрата', InspectionSchedule: 'Тижневий розклад', InspectionDate: 'Дата огляду', PriceListItem: 'Послуга' };
 const statuses: Record<string, string> = { AwaitingInspection: 'Очікує огляду', Scheduled: 'Заплановано', InProgress: 'У роботі', Paused: 'Призупинено', AwaitingPayment: 'Очікує оплати', Completed: 'Завершено', Cancelled: 'Скасовано' };
 const modes: Record<string, string> = { Weekly: 'За тижневим розкладом', Closed: 'Закрито', Replace: 'Окремий розклад', Open: 'Відкрито' };
-const contacts: Record<string, string> = { NewAppointment: 'Новий запис', ScheduleConflictOrReschedule: 'Конфлікт розкладу або перенесення', Agreement: 'Узгодження', ReadyForPayment: 'Готовність до оплати і видачі', RepairDateConflict: 'Конфлікт дати ремонту' };
+const contacts: Record<string, string> = { NewAppointment: 'Новий запис', ScheduleConflictOrReschedule: 'Конфлікт розкладу або перенесення', Agreement: 'Узгодження', ReadyForPayment: 'Готовність до оплати і видачі', RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження' };
 const yesNo = (value: unknown) => value === true ? 'так' : value === false ? 'ні' : '—';
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 function dayStart(date: string, next = false): string | null {
@@ -58,6 +58,7 @@ export function auditDetails(entry: AuditEntry): string[] {
     case 'AppointmentStatusChanged': return [`${statuses[String(d['from'])] ?? '—'} → ${statuses[String(d['to'])] ?? '—'}`,
       ...(d['to'] === 'Cancelled' ? ['Причина зберігається в історії замовлення.'] : [])];
     case 'RepairPlanChanged': return [`Вартість змінено: ${yesNo(d['priceChanged'])}`, `Терміни змінено: ${yesNo(d['datesChanged'])}`];
+    case 'InspectionPerformed': return [`Дата огляду: ${typeof d['date'] === 'string' ? d['date'] : '—'}`];
     case 'AccountAdminChanged': return [`Роль адміністратора: ${d['value'] === true ? 'надано' : d['value'] === false ? 'відкликано' : '—'}`];
     case 'AccountBlockedChanged': return [`Обліковий запис: ${d['value'] === true ? 'заблоковано' : d['value'] === false ? 'розблоковано' : '—'}`];
     case 'AssignmentCreated': case 'AssignmentReleased': return entry.action === 'AssignmentReleased' ? [`Автоматично: ${yesNo(d['automatic'])}`] : ['Працівника призначено до ремонту.'];

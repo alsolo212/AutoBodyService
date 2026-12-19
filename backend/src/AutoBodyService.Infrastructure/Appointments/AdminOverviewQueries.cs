@@ -21,6 +21,7 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         if (filter.IncludePaused && filter.Status == AppointmentStatus.InProgress)
             query = query.Where(x => x.Appointment.Status == AppointmentStatus.InProgress || x.Appointment.Status == AppointmentStatus.Paused);
         else if (filter.Status.HasValue) query = query.Where(x => x.Appointment.Status == filter.Status.Value);
+        if (filter.OnlyUninspected) query = query.Where(x => !x.Appointment.InspectionPerformed);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = filter.Search.Trim();
@@ -52,11 +53,11 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         };
         var rows = await query.Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)
             .Select(x => new { x.Appointment.Id, x.Customer, x.Appointment.Vin, x.Appointment.RegistrationNumber, x.Appointment.Make, x.Appointment.Model, x.Appointment.InspectionStartUtc,
-                x.Appointment.Status, Version = EF.Property<uint>(x.Appointment, "Version"), Plan = x.Appointment.RepairPlan == null ? null : new AgreedRepairDetails(x.Appointment.RepairPlan.AgreedPrice,
+                x.Appointment.Status, x.Appointment.InspectionPerformed, x.Appointment.InspectionPerformedOn, Version = EF.Property<uint>(x.Appointment, "Version"), Plan = x.Appointment.RepairPlan == null ? null : new AgreedRepairDetails(x.Appointment.RepairPlan.AgreedPrice,
                     x.Appointment.RepairPlan.Currency, x.Appointment.RepairPlan.PlannedStartUtc, x.Appointment.RepairPlan.EstimatedFinishUtc, x.Appointment.RepairPlan.CalendarDatesOnly) }).ToListAsync(cancellationToken);
         var conflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts.Select(c => c.Id).ToHashSet();
         return new(rows.Select(x => new AdminAppointmentListItem(x.Id, x.Customer, x.Vin, x.Make, x.Model, x.InspectionStartUtc,
-            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.Contains(x.Id), x.RegistrationNumber)).ToArray(), filter.Page, filter.PageSize, total);
+            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.Contains(x.Id), x.RegistrationNumber, x.InspectionPerformed, x.InspectionPerformedOn)).ToArray(), filter.Page, filter.PageSize, total);
     }
 
     public async Task<AdminDashboard> GetDashboardAsync(CancellationToken cancellationToken)
@@ -64,7 +65,8 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         var now = clock.GetUtcNow();
         var totals = await db.Appointments.AsNoTracking().GroupBy(a => a.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         int Count(AppointmentStatus status) => totals.FirstOrDefault(x => x.Status == status)?.Count ?? 0;
-        var counts = new AdminWorkingCounts(Count(AppointmentStatus.AwaitingInspection), Count(AppointmentStatus.Scheduled), Count(AppointmentStatus.InProgress), Count(AppointmentStatus.AwaitingPayment));
+        var uninspected = await db.Appointments.AsNoTracking().CountAsync(a => a.Status == AppointmentStatus.AwaitingInspection && !a.InspectionPerformed, cancellationToken);
+        var counts = new AdminWorkingCounts(uninspected, Count(AppointmentStatus.Scheduled), Count(AppointmentStatus.InProgress), Count(AppointmentStatus.AwaitingPayment));
         var upcoming = await GetDashboardItemsAsync(DashboardList.Upcoming, 0, 10, cancellationToken);
         var recent = await GetDashboardItemsAsync(DashboardList.New, 0, 10, cancellationToken);
         var cancellations = await GetDashboardItemsAsync(DashboardList.Cancellations, 0, 10, cancellationToken);
@@ -93,7 +95,7 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
                    from u in users.DefaultIfEmpty()
                    select new { Appointment = a, Customer = u != null ? u.Name : a.CustomerName! };
         var ordered = list == DashboardList.Upcoming
-            ? rows.Where(x => x.Appointment.Status == AppointmentStatus.AwaitingInspection && x.Appointment.InspectionStartUtc > now)
+            ? rows.Where(x => x.Appointment.Status == AppointmentStatus.AwaitingInspection && !x.Appointment.InspectionPerformed && x.Appointment.InspectionStartUtc > now)
                 .OrderBy(x => x.Appointment.InspectionStartUtc).ThenBy(x => x.Appointment.Id)
             : rows.OrderByDescending(x => x.Appointment.CreatedAtUtc).ThenBy(x => x.Appointment.Id);
         var items = await ordered.Skip(offset).Take(limit + 1)
@@ -111,14 +113,14 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         // Pending tasks are derived suggestions. Only explicit ManualContactEvent records mark a purpose as contacted.
         var candidates = from x in rows
                          where x.Appointment.Status == AppointmentStatus.AwaitingInspection || x.Appointment.Status == AppointmentStatus.Scheduled || x.Appointment.Status == AppointmentStatus.AwaitingPayment
-                         let reason = x.Appointment.Status == AppointmentStatus.AwaitingInspection ? ManualContactReason.NewAppointment :
+                         let reason = x.Appointment.Status == AppointmentStatus.AwaitingInspection ? (x.Appointment.InspectionPerformed ? ManualContactReason.AwaitingAgreement : ManualContactReason.NewAppointment) :
                              x.Appointment.Status == AppointmentStatus.Scheduled ? ManualContactReason.Agreement : ManualContactReason.ReadyForPayment
                          let transition = db.AppointmentStatusEvents.Where(e => e.AppointmentId == x.Appointment.Id && e.ToStatus == x.Appointment.Status)
                              .OrderByDescending(e => e.ChangedAtUtc).Select(e => (DateTimeOffset?)e.ChangedAtUtc).FirstOrDefault()
-                         let trigger = x.Appointment.Status == AppointmentStatus.AwaitingInspection ? (DateTimeOffset?)x.Appointment.CreatedAtUtc :
+                         let trigger = x.Appointment.Status == AppointmentStatus.AwaitingInspection ? (x.Appointment.InspectionPerformed ? x.Appointment.InspectionRecordedAtUtc : (DateTimeOffset?)x.Appointment.CreatedAtUtc) :
                              x.Appointment.Status == AppointmentStatus.Scheduled && x.Appointment.RepairPlan != null && (transition == null || x.Appointment.RepairPlan.UpdatedAtUtc > transition)
                              ? x.Appointment.RepairPlan.UpdatedAtUtc : transition
-                         where !db.ManualContactEvents.Any(c => c.AppointmentId == x.Appointment.Id && c.Reason == reason && (trigger == null || c.RecordedAtUtc >= trigger))
+                         where reason == ManualContactReason.AwaitingAgreement || !db.ManualContactEvents.Any(c => c.AppointmentId == x.Appointment.Id && c.Reason == reason && (trigger == null || c.RecordedAtUtc >= trigger))
                          orderby trigger == null, trigger descending, x.Appointment.Id
                          select new { x.Appointment.Id, x.Customer, x.Appointment.Make, x.Appointment.Model, Reason = reason, Trigger = trigger };
         // Guest customers cannot receive an internal notification. Keep a call task
@@ -138,7 +140,7 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         // Each queue needs at most this many candidates to produce the requested
         // round-robin window, including one item to determine whether more exist.
         var window = offset + limit + 1;
-        foreach (var reason in new[] { ManualContactReason.NewAppointment, ManualContactReason.ReadyForPayment })
+        foreach (var reason in new[] { ManualContactReason.NewAppointment, ManualContactReason.ReadyForPayment, ManualContactReason.AwaitingAgreement })
         {
             var pending = await candidates.Where(t => t.Reason == reason).Take(window).ToListAsync(cancellationToken);
             tasks.AddRange(pending.Select(t => new AdminContactTask(t.Id, t.Customer, t.Make, t.Model, t.Reason, t.Trigger)));

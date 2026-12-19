@@ -21,6 +21,14 @@ describe('CancelAppointment', () => {
     f.componentRef.setInput('isOwn', true); f.componentRef.setInput('status', 'Scheduled'); f.detectChanges(); expect(f.nativeElement.querySelector('summary')).toBeNull();
     f.componentRef.setInput('status', 'AwaitingInspection'); f.componentRef.setInput('inspectionStartUtc', '2020-01-01T00:00:00Z'); f.detectChanges(); expect(f.nativeElement.querySelector('summary')).toBeNull();
   });
+  it('prevents owner cancellation after inspection even when the booked slot is in the future', () => {
+    const fixture = setup();
+    fixture.componentRef.setInput('inspectionPerformed', true); fixture.detectChanges();
+    expect(fixture.componentInstance.available()).toBe(false);
+    expect(fixture.nativeElement.querySelector('summary')).toBeNull();
+    fixture.componentInstance.confirm();
+    http.expectNone('/api/appointments/order-1/cancel');
+  });
   it('confirms with antiforgery, prevents duplicate requests and emits only after success', () => {
     const f = setup(); const component = f.componentInstance; const output = vi.fn(); component.cancelled.subscribe(output);
     const dialog = f.nativeElement.querySelector('dialog') as HTMLDialogElement; dialog.showModal = vi.fn(); dialog.close = vi.fn();

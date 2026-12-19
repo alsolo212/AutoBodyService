@@ -36,18 +36,18 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] AppointmentStatus? status, [FromQuery] string? search,
         [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] string? sort,
-        [FromQuery] string? direction, [FromQuery] int page = 1, [FromQuery] int pageSize = 25, [FromQuery] bool includePaused = false, CancellationToken cancellationToken = default)
+        [FromQuery] string? direction, [FromQuery] int page = 1, [FromQuery] int pageSize = 25, [FromQuery] bool includePaused = false, [FromQuery] bool onlyUninspected = false, CancellationToken cancellationToken = default)
     {
         sort = (sort ?? "inspection").ToLowerInvariant();
         direction = (direction ?? "asc").ToLowerInvariant();
-        if ((status.HasValue && !Enum.IsDefined(status.Value)) || (includePaused && status != AppointmentStatus.InProgress) || search?.Length > 100 ||
+        if ((status.HasValue && !Enum.IsDefined(status.Value)) || (includePaused && status != AppointmentStatus.InProgress) || (onlyUninspected && status != AppointmentStatus.AwaitingInspection) || search?.Length > 100 ||
             sort is not ("inspection" or "created" or "customer" or "lateststatus") || direction is not ("asc" or "desc") ||
             (sort == "lateststatus" && (status is not (AppointmentStatus.Completed or AppointmentStatus.Cancelled) || direction != "desc")) ||
             page is < 1 or > 1000000 || pageSize is < 1 or > 100 ||
             (from.HasValue && from.Value.Year is < 2 or > 9998) || (to.HasValue && to.Value.Year is < 2 or > 9998) ||
             (from.HasValue && to.HasValue && from.Value > to.Value))
             return BadRequest(new ProblemDetails { Status = 400, Title = "Некоректні параметри пошуку." });
-        return Ok(await overview.GetAppointmentsAsync(new(status, search, from, to, sort, direction == "desc", page, pageSize, includePaused), cancellationToken));
+        return Ok(await overview.GetAppointmentsAsync(new(status, search, from, to, sort, direction == "desc", page, pageSize, includePaused, onlyUninspected), cancellationToken));
     }
 
     [HttpPost("{id:guid}/manual-contact")]
@@ -77,6 +77,15 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
     }
 
     /// <summary>Agree a repair plan and schedule the order in one transaction.</summary>
+    [HttpPost("{id:guid}/inspection-performed")]
+    public async Task<IActionResult> RecordInspection(Guid id, InspectionPerformedRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        return Result(await commands.RecordInspectionAsync(id, request.Version!.Value, actor, request.Date!.Value, cancellationToken));
+    }
+
+    /// <summary>Agree a repair plan and schedule the order in one transaction.</summary>
     [HttpPost("{id:guid}/schedule")]
     public async Task<IActionResult> Schedule(Guid id, ScheduleRepairRequest request, CancellationToken cancellationToken)
     {
@@ -84,7 +93,7 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         if (actor is null) return Unauthorized();
         if (!ExactDecimal.TryNonnegative(request.Price, out var price)) return BadRequest();
         return Result(await commands.ScheduleAsync(id, request.Version!.Value, actor,
-            new(request.Start!.Value, request.DurationDays!.Value, price, request.InspectionPerformed == true, request.PriceReason, request.RegistrationNumber), cancellationToken));
+            new(request.Start!.Value, request.DurationDays!.Value, price, request.InspectionPerformed == true, request.PriceReason, request.RegistrationNumber, request.InspectionPerformedOn), cancellationToken));
     }
 
     [HttpPost("{id:guid}/transition")]
@@ -206,13 +215,18 @@ public sealed record StatusCorrectionRequest([Required] uint? Version, [Required
 
 /// <summary>Calendar dates and agreed price for the initial repair plan.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record InspectionPerformedRequest([Required] uint? Version, [Required] DateOnly? Date);
+
+/// <summary>Calendar dates and agreed price for the initial repair plan.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ScheduleRepairRequest
 {
     [Required] public required uint? Version { get; init; }
     [Required] public required DateOnly? Start { get; init; }
     [Required] public required int? DurationDays { get; init; }
     public JsonElement Price { get; init; }
-    [Required] public required bool? InspectionPerformed { get; init; }
+    public bool? InspectionPerformed { get; init; }
+    public DateOnly? InspectionPerformedOn { get; init; }
     [StringLength(1000)] public string? PriceReason { get; init; }
     [StringLength(32)] public string? RegistrationNumber { get; init; }
 }

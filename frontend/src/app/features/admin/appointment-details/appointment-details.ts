@@ -23,7 +23,7 @@ const exactPrice: ValidatorFn = control => decimalLiteral(String(control.value ?
 const contactLabels: Record<ContactReason, string> = {
   NewAppointment: 'Новий запис', ScheduleConflictOrReschedule: 'Конфлікт або перенесення огляду',
   Agreement: 'Узгодження ремонту', ReadyForPayment: 'Готовність до оплати та видачі',
-  RepairDateConflict: 'Конфлікт дати ремонту',
+  RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження',
 };
 
 @Component({ selector: 'app-admin-appointment-details', imports: [RouterLink, ReactiveFormsModule, AdminShell, ConfirmDialog, ManualContactDialog, RepairOffer], templateUrl: './appointment-details.html', styleUrl: './appointment-details.scss' })
@@ -70,7 +70,7 @@ export class AppointmentDetailsAdmin {
     start: ['', Validators.required], startOffset: [''],
     finish: ['', Validators.required], finishOffset: [''], inspectionPerformed: [false],
   });
-  readonly scheduleForm = this.fb.group({ start: ['', Validators.required], durationDays: [1, [Validators.required, Validators.min(1)]], price: ['', exactPrice], inspectionPerformed: [false], registrationNumber: ['', Validators.maxLength(32)] });
+  readonly scheduleForm = this.fb.group({ start: ['', Validators.required], durationDays: [1, [Validators.required, Validators.min(1)]], price: ['', exactPrice], inspectionPerformed: [false], inspectionPerformedOn: [''], registrationNumber: ['', Validators.maxLength(32)] });
   readonly availability = signal<RepairPreview | null>(null);
   readonly availabilityError = signal('');
   private readonly previewRequests = new Subject<{ start: string; duration: number; recommend: boolean }>();
@@ -126,6 +126,7 @@ export class AppointmentDetailsAdmin {
   readonly contactLabels = contactLabels;
   readonly reasons = Object.keys(contactLabels) as ContactReason[];
   readonly suggestedReason = computed<ContactReason>(() => {
+    if (this.item()?.status === 'AwaitingInspection' && this.item()?.inspectionPerformed) return 'AwaitingAgreement';
     switch (this.item()?.status) {
       case 'Scheduled': case 'InProgress': return 'Agreement';
       case 'AwaitingPayment': return 'ReadyForPayment';
@@ -141,6 +142,7 @@ export class AppointmentDetailsAdmin {
       Agreement: `щодо узгодження ремонту автомобіля${car}`,
       ReadyForPayment: `щодо оплати та видачі автомобіля${car}`,
       RepairDateConflict: `щодо перенесення ремонту автомобіля${car}`,
+      AwaitingAgreement: `щодо погодження ремонту автомобіля${car}`,
     };
     const reason = this.contactForm.controls.reason.value;
     return `Вітаємо! Будь ласка, зв’яжіться з автосервісом ${message[reason]}.`;
@@ -188,7 +190,7 @@ export class AppointmentDetailsAdmin {
     this.editingPlan.set(true); this.planError.set(''); this.customerAgreed.setValue(false); this.priceReason.reset();
     if (this.item()?.status === 'AwaitingInspection') {
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-      this.scheduleForm.reset({ start: today, durationDays: 1, price: this.item()?.repairPlan?.agreedPriceExact ?? '', inspectionPerformed: false, registrationNumber: this.item()?.registrationNumber ?? '' }, { emitEvent: false });
+      this.scheduleForm.reset({ start: today, durationDays: 1, price: this.item()?.repairPlan?.agreedPriceExact ?? '', inspectionPerformed: false, inspectionPerformedOn: today, registrationNumber: this.item()?.registrationNumber ?? '' }, { emitEvent: false });
       this.availability.set(null); this.previewRequests.next({ start: today, duration: 1, recommend: true });
     }
   }
@@ -245,13 +247,14 @@ export class AppointmentDetailsAdmin {
     const item = this.item(); if (!item || this.saving()) return;
     this.scheduleForm.markAllAsTouched();
     const data = this.scheduleForm.getRawValue(); const amount = decimalLiteral(data.price);
-    if (this.scheduleForm.invalid || !Number.isSafeInteger(data.durationDays) || !amount || !data.inspectionPerformed || !this.availability()?.fits) {
+    if (this.scheduleForm.invalid || !Number.isSafeInteger(data.durationDays) || !amount || (!item.inspectionPerformed && (!data.inspectionPerformed || !data.inspectionPerformedOn || data.inspectionPerformedOn > this.today)) || !this.availability()?.fits) {
       this.planError.set('Перевірте доступність, тривалість, вартість і підтвердження огляду.'); return;
     }
     this.planError.set('');
     const changed = !!item.repairPlan && decimalLiteral(item.repairPlan.agreedPriceExact) !== amount;
     if (changed && (!this.priceReason.value.trim() || this.priceReason.invalid)) { this.planError.set('Вкажіть причину зміни вартості.'); return; }
-    this.run(this.api.schedule(this.id, { ...data, version: item.version, price: amount, ...(changed ? { priceReason: this.priceReason.value.trim() } : {}) }), 'Ремонт заплановано.');
+    const { inspectionPerformedOn, ...rest } = data;
+    this.run(this.api.schedule(this.id, { ...rest, version: item.version, price: amount, ...(!item.inspectionPerformed ? { inspectionPerformedOn } : {}), ...(changed ? { priceReason: this.priceReason.value.trim() } : {}) }), 'Ремонт заплановано.');
   }
   pauseRepair() {
     const item = this.item(); if (!item || item.status !== 'InProgress' || this.saving()) return;

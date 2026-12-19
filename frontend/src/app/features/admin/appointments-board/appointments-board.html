@@ -22,6 +22,7 @@
       <p class="field__hint terminal-sort-hint">Завершені та скасовані замовлення показано від найновіших за датою зміни статусу.</p>
       </div>
     </form>
+    @if (onlyUninspected()) { <p role="status">Показано лише записи, що очікують огляду. Застосуйте фільтри, щоб показати всю колонку.</p> }
     @if (actionMessage()) { <div class="auth-alert" role="alert">{{ actionMessage() }}</div> }
     @if (success()) { <p class="profile-success" role="status">{{ success() }}</p> }
     @if (saving()) { <p role="status">Оновлюємо статус…</p> }
@@ -42,10 +43,11 @@
                       <h3><a [routerLink]="['/admin/appointments', card.id]">{{ card.make }} {{ card.model }}</a></h3>
                       <p class="client">{{ card.customerName }}</p>
                       <details #cardMenu class="card-menu"><summary [attr.aria-label]="'Дії: ' + card.make + ' ' + card.model">⋯</summary>
-                        <div class="card-menu__items"><a [routerLink]="['/admin/appointments', card.id]" (click)="cardMenu.open = false">Перегляд</a>@if (canCancel(card.status)) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; cancel(card)">Скасувати</button> }</div>
+                        <div class="card-menu__items"><a [routerLink]="['/admin/appointments', card.id]" (click)="cardMenu.open = false">Перегляд</a>@if (card.status === 'AwaitingInspection' && !card.inspectionPerformed) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; openInspection(card)">Очікує погодження</button> }@if (canCancel(card.status)) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; cancel(card)">Скасувати</button> }</div>
                       </details>
                     </div>
                     @if (card.status === 'Paused') { <p class="paused-label">Призупинено</p> }
+                    @if (card.status === 'AwaitingInspection' && card.inspectionPerformed) { <p class="inspection-label">Очікує погодження</p> }
                     @if (card.dateConflict) { <p class="conflict-label">Конфлікт дати</p> }
                     @if (card.status === 'AwaitingInspection') { <p class="meta">Огляд: <time [attr.datetime]="card.inspectionStartUtc">{{ format(card.inspectionStartUtc) }}</time></p> }
                     @if (card.repairPlan; as plan) { <p class="plan">{{ price(plan.agreedPriceExact, plan.currency) }}<br /><span>{{ repairDate(plan.plannedStartUtc, !!plan.calendarDatesOnly) }} — {{ repairDate(plan.estimatedFinishUtc, !!plan.calendarDatesOnly) }}</span></p> }
@@ -60,6 +62,11 @@
       </div>
     </div>
     <app-confirm-dialog #transitionDialog dialogId="board-transition" title="Змінити етап замовлення?" [description]="pendingTransition() ? 'Автомобіль ' + pendingTransition()!.card.make + ' ' + pendingTransition()!.card.model + ': «' + statusLabel(pendingTransition()!.card.status) + '» → «' + statusLabel(pendingTransition()!.target) + '».' : ''" confirmLabel="Змінити етап" confirmStyle="primary" (confirmed)="confirmAdvance()" (closed)="pendingTransition.set(null)" />
+    <dialog #inspectionDialog class="confirm-dialog" aria-labelledby="inspection-dialog-title" (close)="pendingInspection.set(null)" (cancel)="saving() && $event.preventDefault()">
+      <h2 id="inspection-dialog-title">Огляд проведено</h2><p>Після огляду замовлення очікуватиме погодження ремонту.</p>
+      <form (submit)="confirmInspection(); $event.preventDefault()"><div class="field"><label class="field__label" for="inspection-date">Дата проведення огляду</label><input class="field__input" id="inspection-date" type="date" [formControl]="inspectionDate" [max]="today" required /></div>
+        <div class="dialog-actions"><button type="button" class="button button--secondary" [disabled]="saving()" (click)="inspectionDialog.close()">Закрити</button><button type="submit" class="button button--primary" [disabled]="saving() || inspectionDate.invalid">Зберегти</button></div></form>
+    </dialog>
     <dialog #rollbackDialog class="confirm-dialog" aria-labelledby="rollback-title" aria-describedby="rollback-description" (close)="rollbackClosed()" (cancel)="cancelRollback($event)">
       @if (pendingRollback(); as pending) {
         <h2 id="rollback-title">Повернути замовлення на попередній етап?</h2>

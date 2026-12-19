@@ -21,7 +21,7 @@ public sealed class InspectionCalendarService(ApplicationDbContext db, IInspecti
     {
         var from = TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(TimeOnly.MinValue), Zone);
         var to = TimeZoneInfo.ConvertTimeToUtc(date.AddDays(1).ToDateTime(TimeOnly.MinValue), Zone);
-        return await Appointments(from, to, false).ToListAsync(cancellationToken);
+        return await Appointments(from, to, false, date).ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<CalendarAppointment>> GetCurrentConflictsAsync(CancellationToken cancellationToken)
@@ -88,16 +88,19 @@ public sealed class InspectionCalendarService(ApplicationDbContext db, IInspecti
         return conflicts;
     }
 
-    private IQueryable<CalendarAppointment> Appointments(DateTimeOffset from, DateTimeOffset? to, bool onlyActive)
+    private IQueryable<CalendarAppointment> Appointments(DateTimeOffset from, DateTimeOffset? to, bool onlyActive, DateOnly? day = null)
     {
-        var appointments = db.Appointments.AsNoTracking().Where(a => a.InspectionStartUtc >= from);
-        if (to.HasValue) appointments = appointments.Where(a => a.InspectionStartUtc < to.Value);
-        if (onlyActive) appointments = appointments.Where(a => a.InspectionStartUtc > from && a.Status != AppointmentStatus.Cancelled);
+        var appointments = db.Appointments.AsNoTracking();
+        if (day.HasValue && to.HasValue)
+            appointments = appointments.Where(a => a.InspectionPerformed && a.InspectionPerformedOn != null
+                ? a.InspectionPerformedOn == day : a.InspectionStartUtc >= from && a.InspectionStartUtc < to.Value);
+        else appointments = appointments.Where(a => a.InspectionStartUtc >= from);
+        if (onlyActive) appointments = appointments.Where(a => a.InspectionStartUtc > from && a.Status == AppointmentStatus.AwaitingInspection && !a.InspectionPerformed);
         return from a in appointments
                join customer in db.Users.AsNoTracking() on a.UserId equals customer.Id into customers
                from customer in customers.DefaultIfEmpty()
                orderby a.InspectionStartUtc, a.Id
                select new CalendarAppointment(a.Id, a.Make, a.Model, customer != null ? customer.Name : a.CustomerName!, a.InspectionStartUtc, a.Status,
-                   a.RepairPlan != null && !a.StatusEvents.Any(e => e.NewInspectionStartUtc != null && e.NewInspectionStartUtc != e.PreviousInspectionStartUtc && e.ChangedAtUtc >= a.RepairPlan.UpdatedAtUtc));
+                   a.InspectionPerformed, a.InspectionPerformedOn);
     }
 }

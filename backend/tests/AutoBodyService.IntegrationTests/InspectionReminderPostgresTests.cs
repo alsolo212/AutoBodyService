@@ -113,6 +113,30 @@ public sealed class InspectionReminderPostgresTests(PostgresIdentityFixture fixt
     }
 
     [PostgresFact]
+    public async Task WorkerRechecksInspectionBeforeDeliveringAnUnprocessedReminder()
+    {
+        var owner = await User("User"); var start = RandomStart();
+        var pair = await Seed(owner, start, "Client2Hours", TimeSpan.FromHours(2));
+        var due = start.AddHours(-2);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var appointment = await db.Appointments.SingleAsync(a => a.Id == pair.Appointment);
+            var recordedAt = due.AddMinutes(-1);
+            var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(recordedAt, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+            appointment.RecordInspection(date, owner, recordedAt);
+            await db.SaveChangesAsync();
+        }
+        await Process(new FakeTimeProvider(due), due);
+        await using var check = fixture.Factory.Services.CreateAsyncScope();
+        var result = check.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var reminder = await result.ScheduledReminders.SingleAsync(r => r.Id == pair.Reminder);
+        Assert.Equal("SkippedInspectionPerformed", reminder.Outcome);
+        Assert.NotNull(reminder.ProcessedAtUtc);
+        Assert.Empty(await result.Notifications.Where(n => n.AppointmentId == pair.Appointment && n.Type == "InspectionReminder2Hours").ToListAsync());
+    }
+
+    [PostgresFact]
     public async Task BookingSchedulesOnlyStrictlyFutureThresholdsAndAssignsOwner()
     {
         var owner = await User("User");

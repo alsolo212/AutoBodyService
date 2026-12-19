@@ -17,7 +17,8 @@
           <ul class="appointment-list" aria-label="Записи на огляд">@for (item of appointments(); track item.id) {
             <li><a class="appointment-card" [class.appointment-card--cancelled]="item.status === 'Cancelled'" [routerLink]="['/admin/appointments', item.id]">
               <span class="appointment-card__heading"><span class="appointment-card__status">{{ inspectionStatus(item) }}</span><span aria-hidden="true">↗</span></span>
-              <strong class="appointment-card__time"><time [attr.datetime]="item.inspectionStartUtc">{{ formatTime(item.inspectionStartUtc) }}</time> – {{ formatTimeEnd(item.inspectionStartUtc) }}</strong>
+              @if (item.inspectionPerformed) { <span>Записано на: {{ formatBooking(item.inspectionStartUtc) }}</span>@if (!item.inspectionPerformedOn) { <span>Фактична дата невідома</span> } }
+              @else { <strong class="appointment-card__time"><time [attr.datetime]="item.inspectionStartUtc">{{ formatTime(item.inspectionStartUtc) }}</time> – {{ formatTimeEnd(item.inspectionStartUtc) }}</strong> }
               <span class="appointment-card__vehicle">{{ item.make }} {{ item.model }}</span><span class="appointment-card__customer">{{ item.customerName }}</span>
               <span class="visually-hidden">Відкрити замовлення</span>
             </a></li>

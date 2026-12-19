@@ -43,6 +43,22 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(13)
                         .HasColumnType("character varying(13)");
 
+                    b.Property<DateTimeOffset?>("InspectedBookingStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("InspectionPerformed")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly?>("InspectionPerformedOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("InspectionRecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InspectionRecordedById")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
                     b.Property<DateTimeOffset>("InspectionStartUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -185,7 +201,7 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ManualContactEvents", t =>
                         {
-                            t.HasCheckConstraint("CK_ManualContactEvent_Reason", "\"Reason\" BETWEEN 0 AND 4");
+                            t.HasCheckConstraint("CK_ManualContactEvent_Reason", "\"Reason\" BETWEEN 0 AND 5");
                         });
                 });
 

@@ -149,6 +149,45 @@ public sealed class PostgresIdentityTests(PostgresIdentityFixture fixture) : IDi
     }
 
     [PostgresFact]
+    public async Task InspectionFactMigrationUsesHistoryWithoutInventingDatesOrReusingChangedSlots()
+    {
+        var connection = Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")!;
+        var schema = "inspection_migration_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection); await admin.OpenAsync();
+        await using (var create = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", admin)) await create.ExecuteNonQueryAsync();
+        try
+        {
+            var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema };
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(settings.ConnectionString).Options;
+            await using var db = new ApplicationDbContext(options); var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261212085513_AuditActorRoles");
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "AspNetUsers" ("Id", "Name", "PhoneNormalized", "MustChangePassword", "IsBlocked", "UserName", "NormalizedUserName", "EmailConfirmed", "PhoneNumber", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
+                VALUES ('inspection-user', 'Test', '+380000000000', false, false, '+380000000000', '+380000000000', false, '+380000000000', false, false, false, 0);
+                INSERT INTO "Appointments" ("Id", "UserId", "CreatedById", "InspectionStartUtc", "Make", "Model", "ProblemDescription", "Status", "CreatedAtUtc")
+                VALUES ('00000000-0000-0000-0000-000000000011', 'inspection-user', 'inspection-user', '2030-01-01T00:00:00Z', 'Test', 'Known', 'Issue', 1, '2029-01-01T00:00:00Z'),
+                       ('00000000-0000-0000-0000-000000000012', 'inspection-user', 'inspection-user', '2030-01-02T00:00:00Z', 'Test', 'Changed', 'Issue', 0, '2029-01-01T00:00:00Z'),
+                       ('00000000-0000-0000-0000-000000000013', 'inspection-user', 'inspection-user', '2030-01-03T00:00:00Z', 'Test', 'Unknown', 'Issue', 0, '2029-01-01T00:00:00Z');
+                INSERT INTO "AppointmentStatusEvents" ("Id", "AppointmentId", "FromStatus", "ToStatus", "ActorId", "ChangedAtUtc", "IsCorrection", "PreviousInspectionStartUtc", "NewInspectionStartUtc")
+                VALUES ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000011', 0, 1, 'inspection-user', '2029-02-01T00:00:00Z', false, NULL, NULL),
+                       ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000012', 0, 1, 'inspection-user', '2029-02-01T00:00:00Z', false, NULL, NULL),
+                       ('00000000-0000-0000-0000-000000000023', '00000000-0000-0000-0000-000000000012', 5, 0, 'inspection-user', '2029-03-01T00:00:00Z', true, '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z');
+                """);
+            await migrator.MigrateAsync();
+            var orders = await db.Appointments.AsNoTracking().OrderBy(x => x.Model).ToListAsync();
+            var known = Assert.Single(orders, x => x.Model == "Known");
+            Assert.True(known.InspectionPerformed); Assert.Null(known.InspectionPerformedOn);
+            Assert.Null(known.InspectionRecordedAtUtc); Assert.Null(known.InspectionRecordedById);
+            Assert.Equal(known.InspectionStartUtc, known.InspectedBookingStartUtc);
+            Assert.False(Assert.Single(orders, x => x.Model == "Changed").InspectionPerformed);
+            Assert.False(Assert.Single(orders, x => x.Model == "Unknown").InspectionPerformed);
+            var rollback = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync("20261212085513_AuditActorRoles"));
+            Assert.Contains("inspection facts", rollback.MessageText);
+        }
+        finally { await using var drop = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", admin); await drop.ExecuteNonQueryAsync(); }
+    }
+
+    [PostgresFact]
     public async Task RegistrationMigrationPreservesExistingOrdersWithoutInventingNumbers()
     {
         // The fixture verifies this is the disposable PostgreSQL container; use an isolated schema within it.

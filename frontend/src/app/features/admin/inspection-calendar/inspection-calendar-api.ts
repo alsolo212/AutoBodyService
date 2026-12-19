@@ -13,7 +13,7 @@ export interface SlotRule { start: string; mode: SlotMode; }
 export interface DateException { date: string; mode: DateMode; reason: string | null; intervals: Interval[]; slots: SlotRule[]; }
 export interface DateSchedule { version: string; date: string; exception: DateException | null; }
 export interface AvailableSlots { date: string; slots: { startUtc: string; endUtc: string }[]; }
-export interface CalendarAppointment { id: string; make: string; model: string; customerName: string; inspectionStartUtc: string; status: AppointmentStatus; inspectionPerformed: boolean; }
+export interface CalendarAppointment { id: string; make: string; model: string; customerName: string; inspectionStartUtc: string; status: AppointmentStatus; inspectionPerformed: boolean; inspectionPerformedOn?: string | null; }
 export interface SchedulePreview { confirmationToken: string; conflicts: CalendarAppointment[]; }
 export type DateChange = { version: string; date: string; exception: Omit<DateException, 'date'> | null; confirmationToken?: string };
 export type WeeklyChange = { version: string; intervals: WeeklyInterval[]; confirmationToken?: string };

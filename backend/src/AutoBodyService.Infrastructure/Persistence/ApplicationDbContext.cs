@@ -209,6 +209,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.Property(x => x.CustomerName).HasMaxLength(200);
             entity.Property(x => x.CustomerPhone).HasMaxLength(13);
             entity.Property(x => x.InspectionStartUtc).IsRequired();
+            entity.Property(x => x.InspectionRecordedById).HasMaxLength(450);
             entity.Property(x => x.CreatedAtUtc).IsRequired();
             entity.Property(x => x.Vin).HasMaxLength(17);
             entity.Property(x => x.RegistrationNumber).HasMaxLength(Appointment.MaxRegistrationNumberLength);
@@ -302,7 +303,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.AppointmentId, x.Reason, x.RecordedAtUtc });
-            entity.ToTable(t => t.HasCheckConstraint("CK_ManualContactEvent_Reason", "\"Reason\" BETWEEN 0 AND 4"));
+            entity.ToTable(t => t.HasCheckConstraint("CK_ManualContactEvent_Reason", "\"Reason\" BETWEEN 0 AND 5"));
         });
         builder.Entity<Notification>(entity =>
         {

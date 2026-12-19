@@ -5,12 +5,13 @@ namespace AutoBodyService.Application.Appointments;
 public enum AdminAppointmentResult { Success, NotFound, Conflict, Invalid }
 public sealed record RepairPlanCommand(decimal Price, DateTimeOffset PlannedStartUtc, DateTimeOffset EstimatedFinishUtc, bool InspectionPerformed, bool CustomerAgreed = false, string? PriceReason = null);
 public sealed record TransitionCommand(AppointmentStatus Target, bool InspectionPerformed, bool PaymentReceived, bool VehicleHandedOver, string? RegistrationNumber = null);
-public sealed record ScheduleRepairCommand(DateOnly Start, int DurationDays, decimal Price, bool InspectionPerformed, string? PriceReason = null, string? RegistrationNumber = null);
+public sealed record ScheduleRepairCommand(DateOnly Start, int DurationDays, decimal Price, bool InspectionPerformed, string? PriceReason = null, string? RegistrationNumber = null, DateOnly? InspectionPerformedOn = null);
 public sealed record PauseRepairCommand(string Reason, int DurationDays, bool WorkplaceReleased);
 public sealed record CorrectAppointmentDetailsCommand(string Make, string Model, string? Vin, string? RegistrationNumber, string ProblemDescription, string? CustomerName, string? CustomerPhone);
 
 public interface IAdminAppointmentCommands
 {
+    Task<AdminAppointmentResult> RecordInspectionAsync(Guid id, uint version, string actorId, DateOnly date, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> PutPlanAsync(Guid id, uint version, string actorId, RepairPlanCommand command, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> ScheduleAsync(Guid id, uint version, string actorId, ScheduleRepairCommand command, CancellationToken cancellationToken);
     Task<AdminAppointmentResult> TransitionAsync(Guid id, uint version, string actorId, TransitionCommand command, CancellationToken cancellationToken);
@@ -27,7 +28,7 @@ public interface IAdminAppointmentCommands
 /// <summary>Describes writes staged together with one appointment change.</summary>
 public sealed record AdminAppointmentMutation(AdminAppointmentResult Result, AppointmentStatusEvent? StatusEvent = null,
     PaymentHandoverConfirmation? Confirmation = null, bool PriceChanged = false, bool DatesChanged = false, RepairPause? Pause = null,
-    string? DelayToken = null, Guid? OfferPauseId = null, bool EarlyOffer = false, RepairPriceChange? PriceChange = null, bool RegistrationNumberChanged = false, bool DetailsChanged = false);
+    string? DelayToken = null, Guid? OfferPauseId = null, bool EarlyOffer = false, RepairPriceChange? PriceChange = null, bool RegistrationNumberChanged = false, bool DetailsChanged = false, bool InspectionRecorded = false);
 
 /// <summary>Loads and locks an appointment and commits all staged writes atomically.</summary>
 public interface IAdminAppointmentStore

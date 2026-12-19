@@ -17,6 +17,8 @@ public sealed class ManualContactService(ApplicationDbContext db, IAdminAuditWri
         var appointment = await db.Appointments.SingleOrDefaultAsync(a => a.Id == appointmentId, cancellationToken);
         if (appointment is null) return ManualContactResult.NotFound;
         if (!appointment.CanRecordManualContact()) return ManualContactResult.Conflict;
+        if (reason == ManualContactReason.AwaitingAgreement && (appointment.Status != AppointmentStatus.AwaitingInspection || !appointment.InspectionPerformed))
+            return ManualContactResult.Conflict;
         if (string.IsNullOrWhiteSpace(expectedPhone) || db.Entry(appointment).Property<uint>("Version").CurrentValue != expectedVersion)
             return ManualContactResult.Conflict;
         string? phone; string? name;

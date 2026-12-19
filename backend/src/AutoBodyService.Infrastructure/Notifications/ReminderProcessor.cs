@@ -40,6 +40,7 @@ public sealed class ReminderProcessor(ApplicationDbContext db, TimeProvider cloc
                 _ => (TimeSpan?)null
             };
             string? skip = appointment.Status == AppointmentStatus.Cancelled ? "SkippedCancelled" :
+                appointment.InspectionPerformed ? "SkippedInspectionPerformed" :
                 appointment.Status != AppointmentStatus.AwaitingInspection ? "SkippedState" :
                 appointment.InspectionStartUtc <= now ? "SkippedPast" :
                 lead is null || appointment.InspectionStartUtc - lead.Value != reminder.DueAtUtc ? "SkippedChanged" :

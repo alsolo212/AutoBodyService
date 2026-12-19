@@ -25,7 +25,7 @@
   @if (!loading()) {
     <section class="summary workspace-first-section" aria-label="Поточний стан замовлень">
       <div class="summary-grid">
-        <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingInspection' }"><span>Очікують огляду</span><strong>{{ dashboard.counts.awaitingInspection }}</strong></a>
+        <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingInspection', onlyUninspected: 'true' }"><span>Очікують огляду</span><strong>{{ dashboard.counts.awaitingInspection }}</strong></a>
         <a routerLink="/admin/appointments" [queryParams]="{ status: 'Scheduled' }"><span>Заплановано</span><strong>{{ dashboard.counts.scheduled }}</strong></a>
         <a routerLink="/admin/appointments" [queryParams]="{ status: 'InProgress' }"><span>У роботі</span><strong>{{ dashboard.counts.inProgress }}</strong></a>
         <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingPayment' }"><span>Очікує оплати</span><strong>{{ dashboard.counts.awaitingPayment }}</strong></a>
