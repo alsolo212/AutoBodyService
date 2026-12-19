@@ -227,8 +227,9 @@ public sealed class Appointment
 
     public void ReviseRepairPlan(decimal agreedPrice, DateTimeOffset plannedStartUtc, DateTimeOffset estimatedFinishUtc, DateTimeOffset updatedAtUtc)
     {
-        if (Status is not (AppointmentStatus.Scheduled or AppointmentStatus.InProgress or AppointmentStatus.Paused or AppointmentStatus.AwaitingPayment) || RepairPlan is null)
-            throw new InvalidOperationException("Only a non-terminal appointment with an agreed plan can be revised.");
+        if ((Status is not (AppointmentStatus.Scheduled or AppointmentStatus.InProgress or AppointmentStatus.Paused or AppointmentStatus.AwaitingPayment) &&
+             !(Status == AppointmentStatus.Cancelled && InspectionPerformed)) || RepairPlan is null)
+            throw new InvalidOperationException("An eligible appointment with an agreed plan is required.");
         if (updatedAtUtc < RepairPlan.UpdatedAtUtc)
             throw new ArgumentException("The update cannot precede the previous agreement.", nameof(updatedAtUtc));
         var datesChanged = plannedStartUtc != RepairPlan.PlannedStartUtc || estimatedFinishUtc != RepairPlan.EstimatedFinishUtc;

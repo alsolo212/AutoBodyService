@@ -32,8 +32,8 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
                 return new(AdminAppointmentResult.Invalid);
             appointment.CorrectStatus(target, inspectionStartUtc);
             return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForCorrection(id, previous, target, actorId, now, reason,
-                previous == AppointmentStatus.Cancelled ? oldSlot : null,
-                previous == AppointmentStatus.Cancelled ? appointment.InspectionStartUtc : null));
+                previous == AppointmentStatus.Cancelled && !appointment.InspectionPerformed ? oldSlot : null,
+                previous == AppointmentStatus.Cancelled && !appointment.InspectionPerformed ? appointment.InspectionStartUtc : null));
         }), cancellationToken);
 
     public Task<AdminAppointmentResult> PauseAsync(Guid id, uint version, string actorId, PauseRepairCommand command, CancellationToken cancellationToken) =>
@@ -113,7 +113,7 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             var datesChanged = previous is null || previous.PlannedStartUtc != plan.PlannedStartUtc || previous.EstimatedFinishUtc != plan.EstimatedFinishUtc;
             var priceChange = priceChanged && previous is not null
                 ? new RepairPriceChange(id, previous.AgreedPrice, plan.AgreedPrice, command.PriceReason ?? "", actorId, now) : null;
-            if (appointment.Status == AppointmentStatus.Scheduled && datesChanged && !command.CustomerAgreed) return new(AdminAppointmentResult.Conflict);
+            if (appointment.Status is AppointmentStatus.Scheduled or AppointmentStatus.Cancelled && datesChanged && !command.CustomerAgreed) return new(AdminAppointmentResult.Conflict);
             if (!priceChanged && !datesChanged)
             {
                 if (appointment.Status is not (AppointmentStatus.AwaitingInspection or AppointmentStatus.Scheduled or AppointmentStatus.InProgress or AppointmentStatus.Paused or AppointmentStatus.AwaitingPayment)

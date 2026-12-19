@@ -52,12 +52,24 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             {
                 var prior = await db.AppointmentStatusEvents.AsNoTracking().Where(e => e.AppointmentId == id && e.ToStatus == AppointmentStatus.Cancelled)
                     .OrderByDescending(e => e.ChangedAtUtc).ThenByDescending(e => e.Id).Select(e => e.FromStatus).FirstOrDefaultAsync(cancellationToken);
-                if (prior != appointment.Status || slots is null) return AdminAppointmentResult.Conflict;
-                var now = clock.GetUtcNow(); var today = RepairCapacityStore.LocalDate(now); var date = RepairCapacityStore.LocalDate(appointment.InspectionStartUtc);
-                var limit = new DateOnly(today.Year, today.Month, 1).AddMonths(2);
-                if (date < today || date >= limit || appointment.InspectionStartUtc <= now ||
-                    !(await slots.GetAvailableAsync(date, cancellationToken)).Any(s => s.StartUtc == appointment.InspectionStartUtc))
-                    return AdminAppointmentResult.Conflict;
+                if (prior != appointment.Status) return AdminAppointmentResult.Conflict;
+                var now = clock.GetUtcNow(); var today = RepairCapacityStore.LocalDate(now);
+                if (!appointment.InspectionPerformed)
+                {
+                    var date = RepairCapacityStore.LocalDate(appointment.InspectionStartUtc);
+                    var limit = new DateOnly(today.Year, today.Month, 1).AddMonths(2);
+                    if (slots is null || date < today || date >= limit || appointment.InspectionStartUtc <= now ||
+                        !(await slots.GetAvailableAsync(date, cancellationToken)).Any(s => s.StartUtc == appointment.InspectionStartUtc))
+                        return AdminAppointmentResult.Conflict;
+                }
+                else if (appointment.Status is AppointmentStatus.Scheduled or AppointmentStatus.InProgress or AppointmentStatus.Paused)
+                {
+                    var plan = appointment.RepairPlan!;
+                    var start = RepairCapacityStore.LocalDate(plan.PlannedStartUtc);
+                    if (RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc) < today ||
+                        (appointment.Status == AppointmentStatus.Scheduled && (start < today || start > today.AddYears(1))))
+                        return AdminAppointmentResult.Conflict;
+                }
             }
             if (appointment.Status == AppointmentStatus.Paused)
             {
@@ -83,6 +95,18 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
                     if (actual >= places.Value) return AdminAppointmentResult.Conflict;
                 }
             }
+        }
+        if (oldStatus == AppointmentStatus.Cancelled && (mutation.DatesChanged || mutation.PriceChanged))
+        {
+            var prior = await db.AppointmentStatusEvents.AsNoTracking().Where(e => e.AppointmentId == id && e.ToStatus == AppointmentStatus.Cancelled)
+                .OrderByDescending(e => e.ChangedAtUtc).ThenByDescending(e => e.Id).Select(e => e.FromStatus).FirstOrDefaultAsync(cancellationToken);
+            if (!appointment.InspectionPerformed || prior is not (AppointmentStatus.Scheduled or AppointmentStatus.InProgress or AppointmentStatus.Paused))
+                return AdminAppointmentResult.Conflict;
+            var plan = appointment.RepairPlan!; var today = RepairCapacityStore.LocalDate(clock.GetUtcNow());
+            if (RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc) < today ||
+                (oldStart != plan.PlannedStartUtc && RepairCapacityStore.LocalDate(plan.PlannedStartUtc) < today) ||
+                (prior == AppointmentStatus.Scheduled && RepairCapacityStore.LocalDate(plan.PlannedStartUtc) < today))
+                return AdminAppointmentResult.Conflict;
         }
         if (mutation.DelayToken is { } delayToken)
         {

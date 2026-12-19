@@ -168,7 +168,7 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         var result = await commands.CorrectStatusAsync(id, request.Version!.Value, actor, request.Target!.Value,
             request.Reason, request.Confirmed == true, request.InspectionStartUtc, cancellationToken);
         return result == AdminAppointmentResult.Conflict
-            ? Conflict(new ProblemDetails { Status = 409, Title = "Замовлення або завантаження змінилися. Час огляду може бути зайнятий чи недоступний; оберіть інший вільний час." })
+            ? Conflict(new ProblemDetails { Status = 409, Title = "Замовлення, час огляду або план ремонту змінилися чи недоступні. Перевірте актуальний стан, терміни та завантаження." })
             : Result(result);
     }
 

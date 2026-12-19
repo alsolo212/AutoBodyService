@@ -111,6 +111,11 @@ export class AppointmentDetailsAdmin {
   readonly planError = signal('');
   readonly cancelError = signal('');
   readonly terminal = computed(() => this.item()?.status === 'Completed' || this.item()?.status === 'Cancelled');
+  readonly canReviseCancelledPlan = computed(() => {
+    const item = this.item();
+    return !!item && item.status === 'Cancelled' && !!item.inspectionPerformed && !!item.repairPlan &&
+      this.correctionTargets().some(target => ['Scheduled', 'InProgress', 'Paused'].includes(target));
+  });
   readonly canCancel = computed(() => ['AwaitingInspection', 'Scheduled', 'InProgress', 'Paused'].includes(this.item()?.status ?? ''));
   readonly nextStatus = computed<AppointmentStatus | null>(() => {
     switch (this.item()?.status) {
@@ -172,7 +177,7 @@ export class AppointmentDetailsAdmin {
         tap(item => {
           this.item.set(item);
           if (!request.preserveDraft) this.resetForms(item);
-          if (item.status === 'Completed' || item.status === 'Cancelled') this.editingPlan.set(false);
+          if ((item.status === 'Completed' || item.status === 'Cancelled') && !this.canReviseCancelledPlan()) this.editingPlan.set(false);
           this.openBoardAction(item);
         }),
         catchError((error: unknown) => { this.error.set(this.loadError(error)); return of(null); }),
@@ -216,7 +221,7 @@ export class AppointmentDetailsAdmin {
     this.run(this.api.rescheduleInspection(item.id, item.version, value.slot), 'Огляд перенесено.', () => this.rescheduling.set(false), () => this.loadRescheduleSlots());
   }
   editPlan() {
-    if (this.terminal() || this.saving()) return;
+    if ((this.terminal() && !this.canReviseCancelledPlan()) || this.saving()) return;
     this.editingPlan.set(true); this.planError.set(''); this.customerAgreed.setValue(false); this.priceReason.reset();
     if (this.item()?.status === 'AwaitingInspection') {
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -310,7 +315,7 @@ export class AppointmentDetailsAdmin {
   }
   closePlan() { this.editingPlan.set(false); this.planError.set(''); if (this.item()) this.fillPlan(this.item()!); }
   savePlan() {
-    const item = this.item(); if (!item || item.status === 'AwaitingInspection' || this.terminal() || this.saving()) return;
+    const item = this.item(); if (!item || item.status === 'AwaitingInspection' || (this.terminal() && !this.canReviseCancelledPlan()) || this.saving()) return;
     this.planForm.markAllAsTouched(); this.planError.set('');
     const data = this.planForm.getRawValue();
     const startOffsets = kyivOffsets(data.start), finishOffsets = kyivOffsets(data.finish);
@@ -334,16 +339,16 @@ export class AppointmentDetailsAdmin {
     const datesChanged = !!old && (Date.parse(plannedStartUtc) !== Date.parse(old.plannedStartUtc) || Date.parse(estimatedFinishUtc) !== Date.parse(old.estimatedFinishUtc));
     const priceChanged = !!old && decimalLiteral(old.agreedPriceExact) !== amount;
     if (priceChanged && (!this.priceReason.value.trim() || this.priceReason.invalid)) { this.planError.set('Вкажіть причину зміни вартості.'); return; }
-    if (item.status === 'Scheduled' && datesChanged && !this.customerAgreed.value) { this.planError.set('Підтвердіть, що нові дати погоджено з клієнтом.'); return; }
+    if ((item.status === 'Scheduled' || item.status === 'Cancelled') && datesChanged && !this.customerAgreed.value) { this.planError.set('Підтвердіть, що нові дати погоджено з клієнтом.'); return; }
     this.run(this.api.plan(this.id, { version: item.version, price: amount,
       plannedStartUtc, estimatedFinishUtc,
-      inspectionPerformed: data.inspectionPerformed, ...(priceChanged ? { priceReason: this.priceReason.value.trim() } : {}), ...(item.status === 'Scheduled' && datesChanged ? { customerAgreed: true } : {}) }), 'Узгоджені дані збережено.');
+      inspectionPerformed: data.inspectionPerformed, ...(priceChanged ? { priceReason: this.priceReason.value.trim() } : {}), ...((item.status === 'Scheduled' || item.status === 'Cancelled') && datesChanged ? { customerAgreed: true } : {}) }), 'Узгоджені дані збережено.');
   }
   openCorrection() {
     const item = this.item(); if (!item || !this.correctionTargets().length) return;
     this.correcting.set(true); this.correctionForm.reset({ target: this.correctionTargets()[0], reason: '', date: '', slot: '' });
     this.correctionSlots.set([]); this.slotMessage.set('');
-    if (item.status === 'Cancelled') {
+    if (item.status === 'Cancelled' && !item.inspectionPerformed) {
       const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(item.inspectionStartUtc));
       if (date >= this.today && date <= this.latestInspection) { this.correctionForm.controls.date.setValue(date); this.loadCorrectionSlots(); }
       else this.slotMessage.set('Попередній час уже недоступний. Оберіть іншу дату та вільний час.');
@@ -366,7 +371,7 @@ export class AppointmentDetailsAdmin {
     if (item?.status === 'Scheduled' && value.target === 'InProgress' && !item.registrationNumber) {
       this.actionError.set('Перед поверненням у роботу додайте номер автомобіля в деталях замовлення.'); return;
     }
-    if (!item || !value.target || !this.correctionTargets().includes(value.target) || !value.reason.trim() || this.correctionForm.invalid || (item.status === 'Cancelled' && !value.slot)) {
+    if (!item || !value.target || !this.correctionTargets().includes(value.target) || !value.reason.trim() || this.correctionForm.invalid || (item.status === 'Cancelled' && !item.inspectionPerformed && !value.slot)) {
       this.actionError.set('Оберіть допустимий статус, вкажіть причину та, для відновлення, вільний час огляду.'); return;
     }
     this.actionError.set(''); this.correctionDialog()?.open();
@@ -375,7 +380,7 @@ export class AppointmentDetailsAdmin {
     const item = this.item(), value = this.correctionForm.getRawValue();
     if (!item || !value.target || this.saving()) return;
     this.run(this.api.correctStatus(this.id, { version: item.version, target: value.target, reason: value.reason.trim(), confirmed: true,
-      ...(item.status === 'Cancelled' ? { inspectionStartUtc: value.slot } : {}) }), 'Статус виправлено.', () => this.correcting.set(false));
+      ...(item.status === 'Cancelled' && !item.inspectionPerformed ? { inspectionStartUtc: value.slot } : {}) }), 'Статус виправлено.', () => this.correcting.set(false));
   }
   advance() {
     const item = this.item(), target = this.nextStatus(); if (!item || !target || this.saving()) return;
@@ -433,8 +438,9 @@ export class AppointmentDetailsAdmin {
       error: (error: unknown) => {
         if (this.id !== id) return;
         if (error instanceof HttpErrorResponse && error.status === 409) {
+          const refreshSchedule = this.editingPlan() && this.item()?.status === 'AwaitingInspection';
           this.conflict.set(true); onConflict?.(); this.transitionForm.reset(); this.load(true);
-          if (this.editingPlan()) this.previewSchedule();
+          if (refreshSchedule) this.previewSchedule();
           if (this.correcting() && this.correctionForm.controls.date.value) this.loadCorrectionSlots();
           return;
         }

@@ -266,6 +266,55 @@ describe('administrative appointment details', () => {
     expect(fixture.nativeElement.textContent).toContain('вільного часу немає');
   });
 
+  it('restores an inspected order without choosing a new inspection slot', () => {
+    const cancelled: AdminAppointment = { ...base, status: 'Cancelled', inspectionPerformed: true, inspectionPerformedOn: '2026-01-01', history: [
+      { fromStatus: 'AwaitingInspection', toStatus: 'Cancelled', changedAtUtc: '2026-01-02T10:00:00Z', actorName: 'Адміністратор', reason: 'Помилка' },
+    ] };
+    const fixture = create(cancelled), component = fixture.componentInstance;
+    component.openCorrection(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#restore-date')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#correction-target').textContent).toContain('Очікує погодження');
+    http.expectNone(r => r.url === '/api/inspection-slots');
+    component.correctionForm.controls.reason.setValue('Помилка');
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="correction-confirm-title"]') as HTMLDialogElement;
+    dialog.showModal = vi.fn(); component.requestCorrection(); expect(dialog.showModal).toHaveBeenCalledOnce();
+    component.confirmCorrection(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/correct-status');
+    expect(request.request.body).toEqual({ version: 41, target: 'AwaitingInspection', reason: 'Помилка', confirmed: true });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...cancelled, status: 'AwaitingInspection' });
+  });
+
+  it('allows agreeing revised dates before restoring a cancelled planned repair', () => {
+    const cancelled: AdminAppointment = { ...base, status: 'Cancelled', inspectionPerformed: true, repairPlan: plan, history: [
+      { fromStatus: 'Scheduled', toStatus: 'Cancelled', changedAtUtc: '2026-01-02T10:00:00Z', actorName: 'Адміністратор', reason: 'Помилка' },
+    ] };
+    const fixture = create(cancelled), component = fixture.componentInstance;
+    component.openCorrection(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#restore-date')).toBeNull();
+    component.editPlan(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#plan-start')).not.toBeNull();
+    component.planForm.patchValue({ start: '2027-01-25T09:00', finish: '2027-01-27T09:00' });
+    component.savePlan(); expect(component.planError()).toContain('погоджено з клієнтом');
+    component.customerAgreed.setValue(true); component.savePlan(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/repair-plan');
+    expect(JSON.parse(request.request.body).customerAgreed).toBe(true);
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush(cancelled);
+  });
+
+  it('keeps revised dates visible after a cancelled repair plan conflicts', () => {
+    const cancelled: AdminAppointment = { ...base, status: 'Cancelled', inspectionPerformed: true, repairPlan: plan, history: [
+      { fromStatus: 'Scheduled', toStatus: 'Cancelled', changedAtUtc: '2026-01-02T10:00:00Z', actorName: 'Адміністратор', reason: 'Помилка' },
+    ] };
+    const fixture = create(cancelled), component = fixture.componentInstance;
+    component.editPlan(); component.planForm.patchValue({ start: '2027-01-25T09:00', finish: '2027-01-27T09:00' });
+    component.customerAgreed.setValue(true); component.savePlan(); token();
+    http.expectOne('/api/admin/appointments/order-1/repair-plan').flush(null, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/appointments/order-1').flush({ ...cancelled, version: 42 }); fixture.detectChanges();
+    expect(component.editingPlan()).toBe(true);
+    expect(component.planForm.controls.start.value).toBe('2027-01-25T09:00');
+    expect(fixture.nativeElement.querySelector('#plan-start')).not.toBeNull();
+  });
+
   it('preserves original fractional timestamps when changing only the price', () => {
     const precise = { ...plan, plannedStartUtc: '2026-07-01T09:00:00.123Z', estimatedFinishUtc: '2026-07-02T09:00:00.456Z' };
     const fixture = create({ ...base, status: 'Scheduled', repairPlan: precise }); const component = fixture.componentInstance;
@@ -427,7 +476,7 @@ describe('administrative appointment details', () => {
     http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', repairPlan: plan, version: 42 }); fixture.detectChanges();
     expect(component.planForm.controls.price.value).toBe('4567');
     expect(component.item()?.version).toBe(42);
-    expect(fixture.nativeElement.textContent).toContain('зайнятість змінилися');
+    expect(fixture.nativeElement.textContent).toContain('завантаження змінилися');
     http.expectNone('/api/admin/appointments/order-1/repair-plan');
   });
 
