@@ -161,12 +161,22 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         return Result(await commands.ChangePauseReturnAsync(id, request.Version!.Value, actor, request.ExpectedReturn!.Value, cancellationToken));
     }
 
+    /// <summary>Terminate a partially performed repair after removal and agreement on its price.</summary>
+    [HttpPost("{id:guid}/terminate")]
+    public async Task<IActionResult> Terminate(Guid id, TerminateRepairRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        if (!ExactDecimal.TryNonnegative(request.Price, out var price) || price <= 0 || request.WorkplaceReleased != true) return BadRequest();
+        return Result(await commands.TerminateAsync(id, request.Version!.Value, actor, price, request.Reason, true, cancellationToken));
+    }
+
     [HttpPost("{id:guid}/cancel")]
     public async Task<IActionResult> Cancel(Guid id, AdminCancelRequest request, CancellationToken cancellationToken)
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actor is null) return Unauthorized();
-        return Result(await commands.CancelAsync(id, request.Version!.Value, actor, request.Confirmed == true, request.Reason, cancellationToken));
+        return Result(await commands.CancelAsync(id, request.Version!.Value, actor, request.Confirmed == true, request.Reason, cancellationToken, request.WorkplaceReleased == true));
     }
 
     [HttpPost("{id:guid}/correct-status")]
@@ -311,7 +321,18 @@ public sealed record ChangePauseReturnRequest([Required] uint? Version, [Require
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AdminCancelRequest
 {
+    public bool? WorkplaceReleased { get; init; }
     [Required] public required uint? Version { get; init; }
     [Required] public required bool? Confirmed { get; init; }
     [Required, StringLength(500)] public required string Reason { get; init; }
+}
+
+/// <summary>Agreement for partially performed work; the reason is internal.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TerminateRepairRequest
+{
+    [Required] public required uint? Version { get; init; }
+    public JsonElement Price { get; init; }
+    [Required, StringLength(500)] public required string Reason { get; init; }
+    [Required] public required bool? WorkplaceReleased { get; init; }
 }

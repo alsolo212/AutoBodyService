@@ -126,7 +126,7 @@ public sealed class RepairConflictPostgresTests(PostgresIdentityFixture fixture)
             var blockerVersion = await db.Appointments.Where(x => x.Id == blocker.Id).Select(x => EF.Property<uint>(x, "Version")).SingleAsync();
             var cancelClock = new FakeTimeProvider(new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero));
             var cancelCommands = new AdminAppointmentCommands(new AdminAppointmentStore(db, audit, cancelClock, planning: planning));
-            Assert.Equal(AdminAppointmentResult.Success, await cancelCommands.CancelAsync(blocker.Id, blockerVersion, blocker.Owner, true, "Test", default));
+            Assert.Equal(AdminAppointmentResult.Success, await cancelCommands.CancelAsync(blocker.Id, blockerVersion, blocker.Owner, true, "Test", default, workplaceReleased: true));
             Assert.DoesNotContain((await planning.OverviewAsync(default)).Conflicts, x => x.Id == loser.Id);
             Assert.Null(await planning.PreviewRescheduleAsync(loser.Id, Day(11), default));
             Assert.DoesNotContain((await tasks.GetContactTasksAsync(0, 10000, default)).Items, t => t.AppointmentId == loser.Id && t.Reason == ManualContactReason.RepairDateConflict);

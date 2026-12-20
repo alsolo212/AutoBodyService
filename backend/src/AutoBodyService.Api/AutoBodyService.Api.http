@@ -349,3 +349,10 @@ Content-Type: application/json
 RequestVerificationToken: {{xsrfToken}}
 
 { "days": 2 }
+
+### End a partially performed repair after agreeing the price and removing the vehicle
+POST {{baseUrl}}/api/admin/appointments/{{appointmentId}}/terminate
+Content-Type: application/json
+RequestVerificationToken: {{xsrfToken}}
+
+{ "version": {{appointmentVersion}}, "price": 3000, "reason": "Customer request", "workplaceReleased": true }

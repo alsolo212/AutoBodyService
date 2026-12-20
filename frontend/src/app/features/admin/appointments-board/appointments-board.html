@@ -46,6 +46,7 @@
                         <div class="card-menu__items"><a [routerLink]="['/admin/appointments', card.id]" (click)="cardMenu.open = false">Перегляд</a>@if (card.status === 'AwaitingInspection' && !card.inspectionPerformed) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; reschedule(card)">Перенести огляд</button><button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; openInspection(card)">Очікує погодження</button> }@if (canCancel(card.status)) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; cancel(card)">Скасувати</button> }</div>
                       </details>
                     </div>
+                    @if (card.repairTerminated) { <p class="inspection-label">Ремонт припинено</p> }
                     @if (card.status === 'Paused') { <p class="paused-label">Призупинено</p>@if (card.pauseExpectedReturn) { <p>Орієнтовне відновлення: {{ calendarDate(card.pauseExpectedReturn) }}</p> } }
                     @if (card.status === 'AwaitingInspection' && card.inspectionPerformed) { <p class="inspection-label">Очікує погодження</p> }
                     @if (card.needsReschedule) { <p class="inspection-label"><span aria-hidden="true">↪</span> Потребує перенесення</p> }

@@ -40,6 +40,17 @@ public sealed class AppointmentStatusEvent
         { IsCorrection = true, PreviousInspectionStartUtc = previousSlot, NewInspectionStartUtc = newSlot };
     }
 
+    /// <summary>Records termination separately from the ordinary completion transition.</summary>
+    public static AppointmentStatusEvent ForTermination(Guid appointmentId, AppointmentStatus from, string actorId, DateTimeOffset now, string reason)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(appointmentId, Guid.Empty);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actorId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        if (from is not (AppointmentStatus.InProgress or AppointmentStatus.Paused) || reason.Trim().Length > 500 || now.Offset != TimeSpan.Zero)
+            throw new ArgumentException("Invalid repair termination.");
+        return new AppointmentStatusEvent(Guid.NewGuid(), appointmentId, from, AppointmentStatus.AwaitingPayment, actorId, now, reason.Trim());
+    }
+
     public static AppointmentStatusEvent ForTransition(Guid appointmentId, AppointmentStatus from, AppointmentStatus to,
         string actorId, DateTimeOffset changedAtUtc, string? reason = null)
     {

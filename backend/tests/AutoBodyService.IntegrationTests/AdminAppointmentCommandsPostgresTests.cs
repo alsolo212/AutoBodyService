@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AutoBodyService.Domain.Appointments;
+using AutoBodyService.Domain.Assignments;
+using AutoBodyService.Domain.Employees;
 using AutoBodyService.Application.Appointments;
 using AutoBodyService.Application.InspectionSchedule;
 using AutoBodyService.Infrastructure.Identity;
@@ -75,7 +77,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
     private static Task<HttpResponseMessage> Transition(HttpClient client, Guid id, uint version, string target, bool inspection = false, bool payment = false, bool handover = false) =>
         client.PostAsJsonAsync(Url(id) + "/transition", new { version, target, inspectionPerformed = inspection, paymentReceived = payment, vehicleHandedOver = handover, registrationNumber = target == "InProgress" ? "TEST-01" : null });
     private static Task<HttpResponseMessage> Cancel(HttpClient client, Guid id, uint version, bool confirmed = true, string reason = "Customer request") =>
-        client.PostAsJsonAsync(Url(id) + "/cancel", new { version, confirmed, reason });
+        client.PostAsJsonAsync(Url(id) + "/cancel", new { version, confirmed, reason, workplaceReleased = true });
     private static Task<HttpResponseMessage> Schedule(HttpClient client, Guid id, uint version) =>
         client.PostAsJsonAsync(Url(id) + "/schedule", new { version, price = 100m, start = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PlanStart, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime), durationDays = 1, inspectionPerformed = true });
 
@@ -1286,4 +1288,107 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         }
         finally { await db.Database.ExecuteSqlRawAsync("DROP TRIGGER reject_appointment_audit_test ON \"AdminAuditEvents\"; DROP FUNCTION reject_appointment_audit_test();"); }
     }
+    [PostgresFact]
+    public async Task TerminationFromWorkAndPausePreservesPrivacyReleasesResourcesAndReportsPaymentOnce()
+    {
+        var owner = await User("User"); var admin = await User("SuperAdmin");
+        using var actor = await Login(admin.Phone); using var customer = await Login(owner.Phone);
+        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv"));
+        var reportPath = $"/api/admin/reports/finance?year={local.Year}&month={local.Month}&pageSize=100";
+        foreach (var paused in new[] { false, true })
+        {
+            var id = await Add(owner.Id, AppointmentStatus.InProgress);
+            var version = await Version(actor, id);
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PutAsJsonAsync(Url(id) + "/repair-plan", Plan(version, price: 12000m))).StatusCode);
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var appointment = await db.Appointments.SingleAsync(a => a.Id == id);
+                var employee = new Employee(Guid.NewGuid(), "Test worker", "Repair", true); db.Employees.Add(employee);
+                db.EmployeeAssignments.Add(EmployeeAssignment.Assign(appointment, employee, admin.Id, DateTimeOffset.UtcNow.AddMinutes(-1)));
+                await db.SaveChangesAsync();
+            }
+            if (paused)
+            {
+                version = await Version(actor, id);
+                Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", durationDays = 10, workplaceReleased = false, remainingWorkDays = 2 })).StatusCode);
+                Assert.Equal(HttpStatusCode.Conflict, (await Transition(actor, id, await Version(actor, id), "AwaitingPayment")).StatusCode);
+            }
+            version = await Version(actor, id);
+            object Terminate(decimal price, bool released = true) => new { version, price, reason = "Internal operator note", workplaceReleased = released };
+            Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync(Url(id) + "/terminate", Terminate(3000m))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync(Url(id) + "/terminate", Terminate(0m))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync(Url(id) + "/terminate", Terminate(3000m, false))).StatusCode);
+            var before = await actor.GetFromJsonAsync<JsonElement>(reportPath);
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/terminate", Terminate(3000m))).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await actor.PostAsJsonAsync(Url(id) + "/terminate", Terminate(3000m))).StatusCode);
+            var waiting = await Details(actor, id);
+            Assert.Equal("AwaitingPayment", waiting.GetProperty("status").GetString()); Assert.True(waiting.GetProperty("repairTerminated").GetBoolean());
+            Assert.Equal(3000m, waiting.GetProperty("repairPlan").GetProperty("agreedPrice").GetDecimal());
+            var client = await customer.GetFromJsonAsync<JsonElement>($"/api/appointments/my/{id}");
+            Assert.True(client.GetProperty("repairTerminated").GetBoolean()); Assert.DoesNotContain("Internal operator note", client.GetRawText());
+            var mine = await customer.GetFromJsonAsync<JsonElement>("/api/appointments/my");
+            Assert.Single(mine.EnumerateArray(), item => item.GetProperty("id").GetGuid() == id && item.GetProperty("repairTerminated").GetBoolean());
+            var board = await actor.GetFromJsonAsync<JsonElement>($"/api/admin/appointments?status=AwaitingPayment&search={Uri.EscapeDataString(owner.Phone)}");
+            Assert.Single(board.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetGuid() == id && item.GetProperty("repairTerminated").GetBoolean());
+            var priceHistory = client.GetProperty("priceChanges").EnumerateArray().ToArray();
+            Assert.Single(priceHistory, h => h.GetProperty("oldPrice").GetDecimal() == 12000m && h.GetProperty("newPrice").GetDecimal() == 3000m);
+            Assert.Contains("Internal operator note", waiting.GetRawText());
+            var interim = await actor.GetFromJsonAsync<JsonElement>(reportPath);
+            Assert.Equal(before.GetProperty("completedCount").GetInt32(), interim.GetProperty("completedCount").GetInt32());
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                Assert.NotNull((await db.EmployeeAssignments.SingleAsync(a => a.AppointmentId == id)).ReleasedAtUtc);
+                if (paused) Assert.NotNull((await db.RepairPauses.SingleAsync(p => p.AppointmentId == id)).EndedAtUtc);
+                var notification = Assert.Single(await db.Notifications.Where(n => n.AppointmentId == id && n.RecipientId == owner.Id && n.Type == "AppointmentAwaitingPayment").ToListAsync());
+                Assert.Equal("Ремонт припинено", notification.Title);
+                Assert.DoesNotContain("Internal operator note", notification.Message);
+            }
+            var waitingVersion = waiting.GetProperty("version").GetUInt32();
+            Assert.Equal(HttpStatusCode.Conflict, (await Transition(actor, id, waitingVersion, "Completed", payment: true, handover: false)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await Transition(actor, id, waitingVersion, "Completed", payment: true, handover: true)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await Transition(actor, id, waitingVersion, "Completed", payment: true, handover: true)).StatusCode);
+            Assert.True((await Details(actor, id)).GetProperty("repairTerminated").GetBoolean());
+            Assert.True((await customer.GetFromJsonAsync<JsonElement>($"/api/appointments/my/{id}")).GetProperty("repairTerminated").GetBoolean());
+            var after = await actor.GetFromJsonAsync<JsonElement>(reportPath);
+            Assert.Equal(before.GetProperty("completedCount").GetInt32() + 1, after.GetProperty("completedCount").GetInt32());
+            Assert.Equal(before.GetProperty("revenue").GetDecimal() + 3000m, after.GetProperty("revenue").GetDecimal());
+            Assert.Single(after.GetProperty("orders").EnumerateArray(), o => o.GetProperty("id").GetGuid() == id && o.GetProperty("amount").GetDecimal() == 3000m);
+        }
+    }
+
+    [PostgresFact]
+    public async Task CancelWithoutWorkReleasesAssignmentAndDoesNotCreateTerminationOrRevenue()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id, AppointmentStatus.InProgress);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(); var order = await db.Appointments.SingleAsync(a => a.Id == id);
+            var employee = new Employee(Guid.NewGuid(), "Test worker", "Repair", true); db.Employees.Add(employee);
+            db.EmployeeAssignments.Add(EmployeeAssignment.Assign(order, employee, admin.Id, DateTimeOffset.UtcNow.AddMinutes(-1))); await db.SaveChangesAsync();
+        }
+        using var actor = await Login(admin.Phone); var version = await Version(actor, id);
+        Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync(Url(id) + "/cancel", new { version, confirmed = true, reason = "No work performed" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Cancel(actor, id, version, reason: "No work performed")).StatusCode);
+        var cancelled = await Details(actor, id); Assert.Equal("Cancelled", cancelled.GetProperty("status").GetString()); Assert.False(cancelled.GetProperty("repairTerminated").GetBoolean());
+        await using var check = factory.Services.CreateAsyncScope(); var context = check.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.NotNull((await context.EmployeeAssignments.SingleAsync(a => a.AppointmentId == id)).ReleasedAtUtc);
+        Assert.False(await context.PaymentHandoverConfirmations.AnyAsync(p => p.AppointmentId == id));
+    }
+
+    [PostgresFact]
+    public async Task ConcurrentTerminationWritesOnePriceAndOneStatusEvent()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id, AppointmentStatus.InProgress);
+        using var first = await Login(admin.Phone); using var second = await Login(admin.Phone); var version = await Version(first, id);
+        var request = new { version, price = 3000m, reason = "Agreed", workplaceReleased = true };
+        var results = await Task.WhenAll(first.PostAsJsonAsync(Url(id) + "/terminate", request), second.PostAsJsonAsync(Url(id) + "/terminate", request));
+        Assert.Single(results, r => r.StatusCode == HttpStatusCode.NoContent);
+        Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Single(await db.RepairPriceChanges.Where(c => c.AppointmentId == id).ToListAsync());
+        Assert.Single(await db.AppointmentStatusEvents.Where(e => e.AppointmentId == id && e.ToStatus == AppointmentStatus.AwaitingPayment).ToListAsync());
+    }
+
 }

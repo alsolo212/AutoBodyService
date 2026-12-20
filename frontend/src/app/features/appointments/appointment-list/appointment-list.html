@@ -26,6 +26,7 @@
           </div>
           <div class="card-badges">
             <span class="status" [class.status--paused]="item.status === 'Paused'" [class.status--cancelled]="item.status === 'Cancelled'">{{ item.status === 'AwaitingInspection' && item.inspectionPerformed ? 'Очікує погодження' : statusLabel(item.status) }}</span>
+            @if (item.repairTerminated) { <span class="status">Ремонт припинено</span> }
             @if (item.status === 'Paused' && item.pauseExpectedReturn) { <span class="pause-return">Орієнтовне відновлення: {{ pauseDate(item.pauseExpectedReturn) }}</span> }
           </div>
           @if (item.status === 'AwaitingInspection' && item.inspectionPerformed) { <p>Огляд проведено. Ремонт ще не заплановано.</p> }

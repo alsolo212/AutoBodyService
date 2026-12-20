@@ -153,10 +153,25 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             return new(AdminAppointmentResult.Success, history, confirmation);
         }), cancellationToken);
 
-    public Task<AdminAppointmentResult> CancelAsync(Guid id, uint version, string actorId, bool confirmed, string reason, CancellationToken cancellationToken) =>
+    public Task<AdminAppointmentResult> TerminateAsync(Guid id, uint version, string actorId, decimal price, string reason, bool workplaceReleased, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
+        {
+            if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500 || price <= 0 || !workplaceReleased)
+                return new(AdminAppointmentResult.Invalid);
+            var from = appointment.Status;
+            var oldPrice = appointment.RepairPlan?.AgreedPrice;
+            appointment.TerminateRepair(price, workplaceReleased, now);
+            var priceChange = oldPrice is { } previous && previous != price
+                ? new RepairPriceChange(id, previous, price, "Ремонт припинено за домовленістю з клієнтом", actorId, now) : null;
+            return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTermination(id, from, actorId, now, reason),
+                PriceChanged: priceChange is not null, Terminated: true, PriceChange: priceChange);
+        }), cancellationToken);
+
+    public Task<AdminAppointmentResult> CancelAsync(Guid id, uint version, string actorId, bool confirmed, string reason, CancellationToken cancellationToken, bool workplaceReleased = false) =>
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
         {
             var from = appointment.Status;
+            if ((from is AppointmentStatus.InProgress or AppointmentStatus.Paused) && !workplaceReleased) return new(AdminAppointmentResult.Invalid);
             appointment.CancelByAdmin(confirmed, reason);
             var history = AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now, reason);
             return new(AdminAppointmentResult.Success, history);

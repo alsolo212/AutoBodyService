@@ -297,6 +297,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
                 AppointmentStatus.InProgress when statusEvent.FromStatus == AppointmentStatus.Paused => ("Роботу відновлено", "Роботу над вашим автомобілем продовжено. Перегляньте актуальний прогноз готовності."),
                 AppointmentStatus.InProgress => ("Ремонт розпочато", "Ваш автомобіль передано в роботу."),
                 AppointmentStatus.Paused => ("Ремонт призупинено", "Ремонт тимчасово призупинено. Зв’яжіться з майстернею для уточнень."),
+                AppointmentStatus.AwaitingPayment when mutation.Terminated => ("Ремонт припинено", "Ремонт припинено за домовленістю. Оплатіть виконані роботи та отримайте автомобіль."),
                 AppointmentStatus.AwaitingPayment => ("Автомобіль готовий", "Ремонт завершено. Зв’яжіться з нами щодо оплати та отримання автомобіля."),
                 AppointmentStatus.Completed => ("Замовлення завершено", "Оплату та видачу автомобіля підтверджено."),
                 AppointmentStatus.Cancelled => ("Запис скасовано", "Ваш запис скасовано оператором."),
@@ -340,7 +341,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             var message = mutation.RepairRescheduleStart is { } agreedStart
                 ? $"Нову дату початку ремонту погоджено: {agreedStart:dd.MM.yyyy}."
                 : "Вартість або терміни ремонту змінено. Перегляньте актуальний план замовлення.";
-            if (appointment.UserId is { } owner) NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "RepairPlanChanged", title,
+            if (!mutation.Terminated && appointment.UserId is { } owner) NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "RepairPlanChanged", title,
                 message, now, $"{eventId}:customer:{appointment.UserId}");
             if (mutation.RepairRescheduleStart is null && oldStatus != AppointmentStatus.AwaitingInspection &&
                 (appointment.Status == AppointmentStatus.Scheduled || (appointment.UserId is null && (mutation.DatesChanged || mutation.DelayToken is not null))))

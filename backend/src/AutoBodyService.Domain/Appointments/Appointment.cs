@@ -156,6 +156,18 @@ public sealed class Appointment
     }
 
     public AppointmentStatus Status { get; private set; }
+    public bool RepairTerminated { get; private set; }
+
+    /// <summary>Ends a partially performed repair after its terms and removal are confirmed.</summary>
+    public void TerminateRepair(decimal price, bool workplaceReleased, DateTimeOffset nowUtc)
+    {
+        if (Status is not (AppointmentStatus.InProgress or AppointmentStatus.Paused) || RepairPlan is null)
+            throw new InvalidOperationException("Only an active or paused repair can be terminated.");
+        if (!workplaceReleased || price <= 0) throw new ArgumentException("Positive agreed price and removal are required.");
+        ReviseRepairPlan(price, RepairPlan.PlannedStartUtc, RepairPlan.EstimatedFinishUtc, nowUtc);
+        Status = AppointmentStatus.AwaitingPayment;
+        RepairTerminated = true;
+    }
 
     public bool CanRecordManualContact() => Status is not (AppointmentStatus.Completed or AppointmentStatus.Cancelled);
 
@@ -272,6 +284,7 @@ public sealed class Appointment
             InspectionStartUtc = inspectionStartUtc.Value;
         }
         Status = target;
+        if (target != AppointmentStatus.AwaitingPayment) RepairTerminated = false;
     }
 
     /// <summary>Cancels a repair after the caller has verified operator authorization.</summary>

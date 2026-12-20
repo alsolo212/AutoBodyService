@@ -80,7 +80,7 @@ export class AppointmentDetailsAdmin {
   readonly editingRegistration = signal(false);
   readonly registrationConflict = signal(false);
   readonly registrationError = signal('');
-  readonly cancelForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]] });
+  readonly cancelForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], outcome: this.fb.control<'' | 'cancel' | 'terminate'>(''), amount: [''], workplaceReleased: [false] });
   readonly pauseForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], expectedReturn: ['', Validators.required], remainingWorkDays: new FormControl<number | null>(null, [Validators.required, Validators.min(0)]), workplaceReleased: [false] });
   readonly pauseReturn = this.fb.control('', Validators.required);
   readonly editingPauseReturn = signal(false);
@@ -513,9 +513,18 @@ export class AppointmentDetailsAdmin {
   closeCancel() { this.cancelDialog()?.nativeElement.close(); }
   confirmCancel() {
     const item = this.item(); if (!item || !this.canCancel() || this.saving()) return;
-    this.cancelForm.markAllAsTouched(); const reason = this.cancelForm.getRawValue().reason.trim();
-    if (this.cancelForm.invalid || !reason) { this.cancelError.set('Вкажіть причину скасування (до 500 символів).'); return; }
-    this.closeCancel(); this.run(this.api.cancel(this.id, item.version, reason), 'Замовлення скасовано.');
+    this.cancelForm.markAllAsTouched(); const value = this.cancelForm.getRawValue(); const reason = value.reason.trim();
+    if (!reason || reason.length > 500) { this.cancelError.set('Вкажіть причину (до 500 символів).'); return; }
+    const active = item.status === 'InProgress' || item.status === 'Paused';
+    if (active && !value.outcome) { this.cancelError.set('Оберіть результат для ремонту.'); return; }
+    if (active && !value.workplaceReleased) { this.cancelError.set('Підтвердіть, що автомобіль прибрано з робочого місця.'); return; }
+    if (active && value.outcome === 'terminate') {
+      const amount = decimalLiteral(value.amount);
+      if (!amount || !/[1-9]/.test(amount)) { this.cancelError.set('Вкажіть додатну точну погоджену вартість виконаних робіт.'); return; }
+      this.closeCancel(); this.run(this.api.terminate(this.id, item.version, amount, reason), 'Ремонт припинено. Замовлення очікує оплати.');
+      return;
+    }
+    this.closeCancel(); this.run(this.api.cancel(this.id, item.version, reason, active && value.workplaceReleased), 'Замовлення скасовано.');
   }
   markContact() {
     if (!this.item() || this.terminal() || this.saving()) return;

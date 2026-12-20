@@ -601,7 +601,7 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
             Task<HttpResponseMessage> Contact() => other.PostAsJsonAsync($"/api/admin/appointments/{id}/manual-contact", new { reason = "Agreement", version, customerPhone = owner.Phone, customerName = "Owner" });
             Task<HttpResponseMessage> Finish() => terminal == "Completed"
                 ? actor.PostAsJsonAsync($"/api/admin/appointments/{id}/transition", new { version, target = terminal, paymentReceived = true, vehicleHandedOver = true })
-                : actor.PostAsJsonAsync($"/api/admin/appointments/{id}/cancel", new { version, confirmed = true, reason = "test" });
+                : actor.PostAsJsonAsync($"/api/admin/appointments/{id}/cancel", new { version, confirmed = true, reason = "test", workplaceReleased = true });
             var first = contactFirst ? Contact() : Finish();
             await WaitForAppointmentLockWaiters(db, first, 1);
             var second = contactFirst ? Finish() : Contact();

@@ -111,7 +111,7 @@ public sealed class EmployeeAssignmentPostgresTests(PostgresIdentityFixture fixt
     private static async Task<JsonElement> Body(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
     private static async Task<uint> Version(HttpClient client, Guid id) => (await client.GetFromJsonAsync<JsonElement>($"/api/appointments/{id}")).GetProperty("version").GetUInt32();
     private static Task<HttpResponseMessage> Exit(HttpClient client, Guid id, uint version, bool cancel) => cancel
-        ? client.PostAsJsonAsync($"/api/admin/appointments/{id}/cancel", new { version, confirmed = true, reason = "Test" })
+        ? client.PostAsJsonAsync($"/api/admin/appointments/{id}/cancel", new { version, confirmed = true, reason = "Test", workplaceReleased = true })
         : client.PostAsJsonAsync($"/api/admin/appointments/{id}/transition", new { version, target = "AwaitingPayment" });
     private static Task<HttpResponseMessage> Pause(HttpClient client, Guid id, uint version, bool released = false) =>
         client.PostAsJsonAsync($"/api/admin/appointments/{id}/pause", new { version, reason = "Parts", durationDays = 3, workplaceReleased = released });

@@ -12,7 +12,7 @@
     }
     @else if (item(); as item) {
       <div class="detail-heading">
-        <div><h1 class="workspace-page-title">{{ item.make }} {{ item.model }}</h1><p class="status" [class.status--paused]="item.status === 'Paused'">{{ status(item.status) }}</p></div>
+        <div><h1 class="workspace-page-title">{{ item.make }} {{ item.model }}</h1><p class="status" [class.status--paused]="item.status === 'Paused'">{{ status(item.status) }}</p>@if (item.repairTerminated) { <span class="status">Ремонт припинено</span> }</div>
         @if (canCancel()) {
           <details class="actions"><summary aria-label="Дії із замовленням" title="Дії із замовленням">⋯</summary><button type="button" [disabled]="saving()" (click)="openCancel()">Скасувати</button></details>
         }
@@ -198,7 +198,17 @@
         @if (item.pauseHistory?.length) { <h3>Історія пауз</h3><ol class="history">@for (pause of item.pauseHistory; track $index) { <li><strong>{{ pause.reason }}</strong><span>{{ calendarDate(pause.startedOn) }} → {{ calendarDate(pause.expectedReturn) }} · {{ pause.workplaceReleased ? 'Місце звільнено' : 'Місце зайнято' }}</span>@if (pause.startedByName) { <span>Призупинив(ла): {{ pause.startedByName }}</span> }@if (pause.endedAtUtc) { <span>Завершено: {{ format(pause.endedAtUtc) }}</span>@if (pause.endedByName) { <span>Завершив(ла): {{ pause.endedByName }}</span> } }</li> }</ol> }
       </section>
       </div>
-      @if (canCancel()) { <dialog #cancelDialog class="confirm-dialog" aria-labelledby="cancel-title" aria-describedby="cancel-description"><h2 id="cancel-title">Скасувати замовлення?</h2><p id="cancel-description">Замовлення залишиться в історії зі статусом «Скасовано».</p><form [formGroup]="cancelForm" (ngSubmit)="confirmCancel()" novalidate><div class="field"><label class="field__label" for="cancel-reason">Причина скасування</label><textarea class="field__input" id="cancel-reason" formControlName="reason" maxlength="500" rows="3"></textarea></div>@if (cancelError()) { <p class="field__error" role="alert">{{ cancelError() }}</p> }<div class="dialog-actions"><button class="button button--secondary" type="button" (click)="closeCancel()">Назад</button><button class="button button--danger" type="submit" [disabled]="saving()">Підтвердити</button></div></form></dialog> }
+      @if (canCancel()) { <dialog #cancelDialog class="confirm-dialog termination-dialog" aria-labelledby="cancel-title" aria-describedby="cancel-description"><h2 id="cancel-title">Скасувати замовлення?</h2><p id="cancel-description">Оберіть дію та вкажіть причину.</p><form [formGroup]="cancelForm" (ngSubmit)="confirmCancel()" (input)="cancelError.set('')" novalidate>
+        @if (item.status === 'InProgress' || item.status === 'Paused') {
+          <fieldset><legend>Що відбулося з ремонтом?</legend>
+            <label class="check"><input type="radio" formControlName="outcome" value="cancel" /> Скасувати без оплати</label>
+            @if (cancelForm.controls.outcome.value === 'cancel') { <p>Ремонтні роботи не виконувалися. Замовлення перейде в «Скасовано».</p> }
+            <label class="check"><input type="radio" formControlName="outcome" value="terminate" /> Припинити ремонт з оплатою виконаних робіт</label>
+            @if (cancelForm.controls.outcome.value === 'terminate') { <p>Частину робіт виконано. Вкажіть погоджену суму, і замовлення перейде в «Очікує оплати».</p><div class="field"><label class="field__label" for="terminate-price">Погоджена вартість виконаних робіт</label><input class="field__input" id="terminate-price" formControlName="amount" inputmode="decimal" autocomplete="off" /></div> }
+          </fieldset>
+          <label class="check"><input type="checkbox" formControlName="workplaceReleased" /> Автомобіль прибрано з робочого місця</label>
+        } @else { <p>Замовлення залишиться в історії зі статусом «Скасовано».</p> }
+        <div class="field"><label class="field__label" for="cancel-reason">Причина (внутрішній коментар)</label><textarea class="field__input" id="cancel-reason" formControlName="reason" maxlength="500" rows="3"></textarea></div>@if (cancelError()) { <p class="field__error" role="alert">{{ cancelError() }}</p> }<div class="dialog-actions"><button class="button button--secondary" type="button" (click)="closeCancel()">Назад</button><button class="button button--danger" type="submit" [disabled]="saving()">Підтвердити</button></div></form></dialog> }
     }
   </div>
   <app-manual-contact-dialog (recorded)="contactRecorded()" (repairDateRequested)="openRepairReschedule()" />

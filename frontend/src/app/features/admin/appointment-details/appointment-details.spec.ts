@@ -579,6 +579,32 @@ describe('administrative appointment details', () => {
     expect(component.cancelForm.controls.reason.value).toBe('  Причина  '); http.expectNone('/api/admin/appointments/order-1/cancel');
   });
 
+  it.each(['InProgress', 'Paused'] as const)('terminates %s only after positive price and confirming removal', status => {
+    const fixture = create({ ...base, status, repairPlan: plan }); const component = fixture.componentInstance;
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="cancel-title"]') as HTMLDialogElement;
+    dialog.showModal = vi.fn(); dialog.close = vi.fn(); component.openCancel();
+    component.cancelForm.patchValue({ reason: 'Внутрішній коментар', outcome: 'terminate', amount: '0' }); component.confirmCancel();
+    expect(component.cancelError()).toContain('прибрано'); http.expectNone('/api/auth/antiforgery');
+    component.cancelForm.controls.workplaceReleased.setValue(true); component.confirmCancel();
+    expect(component.cancelError()).toContain('додатну'); http.expectNone('/api/auth/antiforgery');
+    component.cancelForm.controls.amount.setValue('3000,00'); component.confirmCancel(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/terminate');
+    expect(JSON.parse(request.request.body)).toEqual({ version: 41, price: 3000, reason: 'Внутрішній коментар', workplaceReleased: true });
+    request.flush(null, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/appointments/order-1').flush({ ...base, status, repairPlan: plan, version: 42 }); fixture.detectChanges();
+    expect(component.cancelForm.controls.amount.value).toBe('3000,00');
+  });
+
+  it('cancels an active repair after confirming no work and removal', () => {
+    const fixture = create({ ...base, status: 'InProgress', repairPlan: plan }); const component = fixture.componentInstance;
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="cancel-title"]') as HTMLDialogElement;
+    dialog.showModal = vi.fn(); dialog.close = vi.fn(); component.openCancel();
+    component.cancelForm.patchValue({ reason: 'Робіт не було', outcome: 'cancel', workplaceReleased: true });
+    component.confirmCancel(); token(); const request = http.expectOne('/api/admin/appointments/order-1/cancel');
+    expect(request.request.body).toEqual({ version: 41, confirmed: true, reason: 'Робіт не було', workplaceReleased: true });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'Cancelled', repairPlan: plan, version: 42 });
+  });
+
   it('copies contact information and records a separately selected contact reason', async () => {
     const fixture = create(); const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });

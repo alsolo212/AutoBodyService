@@ -34,3 +34,9 @@ legend { padding: 0 .25rem; font-weight: 700; font-size: .86rem; }
 .actions button { position: absolute; z-index: 2; right: 0; top: 3.3rem; min-width: 10rem; padding: .8rem; border: 1px solid var(--line); border-radius: var(--radius); background: white; color: var(--danger); box-shadow: 0 .5rem 1.5rem #17221f1f; text-align: left; }
 .payment { margin-top: 1.5rem; border-top: 1px solid var(--line); }
 @media (max-width: 600px) { .detail-grid, .time-fields { grid-template-columns: 1fr; }.detail-grid .full { grid-column: auto; }.section-heading { flex-direction: column; }.section-heading .button, .form-actions .button, .copy-text .button { width: 100%; }.form-actions { flex-direction: column; } }
+
+.termination-dialog { box-sizing: border-box; max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
+.termination-dialog fieldset { margin: .8rem 0; }
+.termination-dialog fieldset p { margin: .2rem 0 .4rem; }
+.termination-dialog .check { margin: .75rem 0; }
+@media (max-width: 480px) { .termination-dialog { padding: 1.1rem; } }
