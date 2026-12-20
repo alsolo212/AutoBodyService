@@ -1372,6 +1372,9 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync(Url(id) + "/cancel", new { version, confirmed = true, reason = "No work performed" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Cancel(actor, id, version, reason: "No work performed")).StatusCode);
         var cancelled = await Details(actor, id); Assert.Equal("Cancelled", cancelled.GetProperty("status").GetString()); Assert.False(cancelled.GetProperty("repairTerminated").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, cancelled.GetProperty("actualRepairStartedOn").ValueKind);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        Assert.Equal(today.ToString("yyyy-MM-dd"), cancelled.GetProperty("actualRepairFinishedOn").GetString());
         await using var check = factory.Services.CreateAsyncScope(); var context = check.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         Assert.NotNull((await context.EmployeeAssignments.SingleAsync(a => a.AppointmentId == id)).ReleasedAtUtc);
         Assert.False(await context.PaymentHandoverConfirmations.AnyAsync(p => p.AppointmentId == id));

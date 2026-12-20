@@ -140,6 +140,13 @@ describe('administrative appointment details', () => {
     expect(component.item()?.repairPlan?.plannedStartUtc).toBe(plan.plannedStartUtc);
   });
 
+  it('shows actual repair dates independently and marks legacy facts unknown', () => {
+    const fixture = create({ ...base, status: 'Completed', repairPlan: plan, actualRepairStartedOn: null, actualRepairFinishedOn: '2026-12-20' });
+    const section = fixture.nativeElement.querySelector('section[aria-labelledby="plan-heading"]') as HTMLElement;
+    expect(section.textContent).toContain('Фактичний початок'); expect(section.textContent).toContain('Дата невідома');
+    expect(section.textContent).toContain('Фактичне завершення'); expect(section.textContent).toContain('20.12.2026');
+  });
+
   it('keeps the overview above tabs and preserves the existing contact and history blocks', () => {
     const fixture = create({ ...base, status: 'InProgress', repairPlan: plan });
     const root = fixture.nativeElement as HTMLElement;
@@ -147,7 +154,7 @@ describe('administrative appointment details', () => {
     expect(root.querySelector('section[aria-labelledby="customer-heading"]')!.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(Array.from(root.querySelectorAll('[role="tab"]')).map(tab => tab.textContent?.trim())).toEqual(['Дії', 'Ручний зв’язок', 'Історія']);
     const actions = root.querySelector('#detail-panel-actions')!;
-    expect(Array.from(actions.querySelectorAll('section[aria-labelledby=plan-heading] dl dt')).map(el => el.textContent?.trim())).toEqual(['Плановий початок', 'Орієнтовне завершення', 'Вартість']);
+    expect(Array.from(actions.querySelectorAll('section[aria-labelledby=plan-heading] dl dt')).map(el => el.textContent?.trim())).toEqual(['Плановий початок', 'Орієнтовне завершення', 'Фактичний початок', 'Вартість']);
     expect(Array.from(actions.querySelectorAll('section > h2, section > .section-heading h2')).map(h => h.id)).toEqual(['next-heading', 'plan-heading', 'delay-heading', 'pause-heading', 'correction-heading']);
     expect((root.querySelector('#detail-panel-contact') as HTMLElement).hidden).toBe(true);
     expect(root.querySelector('#detail-panel-contact #contact-heading')).not.toBeNull();

@@ -5,7 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, catchError, combineLatest, of, startWith, switchMap, tap } from 'rxjs';
 import { CancelAppointment } from '../cancel-appointment/cancel-appointment';
 import { AccountShell } from '../account-shell/account-shell';
-import { AppointmentDetails, AppointmentsApi, forecastFinish, formatForecast, kyivTime, price, statusLabel } from '../appointments-api';
+import { AppointmentDetails, AppointmentsApi, forecastFinish, formatForecast, kyivTime, price, showActualRepairFinish, showActualRepairStart, statusLabel } from '../appointments-api';
 import { calendarDate, kyivDate } from '../../../shared/time/kyiv-time';
 import { AuthService } from '../../../core/auth';
 
@@ -21,6 +21,7 @@ export class AppointmentDetail {
   readonly ownIds = signal<Set<string>>(new Set());
   readonly message = signal('');
   readonly error = signal<'missing' | 'session' | 'failed' | null>(null);
+  readonly showActualRepairStart = showActualRepairStart; readonly showActualRepairFinish = showActualRepairFinish;
   readonly statusLabel = statusLabel; readonly kyivTime = kyivTime; readonly price = price;
   readonly kyivDate = kyivDate; readonly forecastFinish = forecastFinish; readonly formatForecast = formatForecast; readonly calendarDate = calendarDate;
   constructor() {

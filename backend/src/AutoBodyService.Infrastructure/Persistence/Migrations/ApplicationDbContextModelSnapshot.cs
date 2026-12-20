@@ -28,6 +28,12 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("ActualRepairFinishedOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ActualRepairStartedOn")
+                        .HasColumnType("date");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 

@@ -36,6 +36,8 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         if (oldStatus == AppointmentStatus.Paused && activePause is null) return AdminAppointmentResult.Conflict;
         var mutation = mutate(appointment, clock.GetUtcNow());
         if (mutation.Result != AdminAppointmentResult.Success) return mutation.Result;
+        if (mutation.StatusEvent is { } factEvent)
+            appointment.ApplyRepairStatusFacts(factEvent, RepairCapacityStore.LocalDate(factEvent.ChangedAtUtc));
         if (mutation.RepairRescheduleStart is { } repairStart)
         {
             var preview = planning is null ? null : await planning.PreviewRescheduleAsync(id, repairStart, cancellationToken);

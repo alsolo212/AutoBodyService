@@ -11,7 +11,20 @@ export interface AppointmentSummary { repairTerminated?: boolean; id: string; ma
 export interface StatusHistory { fromStatus: AppointmentStatus | null; toStatus: AppointmentStatus; changedAtUtc: string; }
 export interface Participant { name: string; specialization: string; }
 export interface PriceChange { oldPriceExact: string; newPriceExact: string; reason: string; changedAtUtc: string; }
-export interface AppointmentDetails { repairTerminated?: boolean; id: string; vin: string | null; registrationNumber: string | null; make: string; model: string; problemDescription: string; inspectionStartUtc: string; status: AppointmentStatus; history: StatusHistory[]; repairPlan: RepairPlan | null; participants: Participant[] | null; priceChanges?: PriceChange[]; inspectionPerformed?: boolean; inspectionPerformedOn?: string | null; pauseExpectedReturn?: string | null; }
+export interface AppointmentDetails { actualRepairStartedOn?: string | null; actualRepairFinishedOn?: string | null; repairTerminated?: boolean; id: string; vin: string | null; registrationNumber: string | null; make: string; model: string; problemDescription: string; inspectionStartUtc: string; status: AppointmentStatus; history: StatusHistory[]; repairPlan: RepairPlan | null; participants: Participant[] | null; priceChanges?: PriceChange[]; inspectionPerformed?: boolean; inspectionPerformedOn?: string | null; pauseExpectedReturn?: string | null; }
+
+/** Facts are shown for repairs that started, including legacy dates that were never recorded. */
+type RepairFactsView = Pick<AppointmentDetails, 'status' | 'history' | 'actualRepairStartedOn' | 'actualRepairFinishedOn'>;
+export function showActualRepairStart(item: RepairFactsView): boolean {
+  if (['InProgress', 'Paused', 'AwaitingPayment', 'Completed'].includes(item.status)) return true;
+  if (item.status !== 'Cancelled') return false;
+  const lastCancellation = [...item.history].reverse().find(e => e.toStatus === 'Cancelled');
+  return !!item.actualRepairStartedOn || !!item.actualRepairFinishedOn ||
+    lastCancellation?.fromStatus === 'InProgress' || lastCancellation?.fromStatus === 'Paused';
+}
+export function showActualRepairFinish(item: RepairFactsView): boolean {
+  return item.status === 'AwaitingPayment' || item.status === 'Completed' || item.status === 'Cancelled' && showActualRepairStart(item);
+}
 
 /** Format the server forecast consistently; old plans retain their known date and time. */
 export function forecastFinish(plan: RepairPlan): string { return plan.forecastFinishUtc ?? plan.estimatedFinishUtc; }

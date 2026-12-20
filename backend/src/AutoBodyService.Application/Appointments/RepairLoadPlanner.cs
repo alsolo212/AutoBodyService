@@ -21,6 +21,9 @@ public static class RepairLoadPlanner
             else if (start > today) start = today;
             if (finish < returning) finish = returning;
         }
+        // An early start may later become overdue while its agreed start remains in the future.
+        // Keep the known forecast unchanged; actual occupancy today is accounted for separately.
+        if (status is (AppointmentStatus.InProgress or AppointmentStatus.Paused) && start > finish) start = finish;
         return new(start, finish);
     }
 

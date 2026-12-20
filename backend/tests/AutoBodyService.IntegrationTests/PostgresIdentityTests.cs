@@ -149,6 +149,40 @@ public sealed class PostgresIdentityTests(PostgresIdentityFixture fixture) : IDi
     }
 
     [PostgresFact]
+    public async Task ActualRepairDateMigrationLeavesLegacyFactsUnknownAndProtectsNewDatesOnRollback()
+    {
+        var connection = Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")!;
+        var schema = "actual_repair_migration_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection); await admin.OpenAsync();
+        await using (var create = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", admin)) await create.ExecuteNonQueryAsync();
+        try
+        {
+            var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema };
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(settings.ConnectionString).Options;
+            await using var db = new ApplicationDbContext(options); var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261220135203_RepairTermination");
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "AspNetUsers" ("Id", "Name", "PhoneNormalized", "MustChangePassword", "IsBlocked", "UserName", "NormalizedUserName", "EmailConfirmed", "PhoneNumber", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
+                VALUES ('actual-user', 'Test', '+380000000000', false, false, '+380000000000', '+380000000000', false, '+380000000000', false, false, false, 0);
+                INSERT INTO "Appointments" ("Id", "UserId", "CreatedById", "InspectionStartUtc", "Make", "Model", "ProblemDescription", "Status", "CreatedAtUtc")
+                VALUES ('00000000-0000-0000-0000-000000000081', 'actual-user', 'actual-user', '2030-01-01T00:00:00Z', 'Test', 'Active', 'Issue', 2, '2029-01-01T00:00:00Z'),
+                       ('00000000-0000-0000-0000-000000000082', 'actual-user', 'actual-user', '2030-01-02T00:00:00Z', 'Test', 'Completed', 'Issue', 4, '2029-01-01T00:00:00Z');
+                INSERT INTO "AppointmentStatusEvents" ("Id", "AppointmentId", "FromStatus", "ToStatus", "ActorId", "ChangedAtUtc", "IsCorrection")
+                VALUES ('00000000-0000-0000-0000-000000000083', '00000000-0000-0000-0000-000000000081', 1, 2, 'actual-user', '2029-12-01T00:00:00Z', false);
+                """);
+            await migrator.MigrateAsync();
+            var orders = await db.Appointments.AsNoTracking().ToListAsync();
+            Assert.Equal(2, orders.Count); Assert.All(orders, o => { Assert.Null(o.ActualRepairStartedOn); Assert.Null(o.ActualRepairFinishedOn); });
+            Assert.Equal(1, await db.AppointmentStatusEvents.CountAsync());
+            await db.Database.ExecuteSqlRawAsync("UPDATE \"Appointments\" SET \"ActualRepairStartedOn\" = DATE '2030-01-01' WHERE \"Model\" = 'Active'");
+            var rollback = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync("20261220135203_RepairTermination"));
+            Assert.Contains("actual repair dates exist", rollback.MessageText);
+            Assert.Equal(new DateOnly(2030, 1, 1), (await db.Appointments.AsNoTracking().SingleAsync(o => o.Model == "Active")).ActualRepairStartedOn);
+        }
+        finally { await using var drop = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", admin); await drop.ExecuteNonQueryAsync(); }
+    }
+
+    [PostgresFact]
     public async Task InspectionFactMigrationUsesHistoryWithoutInventingDatesOrReusingChangedSlots()
     {
         var connection = Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")!;

@@ -31,7 +31,8 @@ public sealed class RepairCapacityStore(ApplicationDbContext db, IAdminAuditWrit
         var periods = plans.Select(p =>
         {
             pauses.TryGetValue(p.Id, out var pause);
-            return RepairLoadPlanner.EffectivePeriod(p.Status, new(LocalDate(p.PlannedStartUtc), LocalDate(p.ForecastFinishUtc ?? p.EstimatedFinishUtc)),
+            var finish = p.Status == AppointmentStatus.Scheduled ? p.EstimatedFinishUtc : p.ForecastFinishUtc ?? p.EstimatedFinishUtc;
+            return RepairLoadPlanner.EffectivePeriod(p.Status, new(LocalDate(p.PlannedStartUtc), LocalDate(finish)),
                 today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
         }).ToList();
         // An overdue vehicle still occupies a real workplace today, without changing its forecast.

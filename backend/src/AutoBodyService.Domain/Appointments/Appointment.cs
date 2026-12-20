@@ -157,6 +157,46 @@ public sealed class Appointment
 
     public AppointmentStatus Status { get; private set; }
     public bool RepairTerminated { get; private set; }
+    // Calendar dates of observed events, independent of the agreement and forecast.
+    public DateOnly? ActualRepairStartedOn { get; private set; }
+    public DateOnly? ActualRepairFinishedOn { get; private set; }
+
+    /// <summary>Updates current facts for a recorded transition; its UTC event remains in history.</summary>
+    public void ApplyRepairStatusFacts(AppointmentStatusEvent change, DateOnly localDate)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (change.AppointmentId != Id || change.FromStatus is null || change.ToStatus != Status)
+            throw new ArgumentException("The status event must describe this appointment's current transition.", nameof(change));
+
+        var from = change.FromStatus.Value;
+        if (change.IsCorrection && Status is (AppointmentStatus.AwaitingInspection or AppointmentStatus.Scheduled))
+        {
+            ActualRepairStartedOn = null;
+            ActualRepairFinishedOn = null;
+        }
+        else if (change.IsCorrection && from == AppointmentStatus.Cancelled)
+        {
+            // A restored active stage retains a known start, but the cancellation is no longer its current end.
+            ActualRepairFinishedOn = null;
+        }
+        else if (Status == AppointmentStatus.InProgress && from == AppointmentStatus.Scheduled)
+        {
+            ActualRepairStartedOn = localDate;
+            ActualRepairFinishedOn = null;
+        }
+        else if (change.IsCorrection && Status is (AppointmentStatus.InProgress or AppointmentStatus.Paused))
+        {
+            ActualRepairFinishedOn = null;
+        }
+        else if (Status == AppointmentStatus.AwaitingPayment && from is (AppointmentStatus.InProgress or AppointmentStatus.Paused))
+        {
+            ActualRepairFinishedOn = localDate;
+        }
+        else if (Status == AppointmentStatus.Cancelled && from is (AppointmentStatus.InProgress or AppointmentStatus.Paused))
+        {
+            ActualRepairFinishedOn = localDate;
+        }
+    }
 
     /// <summary>Ends a partially performed repair after its terms and removal are confirmed.</summary>
     public void TerminateRepair(decimal price, bool workplaceReleased, DateTimeOffset nowUtc)

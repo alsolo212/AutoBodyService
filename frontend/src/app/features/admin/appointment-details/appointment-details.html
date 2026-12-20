@@ -82,7 +82,15 @@
 
       <section class="profile-panel" aria-labelledby="plan-heading"><div class="section-heading"><div><h2 id="plan-heading">Вартість і терміни</h2><p>Узгоджуються з клієнтом після огляду.</p></div>
         @if ((!terminal() || canReviseCancelledPlan()) && !editingPlan() && !editingRepairConflict()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="editPlan()">{{ item.repairPlan ? 'Змінити вартість або терміни' : 'Узгодити план' }}</button> }</div>
-        @if (item.repairPlan; as plan) { <dl class="detail-grid"><div><dt>Плановий початок</dt><dd><time [attr.datetime]="plan.plannedStartUtc">{{ plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : format(plan.plannedStartUtc) }}</time></dd></div><div><dt>Орієнтовне завершення</dt><dd><time [attr.datetime]="forecastFinish(plan)">{{ formatForecast(plan) }}</time></dd></div><div class="full"><dt>Вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div></dl> }
+        @if (item.repairPlan; as plan) {
+          <dl class="detail-grid">
+            <div><dt>Плановий початок</dt><dd><time [attr.datetime]="plan.plannedStartUtc">{{ plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : format(plan.plannedStartUtc) }}</time></dd></div>
+            <div><dt>Орієнтовне завершення</dt><dd><time [attr.datetime]="forecastFinish(plan)">{{ formatForecast(plan) }}</time></dd></div>
+            @if (showActualRepairStart(item)) { <div><dt>Фактичний початок</dt><dd>@if (item.actualRepairStartedOn; as date) { <time [attr.datetime]="date">{{ calendarDate(date) }}</time> } @else { Дата невідома }</dd></div> }
+            @if (showActualRepairFinish(item)) { <div><dt>Фактичне завершення</dt><dd>@if (item.actualRepairFinishedOn; as date) { <time [attr.datetime]="date">{{ calendarDate(date) }}</time> } @else { Дата невідома }</dd></div> }
+            <div class="full"><dt>Вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
+          </dl>
+        }
         @else { <p>Вартість і терміни ще не узгоджено.</p> }
         @if (editingRepairConflict() && item.status === 'Scheduled' && item.dateConflict) {
           <form class="profile-form" [formGroup]="repairMoveForm" (ngSubmit)="saveRepairReschedule()" novalidate>

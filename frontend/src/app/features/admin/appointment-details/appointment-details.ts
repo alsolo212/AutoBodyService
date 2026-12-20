@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, Subject, catchError, debounceTime, finalize, of, switchMap, tap } from 'rxjs';
-import { AppointmentStatus, forecastFinish, formatForecast, price, statusLabel } from '../../appointments/appointments-api';
+import { AppointmentStatus, forecastFinish, formatForecast, price, showActualRepairFinish, showActualRepairStart, statusLabel } from '../../appointments/appointments-api';
 import { AdminAppointment, AdminAppointmentApi, ContactReason, TransitionChange } from './admin-appointment-api';
 import { decimalLiteral } from '../../../shared/money/money';
 import { kyivInput, kyivLocalToUtc, kyivOffsets, kyivWithOffset } from './kyiv-date';
@@ -137,6 +137,8 @@ export class AppointmentDetailsAdmin {
   });
   readonly format = kyivWithOffset;
   readonly kyivDate = kyivDate;
+  readonly showActualRepairStart = showActualRepairStart;
+  readonly showActualRepairFinish = showActualRepairFinish;
   readonly forecastFinish = forecastFinish;
   readonly formatForecast = formatForecast;
   readonly calendarDate = calendarDate;

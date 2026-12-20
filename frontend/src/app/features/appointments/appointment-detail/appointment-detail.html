@@ -23,6 +23,8 @@
         <dl class="detail-grid">
           <div><dt>Плановий початок</dt><dd><time [attr.datetime]="plan.plannedStartUtc">{{ plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : kyivTime(plan.plannedStartUtc, true) }}</time></dd></div>
           <div><dt>Орієнтовне завершення</dt><dd><time [attr.datetime]="forecastFinish(plan)">{{ formatForecast(plan) }}</time></dd></div>
+          @if (showActualRepairStart(item)) { <div><dt>Фактичний початок</dt><dd>@if (item.actualRepairStartedOn; as date) { <time [attr.datetime]="date">{{ calendarDate(date) }}</time> } @else { Дата невідома }</dd></div> }
+          @if (showActualRepairFinish(item)) { <div><dt>Фактичне завершення</dt><dd>@if (item.actualRepairFinishedOn; as date) { <time [attr.datetime]="date">{{ calendarDate(date) }}</time> } @else { Дата невідома }</dd></div> }
           @if (item.status === 'Paused' && item.pauseExpectedReturn) { <div><dt>Орієнтовне відновлення</dt><dd>{{ calendarDate(item.pauseExpectedReturn) }}</dd></div> }
           <div class="full"><dt>Узгоджена вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
         </dl>

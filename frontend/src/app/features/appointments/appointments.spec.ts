@@ -184,6 +184,27 @@ describe('personal appointments pages', () => {
     expect(root.querySelector('#customer-history-heading + .history')?.textContent).toContain('Очікує огляду');
     expect(root.textContent).not.toContain('ВНУТРІШНЄ');
   });
+  it('shows actual dates to the owner and unknown for a legacy start', () => {
+    const fixture = TestBed.createComponent(AppointmentDetail); fixture.detectChanges();
+    http.expectOne('/api/appointments/my').flush([]);
+    http.expectOne('/api/appointments/my/one').flush({ ...detail, status: 'Completed', actualRepairStartedOn: null, actualRepairFinishedOn: '2026-12-20' }); fixture.detectChanges();
+    const section = fixture.nativeElement.querySelector('section[aria-labelledby="customer-plan-heading"]') as HTMLElement;
+    expect(section.textContent).toContain('Фактичний початок'); expect(section.textContent).toContain('Дата невідома');
+    expect(section.textContent).toContain('Фактичне завершення'); expect(section.textContent).toContain('20.12.2026');
+  });
+  it('does not invent repair facts for cancellation before work and marks legacy active cancellation unknown', () => {
+    const fixture = TestBed.createComponent(AppointmentDetail); fixture.detectChanges();
+    http.expectOne('/api/appointments/my').flush([]);
+    const cancelled = { ...detail, status: 'Cancelled', actualRepairStartedOn: null, actualRepairFinishedOn: null };
+    http.expectOne('/api/appointments/my/one').flush({ ...cancelled, history: [{ fromStatus: 'Paused', toStatus: 'Cancelled', changedAtUtc: '2026-11-01T08:00:00Z' }, { fromStatus: 'Scheduled', toStatus: 'Cancelled', changedAtUtc: '2026-12-01T08:00:00Z' }] }); fixture.detectChanges();
+    let section = fixture.nativeElement.querySelector('section[aria-labelledby="customer-plan-heading"]') as HTMLElement;
+    expect(section.textContent).not.toContain('Фактичний початок');
+    fixture.componentInstance.reload();
+    http.expectOne('/api/appointments/my/one').flush({ ...cancelled, history: [{ fromStatus: 'Paused', toStatus: 'Cancelled', changedAtUtc: '2026-12-01T08:00:00Z' }] }); fixture.detectChanges();
+    section = fixture.nativeElement.querySelector('section[aria-labelledby="customer-plan-heading"]') as HTMLElement;
+    expect(section.textContent).toContain('Фактичний початок'); expect(section.textContent).toContain('Фактичне завершення');
+    expect(section.textContent?.match(/Дата невідома/g)).toHaveLength(2);
+  });
   it('shows the owner the reason and amounts for a repair price change', () => {
     const fixture = TestBed.createComponent(AppointmentDetail); fixture.detectChanges();
     http.expectOne('/api/appointments/my').flush([]);

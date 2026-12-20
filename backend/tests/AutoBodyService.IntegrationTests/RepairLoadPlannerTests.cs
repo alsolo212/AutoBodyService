@@ -26,6 +26,15 @@ public sealed class RepairLoadPlannerTests
     }
 
     [Fact]
+    public void EarlyStartedOverdueRepairKeepsAValidPastPeriodWithoutInventingForecast()
+    {
+        var forecast = Start.AddDays(-3);
+        var period = RepairLoadPlanner.EffectivePeriod(AppointmentStatus.InProgress, new(Start.AddDays(4), forecast), Start, null, false);
+        Assert.Equal(new RepairPeriod(forecast, forecast), period);
+        Assert.True(RepairAvailability.Fits(new(Start, Start), [period], 1));
+    }
+
+    [Fact]
     public void DelayUsesAllWorkplacesAndFlagsOnlyDisplacedScheduledOrders()
     {
         var delayed = Load(1, AppointmentStatus.InProgress, 0, 6);

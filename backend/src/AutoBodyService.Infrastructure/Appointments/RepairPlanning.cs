@@ -35,7 +35,7 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
             var forecast = RepairCapacityStore.LocalDate(r.ForecastFinishUtc ?? r.EstimatedFinishUtc);
             var finish = r.Status == AppointmentStatus.Scheduled ? RepairCapacityStore.LocalDate(r.EstimatedFinishUtc) : forecast;
             pauseByOrder.TryGetValue(r.Id, out var pause);
-            var effective = RepairLoadPlanner.EffectivePeriod(r.Status, new(start, forecast), today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
+            var effective = RepairLoadPlanner.EffectivePeriod(r.Status, new(start, finish), today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
             return new Row(r.Id, r.Status, r.Version, r.CreatedAtUtc, r.Name, r.Phone, r.Make, r.Model, start, finish, effective);
         }).ToArray();
         return new(today, capacity, settings.PauseBufferDays, rows, pauses);
