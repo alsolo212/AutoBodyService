@@ -497,7 +497,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             var restored = await Details(actor, id);
             Assert.Equal("InProgress", restored.GetProperty("status").GetString());
             Assert.Equal(performedOn.ToString("yyyy-MM-dd"), restored.GetProperty("inspectionPerformedOn").GetString());
-            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version = restored.GetProperty("version").GetUInt32(), reason = "Parts", durationDays = 2, workplaceReleased = false })).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version = restored.GetProperty("version").GetUInt32(), reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(2), workplaceReleased = false })).StatusCode);
             var paused = await Details(actor, id); var expectedReturn = paused.GetProperty("activePause").GetProperty("expectedReturn").GetString();
             Assert.Equal(HttpStatusCode.NoContent, (await Cancel(actor, id, paused.GetProperty("version").GetUInt32())).StatusCode);
             var restorePause = new { version = await Version(actor, id), target = "Paused", reason = "Mistake", confirmed = true };
@@ -529,7 +529,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces; capacity.Workplaces = 1000; await db.SaveChangesAsync();
         try
         {
-            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version = await Version(actor, id), reason = "Parts", durationDays = 10, workplaceReleased = true })).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version = await Version(actor, id), reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(10), workplaceReleased = true })).StatusCode);
             var paused = await Details(actor, id); var original = paused.GetProperty("activePause").GetProperty("expectedReturn").GetString();
             Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/resume", new { version = paused.GetProperty("version").GetUInt32() })).StatusCode);
             var correction = new { version = await Version(actor, id), target = "Paused", reason = "Resumed by mistake", confirmed = true };
@@ -592,7 +592,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var id = await Add(owner.Id, AppointmentStatus.InProgress);
         using var customer = await Login(owner.Phone); using var actor = await Login(admin.Phone); using var anonymous = Client();
         var version = await Version(actor, id);
-        var pause = new { version, reason = "Parts", durationDays = 10, workplaceReleased = true };
+        var pause = new { version, reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(10), workplaceReleased = true };
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/admin/repair-planning")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.GetAsync("/api/admin/repair-planning")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.PutAsJsonAsync("/api/admin/repair-planning/pause-buffer", new { days = 2 })).StatusCode);
@@ -620,9 +620,9 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             var before = await db.Appointments.CountAsync(a => a.Status == AppointmentStatus.InProgress) +
                 await db.RepairPauses.CountAsync(p => p.EndedAtUtc == null && !p.WorkplaceReleased);
             var version = await Version(actor, id);
-            var denied = await customer.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", durationDays = 10, workplaceReleased = released });
+            var denied = await customer.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(10), workplaceReleased = released });
             Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
-            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", durationDays = 10, workplaceReleased = released })).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(10), workplaceReleased = released })).StatusCode);
             var detail = await Details(actor, id); Assert.Equal("Paused", detail.GetProperty("status").GetString());
             var pause = detail.GetProperty("activePause"); Assert.Equal("Parts", pause.GetProperty("reason").GetString());
             Assert.Equal(released, pause.GetProperty("workplaceReleased").GetBoolean());
@@ -643,7 +643,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var id = await Add(owner.Id, AppointmentStatus.InProgress);
         using var actor = await Login(admin.Phone);
         var version = await Version(actor, id);
-        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", durationDays = 3, workplaceReleased = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(3), workplaceReleased = false })).StatusCode);
         var paused = await Details(actor, id);
         var expectedReturn = DateOnly.Parse(paused.GetProperty("activePause").GetProperty("expectedReturn").GetString()!).AddDays(1);
         version = paused.GetProperty("version").GetUInt32();
@@ -724,7 +724,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var owner = await User("User"); var admin = await User("Admin"); var secondAdmin = await User("SuperAdmin");
         var pausedId = await Add(owner.Id, AppointmentStatus.InProgress); var candidateId = await Add(owner.Id, AppointmentStatus.Scheduled);
         using var first = await Login(admin.Phone); using var second = await Login(secondAdmin.Phone);
-        Assert.Equal(HttpStatusCode.NoContent, (await first.PostAsJsonAsync(Url(pausedId) + "/pause", new { version = await Version(first, pausedId), reason = "Parts", durationDays = 10, workplaceReleased = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await first.PostAsJsonAsync(Url(pausedId) + "/pause", new { version = await Version(first, pausedId), reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(10), workplaceReleased = true })).StatusCode);
         await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces;
         capacity.Workplaces = await db.Appointments.CountAsync(a => a.Status == AppointmentStatus.InProgress) +
@@ -794,7 +794,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         Assert.Equal("Scheduled", detail.GetProperty("status").GetString());
         Assert.True(detail.GetProperty("repairPlan").GetProperty("calendarDatesOnly").GetBoolean());
         var finish = detail.GetProperty("repairPlan").GetProperty("estimatedFinishUtc").GetDateTimeOffset();
-        Assert.Equal(today.AddYears(1).AddDays(10), DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(finish, zone).DateTime));
+        Assert.Equal(today.AddYears(1).AddDays(9), DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(finish, zone).DateTime));
         var initialStart = detail.GetProperty("repairPlan").GetProperty("plannedStartUtc").GetDateTimeOffset();
         var correction = new { version = detail.GetProperty("version").GetUInt32(), price = 10m, plannedStartUtc = initialStart.AddDays(2), estimatedFinishUtc = finish.AddDays(2), inspectionPerformed = true, customerAgreed = true };
         Assert.Equal(HttpStatusCode.BadRequest, (await actor.PutAsJsonAsync(Url(id) + "/repair-plan", correction)).StatusCode);
@@ -1089,7 +1089,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             Assert.Contains((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");
             Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/manual-contact", new { version = await Version(actor, id), reason = "Agreement", customerName = "Guest test", customerPhone = "+380000000001" })).StatusCode);
             Assert.DoesNotContain((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");
-            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version = await Version(actor, id), reason = "Parts", durationDays = 3, workplaceReleased = false })).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version = await Version(actor, id), reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(3), workplaceReleased = false })).StatusCode);
             Assert.Contains((await Dashboard()).GetProperty("contactTasks").EnumerateArray(), x => x.GetProperty("appointmentId").GetGuid() == id && x.GetProperty("reason").GetString() == "Agreement");
             var paused = await Details(actor, id);
             var expectedReturn = DateOnly.Parse(paused.GetProperty("activePause").GetProperty("expectedReturn").GetString()!).AddDays(1);
@@ -1311,7 +1311,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             if (paused)
             {
                 version = await Version(actor, id);
-                Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", durationDays = 10, workplaceReleased = false, remainingWorkDays = 2 })).StatusCode);
+                Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", new { version, reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(10), workplaceReleased = false, remainingWorkDays = 2 })).StatusCode);
                 Assert.Equal(HttpStatusCode.Conflict, (await Transition(actor, id, await Version(actor, id), "AwaitingPayment")).StatusCode);
             }
             version = await Version(actor, id);

@@ -36,7 +36,7 @@ export class ManualContactDialog {
   duration(item: AdminAppointment) {
     if (!item.repairPlan) return null;
     const start = kyivDateKey(item.repairPlan.plannedStartUtc), end = kyivDateKey(item.repairPlan.estimatedFinishUtc);
-    return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000);
+    return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1;
   }
   lastConflictContact(item: AdminAppointment) { return item.manualContacts.find(contact => contact.reason === 'RepairDateConflict'); }
   readonly kyivWithOffset = kyivWithOffset;

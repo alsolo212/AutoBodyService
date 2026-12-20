@@ -45,6 +45,16 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
     private static RepairPlanningOrder Map(Row row, DateOnly? alternative = null) =>
         new(row.Id, row.Name, row.Phone, row.Make, row.Model, row.Start, row.Finish, alternative, row.Version, row.Status);
 
+    private static RepairPeriod[] Reservations(State state, IEnumerable<Row> rows)
+    {
+        var selected = rows.ToArray();
+        var overdueHeld = selected.Where(r => r.Effective.Finish < state.Today &&
+            (r.Status == AppointmentStatus.InProgress || r.Status == AppointmentStatus.Paused &&
+                state.Pauses.Any(p => p.AppointmentId == r.Id && !p.WorkplaceReleased)))
+            .Select(_ => new RepairPeriod(state.Today, state.Today));
+        return selected.Select(r => r.Effective).Concat(overdueHeld).ToArray();
+    }
+
     private static IReadOnlyList<RepairPlanningOrder> Conflicts(State state)
     {
         if (state.Capacity is not int capacity) return [];
@@ -52,10 +62,10 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
         var conflictIds = RepairLoadPlanner.Conflicts(loads, capacity);
         return state.Rows.Where(r => conflictIds.Contains(r.Id)).Select(r =>
         {
-            var duration = r.Finish.DayNumber - r.Start.DayNumber;
+            var duration = new RepairPeriod(r.Start, r.Finish).Days;
             var earliest = r.Start > state.Today ? r.Start : state.Today;
-            var others = state.Rows.Where(x => x.Id != r.Id && (x.Status != AppointmentStatus.Scheduled || !conflictIds.Contains(x.Id))).Select(x => x.Effective).ToArray();
-            var alternative = RepairAvailability.Nearest(earliest, state.Today.AddYears(1), duration, others, capacity, allowSameDay: true);
+            var others = Reservations(state, state.Rows.Where(x => x.Id != r.Id && (x.Status != AppointmentStatus.Scheduled || !conflictIds.Contains(x.Id))));
+            var alternative = RepairAvailability.Nearest(earliest, RepairPeriod.LatestStart(state.Today), duration, others, capacity, RepairPeriod.LastSupportedDate);
             return Map(r, alternative);
         }).ToArray();
     }
@@ -68,16 +78,16 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
         if (row is null) return null;
         var conflictIds = RepairLoadPlanner.Conflicts(state.Rows.Select(ToLoad).ToArray(), capacity);
         if (!conflictIds.Contains(id)) return null;
-        var duration = row.Finish.DayNumber - row.Start.DayNumber;
-        if (duration < 0) return null;
-        var reservations = state.Rows.Where(r => r.Id != id && (r.Status != AppointmentStatus.Scheduled || !conflictIds.Contains(r.Id))).Select(r => r.Effective).ToArray();
-        var latest = state.Today.AddYears(1);
+        var duration = new RepairPeriod(row.Start, row.Finish).Days;
+        if (duration <= 0) return null;
+        var reservations = Reservations(state, state.Rows.Where(r => r.Id != id && (r.Status != AppointmentStatus.Scheduled || !conflictIds.Contains(r.Id))));
+        var latest = RepairPeriod.LatestStart(state.Today);
         var earliest = row.Start > state.Today ? row.Start : state.Today;
-        var nearest = RepairAvailability.Nearest(earliest, latest, duration, reservations, capacity, allowSameDay: true);
+        var nearest = RepairAvailability.Nearest(earliest, latest, duration, reservations, capacity, RepairPeriod.LastSupportedDate);
         DateOnly? finish = null;
         if (start is { } proposed && proposed.Year is >= 2 and <= 9998 && proposed >= state.Today && proposed <= latest &&
-            (long)proposed.DayNumber + duration <= new DateOnly(9998, 12, 31).DayNumber)
-            finish = proposed.AddDays(duration);
+            RepairPeriod.TryCreate(proposed, duration, out var proposedPeriod) && proposedPeriod.Finish.Year <= 9998)
+            finish = proposedPeriod.Finish;
         var fits = start is { } selected && finish is { } end && RepairAvailability.Fits(new(selected, end), reservations, capacity);
         return new(id, row.Version, row.Start, row.Finish, duration, nearest, start, finish, fits);
     }
@@ -118,14 +128,14 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
             .Concat(actualToday).Concat(ordinary ? pauseWindows : []).ToArray();
         DateOnly? Find(Row row, bool ordinary, DateOnly latest)
         {
-            var duration = row.Finish.DayNumber - row.Start.DayNumber;
+            var duration = new RepairPeriod(row.Start, row.Finish).Days;
             if (duration <= 0 || latest < state.Today) return null;
-            return RepairAvailability.Nearest(state.Today, latest, duration, Reservations(row, ordinary), capacity);
+            return RepairAvailability.Nearest(state.Today, latest, duration, Reservations(row, ordinary), capacity, RepairPeriod.LastSupportedDate);
         }
         RepairPlanningOrder? early = null;
         foreach (var row in scheduled)
         {
-            var latest = row.Start.AddDays(-1) < state.Today.AddYears(1) ? row.Start.AddDays(-1) : state.Today.AddYears(1);
+            var latest = row.Start.AddDays(-1) < RepairPeriod.LatestStart(state.Today) ? row.Start.AddDays(-1) : RepairPeriod.LatestStart(state.Today);
             var start = Find(row, true, latest);
             if (start is null) continue;
             early = Map(row, start); break;
@@ -139,12 +149,12 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
             foreach (var row in scheduled)
             {
                 if (used.Contains(row.Id) || declines.Contains((pause.Id, row.Id))) continue;
-                var duration = row.Finish.DayNumber - row.Start.DayNumber;
-                var latestNumber = Math.Min(state.Today.AddYears(1).DayNumber, Math.Min(row.Start.DayNumber - 1, pause.ExpectedReturn.DayNumber - Math.Max(1, state.BufferDays) - duration));
+                var duration = new RepairPeriod(row.Start, row.Finish).Days;
+                var latestNumber = Math.Min(RepairPeriod.LatestStart(state.Today).DayNumber, Math.Min(row.Start.DayNumber - 1, pause.ExpectedReturn.DayNumber - Math.Max(1, state.BufferDays) - duration + 1));
                 if (duration <= 0 || latestNumber < state.Today.DayNumber) continue;
                 var start = Find(row, false, DateOnly.FromDayNumber(latestNumber));
                 if (start is null) continue;
-                var period = new RepairPeriod(start.Value, start.Value.AddDays(duration));
+                var period = new RepairPeriod(start.Value, start.Value.AddDays(duration - 1));
                 // A temporary offer must actually need a released pause place at this date.
                 if (RepairAvailability.Fits(period, Reservations(row, true), capacity)) continue;
                 selected = Map(row, start); used.Add(row.Id); break;

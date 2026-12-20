@@ -114,7 +114,7 @@ public sealed class EmployeeAssignmentPostgresTests(PostgresIdentityFixture fixt
         ? client.PostAsJsonAsync($"/api/admin/appointments/{id}/cancel", new { version, confirmed = true, reason = "Test", workplaceReleased = true })
         : client.PostAsJsonAsync($"/api/admin/appointments/{id}/transition", new { version, target = "AwaitingPayment" });
     private static Task<HttpResponseMessage> Pause(HttpClient client, Guid id, uint version, bool released = false) =>
-        client.PostAsJsonAsync($"/api/admin/appointments/{id}/pause", new { version, reason = "Parts", durationDays = 3, workplaceReleased = released });
+        client.PostAsJsonAsync($"/api/admin/appointments/{id}/pause", new { version, reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(3), workplaceReleased = released });
     private static Task<HttpResponseMessage> Resume(HttpClient client, Guid id, uint version) =>
         client.PostAsJsonAsync($"/api/admin/appointments/{id}/resume", new { version });
 

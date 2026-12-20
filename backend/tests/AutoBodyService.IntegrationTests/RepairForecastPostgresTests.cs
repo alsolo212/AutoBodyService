@@ -61,7 +61,7 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
             before = await new RepairCapacityStore(db, scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>(), clock).OverviewAsync(Date(18), default);
         }
         var version = await VersionAsync(id);
-        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 2, true), default), clock));
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 2, true, ExpectedReturn: Date(20)), default), clock));
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -69,7 +69,7 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
             var pause = await db.RepairPauses.SingleAsync(p => p.AppointmentId == id);
             Assert.Equal(Date(20), RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc));
             Assert.Equal(Date(22), RepairCapacityStore.LocalDate(plan.ForecastFinishUtc!.Value));
-            Assert.Equal(2, pause.RemainingWorkDays);
+            Assert.Equal(3, pause.RemainingWorkDays);
             Assert.Equal(Date(20), pause.ExpectedReturn);
             var capacity = new RepairCapacityStore(db, scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>(), clock);
             var after = await capacity.OverviewAsync(Date(20), default);
@@ -99,12 +99,12 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
             var db = countScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             occupiedBefore = (await new RepairCapacityStore(db, countScope.ServiceProvider.GetRequiredService<IAdminAuditWriter>(), clock).OverviewAsync(Date(19), default)).InProgress;
         }
-        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("More parts", 2, false), default), clock));
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("More parts", 2, false, ExpectedReturn: Date(21)), default), clock));
         await using var verifyScope = fixture.Factory.Services.CreateAsyncScope();
         var verify = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var pauses = await verify.RepairPauses.Where(p => p.AppointmentId == id).OrderBy(p => p.StartedAtUtc).ToListAsync();
         Assert.Equal(2, pauses.Count); Assert.NotNull(pauses[0].EndedAtUtc); Assert.Null(pauses[1].EndedAtUtc);
-        Assert.Equal(4, pauses[1].RemainingWorkDays);
+        Assert.Equal(5, pauses[1].RemainingWorkDays);
         var current = await verify.Set<RepairPlan>().SingleAsync(p => p.AppointmentId == id);
         Assert.Equal(Date(25), RepairCapacityStore.LocalDate(current.ForecastFinishUtc!.Value));
         var occupiedAfter = (await new RepairCapacityStore(verify, verifyScope.ServiceProvider.GetRequiredService<IAdminAuditWriter>(), clock).OverviewAsync(Date(19), default)).InProgress;
@@ -135,8 +135,8 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
             Assert.Equal(Date(17), RepairCapacityStore.LocalDate(details.RepairPlan!.ForecastFinishUtc!.Value));
         }
         var version = await VersionAsync(id);
-        Assert.Equal(AdminAppointmentResult.Invalid, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 2, true), default), clock));
-        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 2, true, 2), default), clock));
+        Assert.Equal(AdminAppointmentResult.Invalid, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 2, true, ExpectedReturn: Date(20)), default), clock));
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 2, true, 2, Date(20)), default), clock));
         clock.SetUtcNow(December18.AddDays(3));
         version = await VersionAsync(id);
         Assert.Equal(AdminAppointmentResult.Conflict, await RunAsync(c => c.ResumeAsync(id, version, actor, default), clock));
@@ -146,6 +146,87 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
         var plan = await verify.Set<RepairPlan>().SingleAsync(p => p.AppointmentId == id);
         Assert.Equal(Date(17), RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc));
         Assert.Equal(Date(23), RepairCapacityStore.LocalDate(plan.ForecastFinishUtc!.Value));
+    }
+
+    [PostgresFact]
+    public async Task LegacyPauseUsesSavedForecastWithoutRewritingHistoryOrAgreement()
+    {
+        var clock = new FakeTimeProvider(December18);
+        var (id, actor) = await CreateAsync(Date(20));
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var order = await db.Appointments.Include(a => a.RepairPlan).SingleAsync(a => a.Id == id);
+            order.PauseRepair(); order.RepairPlan!.SetForecast(Midnight(Date(22)));
+            var legacy = new RepairPause(id, "Parts", 2, true, Date(18), actor, December18);
+            legacy.SetRemainingWorkDays(2); db.RepairPauses.Add(legacy); await db.SaveChangesAsync();
+            var audit = scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>();
+            var details = await new AppointmentQueries(db, new RepairPlanning(db, audit, clock), scope.ServiceProvider.GetRequiredService<IInspectionCalendarService>(), clock).GetForAdminAsync(id, default);
+            Assert.Equal(3, details!.ActivePause!.RemainingWorkDays);
+            Assert.Equal(2, (await db.RepairPauses.AsNoTracking().SingleAsync(p => p.AppointmentId == id)).RemainingWorkDays);
+        }
+        var version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.ChangePauseReturnAsync(id, version, actor, Date(21), default), clock));
+        await using var verifyScope = fixture.Factory.Services.CreateAsyncScope();
+        var plan = await verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == id);
+        Assert.Equal(Date(20), RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc));
+        Assert.Equal(Date(23), RepairCapacityStore.LocalDate(plan.ForecastFinishUtc!.Value));
+    }
+
+    [PostgresFact]
+    public async Task FiveDayPreviewAndBookingOccupyDecember21Through25()
+    {
+        var clock = new FakeTimeProvider(December18);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var phone = "+380" + Random.Shared.Next(100_000_000, 999_999_999);
+        var actor = new ApplicationUser { Id = Guid.NewGuid().ToString(), UserName = phone, Name = "Calendar test", PhoneNumber = phone, PhoneNormalized = phone };
+        db.Users.Add(actor);
+        var order = new Appointment(Guid.NewGuid(), actor.Id, December18.AddDays(-20).AddTicks(Random.Shared.Next(1, 10000000)), null, "Test", "Car", "Issue", December18.AddDays(-30));
+        db.Appointments.Add(order); await db.SaveChangesAsync();
+        var setting = await db.RepairCapacity.SingleAsync(); var previous = setting.Workplaces;
+        var capacity = new RepairCapacityStore(db, scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>(), clock);
+        var before = await capacity.OverviewAsync(Date(21), default);
+        setting.Workplaces = before.Days.Max(d => d.Reserved) + 1; await db.SaveChangesAsync();
+        try
+        {
+            var preview = await capacity.PreviewAsync(Date(21), 5, default);
+            Assert.NotNull(preview); Assert.Equal(Date(25), preview.Finish); Assert.True(preview.Fits);
+            var version = await VersionAsync(order.Id);
+            Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.ScheduleAsync(order.Id, version, actor.Id, new(Date(21), 5, 100, true), default), clock));
+            var stored = await db.Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == order.Id);
+            Assert.Equal(Date(21), RepairCapacityStore.LocalDate(stored.PlannedStartUtc));
+            Assert.Equal(Date(25), RepairCapacityStore.LocalDate(stored.EstimatedFinishUtc));
+            var after = await capacity.OverviewAsync(Date(21), default);
+            foreach (var day in Enumerable.Range(21, 5))
+                Assert.Equal(before.Days.Single(d => d.Date == Date(day)).Reserved + 1, after.Days.Single(d => d.Date == Date(day)).Reserved);
+            Assert.Equal(before.Days.Single(d => d.Date == Date(26)).Reserved, after.Days.Single(d => d.Date == Date(26)).Reserved);
+        }
+        finally { setting.Workplaces = previous; await db.SaveChangesAsync(); }
+    }
+
+    [PostgresFact]
+    public async Task PauseReturnIncludesFirstDayAndRequiresExplicitReturn()
+    {
+        foreach (var (days, expectedFinish) in new[] { (1, Date(20)), (2, Date(21)) })
+        {
+            var clock = new FakeTimeProvider(December18);
+            var (id, actor) = await CreateAsync(Date(20));
+            var version = await VersionAsync(id);
+            Assert.Equal(AdminAppointmentResult.Invalid, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 2, true, days), default), clock));
+            Assert.Equal(AdminAppointmentResult.Invalid, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 2, true, 0, Date(20)), default), clock));
+            Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 2, true, days, Date(20)), default), clock));
+            await using var scope = fixture.Factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var plan = await db.Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == id);
+            Assert.Equal(Date(20), RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc));
+            Assert.Equal(expectedFinish, RepairCapacityStore.LocalDate(plan.ForecastFinishUtc!.Value));
+            clock.SetUtcNow(December18.AddDays(2));
+            version = await VersionAsync(id);
+            Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.ResumeAsync(id, version, actor, default), clock));
+            var resumed = await db.Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == id);
+            Assert.Equal(expectedFinish, RepairCapacityStore.LocalDate(resumed.ForecastFinishUtc!.Value));
+        }
     }
 
     [PostgresFact]
@@ -186,6 +267,8 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
         {
             var overview = await new RepairPlanning(db, audit, clock).OverviewAsync(default);
             Assert.DoesNotContain(overview.Conflicts, x => x.Id == next.Id);
+            var preview = await new RepairCapacityStore(db, audit, clock).PreviewAsync(Date(18), 1, default);
+            Assert.NotNull(preview); Assert.False(preview.Fits);
             var nextVersion = await VersionAsync(next.Id);
             var start = new TransitionCommand(AppointmentStatus.InProgress, false, false, false, "TEST-01");
             Assert.Equal(AdminAppointmentResult.Conflict, await RunAsync(c => c.TransitionAsync(next.Id, nextVersion, next.Actor, start, default), clock));
@@ -207,7 +290,7 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
         foreach (var item in new[] { first, second })
         {
             var version = await VersionAsync(item.Id);
-            Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(item.Id, version, item.Actor, new("Parts", 2, true), default), clock));
+            Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(item.Id, version, item.Actor, new("Parts", 2, true, ExpectedReturn: Date(20)), default), clock));
         }
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();

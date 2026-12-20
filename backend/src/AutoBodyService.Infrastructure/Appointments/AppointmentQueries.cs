@@ -104,8 +104,10 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
                 e.NewStartUtc, e.NewFinishUtc, e.NewCalendarDatesOnly, actor.Name, e.ChangedAtUtc)).ToListAsync(cancellationToken);
         var today = RepairCapacityStore.LocalDate((clock ?? TimeProvider.System).GetUtcNow());
         var finish = row.Plan is null ? (DateOnly?)null : RepairCapacityStore.LocalDate(row.Plan.ForecastFinishUtc ?? row.Plan.EstimatedFinishUtc);
+        if (pause is not null && finish is { } pausedFinish)
+            pause = pause with { RemainingWorkDays = Math.Max(1, pausedFinish.DayNumber - pause.ExpectedReturn.DayNumber + 1) };
         var overdue = row.Status == AppointmentStatus.InProgress && finish < today;
-        var remaining = row.Status == AppointmentStatus.InProgress && finish >= today ? finish.Value.DayNumber - today.DayNumber : (int?)null;
+        var remaining = row.Status == AppointmentStatus.InProgress && finish >= today ? finish.Value.DayNumber - today.DayNumber + 1 : (int?)null;
         return new AdminAppointmentDetails(row.Id, row.Vin, row.Make, row.Model, row.ProblemDescription, row.InspectionStartUtc,
             row.Status, row.CustomerName, row.CustomerPhone, history, row.Plan, participants, row.Version,
             row.Status == AppointmentStatus.Completed ? payment.FirstOrDefault() : null, contacts, assignments, pause, conflict is not null, conflict?.AlternativeStart, pauseHistory,

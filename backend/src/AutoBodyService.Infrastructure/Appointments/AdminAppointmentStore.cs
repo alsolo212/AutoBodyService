@@ -79,7 +79,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
                     var plan = appointment.RepairPlan!;
                     var start = RepairCapacityStore.LocalDate(plan.PlannedStartUtc);
                     if (RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc) < today ||
-                        (appointment.Status == AppointmentStatus.Scheduled && (start < today || start > today.AddYears(1))))
+                        (appointment.Status == AppointmentStatus.Scheduled && (start < today || start > RepairPeriod.LatestStart(today))))
                         return AdminAppointmentResult.Conflict;
                 }
             }
@@ -130,27 +130,32 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         DateOnly? oldReturn = null;
         DateOnly? newReturn = null;
         Guid? forecastPauseId = null;
+        // Derive the active remainder from the stored dates: pre-change pauses stored an offset,
+        // while new pauses store an inclusive count. This preserves both without rewriting history.
+        var activeRemaining = activePause is not null && currentPlan is not null
+            ? Math.Max(1, RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc).DayNumber - activePause.ExpectedReturn.DayNumber + 1)
+            : 0;
         if (mutation.Pause is { } newPause && currentPlan is not null)
         {
             var finish = RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc);
-            var remaining = mutation.RemainingWorkDays ?? (finish >= todayForForecast ? finish.DayNumber - todayForForecast.DayNumber : -1);
-            if (remaining < 0 || newPause.ExpectedReturn.Year is < 2 or > 9998 ||
-                (long)newPause.ExpectedReturn.DayNumber + remaining > new DateOnly(9998, 12, 31).DayNumber) return AdminAppointmentResult.Invalid;
+            var remaining = mutation.RemainingWorkDays ?? (finish >= todayForForecast ? finish.DayNumber - todayForForecast.DayNumber + 1 : -1);
+            if (remaining < 1 || newPause.ExpectedReturn.Year is < 2 or > 9998 ||
+                (long)newPause.ExpectedReturn.DayNumber + remaining - 1 > new DateOnly(9998, 12, 31).DayNumber) return AdminAppointmentResult.Invalid;
             newPause.SetRemainingWorkDays(remaining);
-            currentPlan.SetForecast(RepairCapacityStore.MidnightUtc(newPause.ExpectedReturn.AddDays(remaining)));
+            currentPlan.SetForecast(RepairCapacityStore.MidnightUtc(newPause.ExpectedReturn.AddDays(remaining - 1)));
             forecastPauseId = newPause.Id;
             newReturn = newPause.ExpectedReturn;
         }
         if (mutation.PauseReturn is { } returnDate && activePause is not null && currentPlan is not null)
         {
-            var remaining = activePause.RemainingWorkDays ?? Math.Max(0, RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc).DayNumber - activePause.ExpectedReturn.DayNumber);
+            var remaining = activeRemaining;
             if (returnDate.Year is < 2 or > 9998 || returnDate <= activePause.StartedOn || returnDate < todayForForecast ||
-                (long)returnDate.DayNumber + remaining > new DateOnly(9998, 12, 31).DayNumber) return AdminAppointmentResult.Invalid;
+                (long)returnDate.DayNumber + remaining - 1 > new DateOnly(9998, 12, 31).DayNumber) return AdminAppointmentResult.Invalid;
             oldReturn = activePause.ExpectedReturn; newReturn = returnDate; forecastPauseId = activePause.Id;
             db.Entry(appointment).Property(a => a.Status).IsModified = true;
             activePause.SetRemainingWorkDays(remaining);
             activePause.ChangeExpectedReturn(returnDate);
-            currentPlan.SetForecast(RepairCapacityStore.MidnightUtc(returnDate.AddDays(remaining)));
+            currentPlan.SetForecast(RepairCapacityStore.MidnightUtc(returnDate.AddDays(remaining - 1)));
         }
         if (mutation.ForecastFinish is { } proposed && currentPlan is not null)
         {
@@ -158,17 +163,17 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             if (mutation.Resume && activePause is not null && proposed < RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc)) return AdminAppointmentResult.Invalid;
             if (activePause is not null && !mutation.Resume)
             {
-                var remaining = activePause.RemainingWorkDays ?? 0;
-                if ((long)activePause.ExpectedReturn.DayNumber + remaining > proposed.DayNumber) return AdminAppointmentResult.Invalid;
-                activePause.SetRemainingWorkDays(proposed.DayNumber - activePause.ExpectedReturn.DayNumber);
+                var remaining = activeRemaining;
+                if ((long)activePause.ExpectedReturn.DayNumber + remaining - 1 > proposed.DayNumber) return AdminAppointmentResult.Invalid;
+                activePause.SetRemainingWorkDays(proposed.DayNumber - activePause.ExpectedReturn.DayNumber + 1);
                 forecastPauseId = activePause.Id;
             }
             currentPlan.SetForecast(RepairCapacityStore.MidnightUtc(proposed));
         }
         if (mutation.Resume && activePause is not null && currentPlan is not null)
         {
-            var remaining = activePause.RemainingWorkDays ?? Math.Max(0, RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc).DayNumber - activePause.ExpectedReturn.DayNumber);
-            if ((long)todayForForecast.DayNumber + remaining > RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc).DayNumber)
+            var remaining = activeRemaining;
+            if ((long)todayForForecast.DayNumber + remaining - 1 > RepairCapacityStore.LocalDate(currentPlan.ForecastFinishUtc ?? currentPlan.EstimatedFinishUtc).DayNumber)
                 return AdminAppointmentResult.Conflict;
         }
         if (currentPlan is not null && oldForecast is { } previousForecast)
@@ -195,7 +200,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             mutation = mutation with { DatesChanged = true };
         }
         if (mutation.DatesChanged && appointment.RepairPlan is { } revised && oldStart != revised.PlannedStartUtc &&
-            RepairCapacityStore.LocalDate(revised.PlannedStartUtc) > RepairCapacityStore.LocalDate(clock.GetUtcNow()).AddYears(1))
+            RepairCapacityStore.LocalDate(revised.PlannedStartUtc) > RepairPeriod.LatestStart(RepairCapacityStore.LocalDate(clock.GetUtcNow())))
             return AdminAppointmentResult.Invalid;
         if (appointment.Status == AppointmentStatus.InProgress && oldStatus != AppointmentStatus.InProgress)
         {
@@ -213,7 +218,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             var start = RepairCapacityStore.LocalDate(plan.PlannedStartUtc);
             var end = RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc);
             var today = RepairCapacityStore.LocalDate(clock.GetUtcNow());
-            if (oldStart != plan.PlannedStartUtc && (start < today || start > today.AddYears(1))) return AdminAppointmentResult.Invalid;
+            if (oldStart != plan.PlannedStartUtc && (start < today || start > RepairPeriod.LatestStart(today))) return AdminAppointmentResult.Invalid;
             var places = (await db.RepairCapacity.SingleAsync(cancellationToken)).Workplaces;
             var reservations = await RepairCapacityStore.ReservationsAsync(db, id, today, cancellationToken);
             if (places is null || !RepairAvailability.Fits(new(start, end), reservations, places.Value)) return AdminAppointmentResult.Conflict;

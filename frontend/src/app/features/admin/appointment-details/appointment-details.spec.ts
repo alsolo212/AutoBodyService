@@ -54,7 +54,10 @@ describe('administrative appointment details', () => {
     const component = fixture.componentInstance; vi.spyOn(component, 'today', 'get').mockReturnValue('2026-12-18');
     component.openPause(); component.pauseForm.patchValue({ reason: 'Запчастина', expectedReturn: '2026-12-20', workplaceReleased: true }); fixture.detectChanges();
     expect((fixture.nativeElement.querySelector('#pause-remaining') as HTMLInputElement).value).toBe('2');
-    expect(fixture.nativeElement.querySelector('#pause-heading').parentElement.textContent).toContain('22.12.2026');
+    expect(fixture.nativeElement.querySelector('#pause-heading').parentElement.textContent).toContain('21.12.2026');
+    component.pauseForm.controls.remainingWorkDays.setValue(1);
+    expect(component.pauseFinish()).toBe('2026-12-20');
+    component.pauseForm.controls.remainingWorkDays.setValue(2);
     component.pauseRepair(); token();
     const request = http.expectOne('/api/admin/appointments/order-1/pause');
     expect(request.request.body).toEqual({ version: 41, reason: 'Запчастина', expectedReturn: '2026-12-20', remainingWorkDays: 2, workplaceReleased: true });
@@ -88,7 +91,7 @@ describe('administrative appointment details', () => {
   });
 
   it('requires a feasible forecast when resuming late and sends it with the current version', () => {
-    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-21T10:00:00Z'));
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-22T10:00:00Z'));
     const pause = { id: 'pause-1', reason: 'Запчастина', durationDays: 2, workplaceReleased: false, startedOn: '2026-12-18', expectedReturn: '2026-12-20', remainingWorkDays: 2 };
     const fixture = create({ ...base, status: 'Paused', repairPlan: { ...plan, forecastFinishUtc: '2026-12-21T22:00:00Z', forecastCalendarDatesOnly: true }, activePause: pause });
     const component = fixture.componentInstance; fixture.detectChanges();
@@ -106,7 +109,7 @@ describe('administrative appointment details', () => {
     const scheduled = { ...base, status: 'Scheduled' as const, repairPlan: plan, dateConflict: true, alternativeStart: '2026-12-20' };
     const fixture = create(scheduled); const component = fixture.componentInstance;
     component.openRepairReschedule();
-    const original = { appointmentId: 'order-1', version: 41, agreedStart: '2026-12-18', agreedFinish: '2026-12-20', durationDays: 2, alternativeStart: '2026-12-20', selectedStart: null, selectedFinish: null, fits: false };
+    const original = { appointmentId: 'order-1', version: 41, agreedStart: '2026-12-18', agreedFinish: '2026-12-20', durationDays: 3, alternativeStart: '2026-12-20', selectedStart: null, selectedFinish: null, fits: false };
     http.expectOne('/api/admin/repair-planning/order-1/reschedule-preview').flush(original); fixture.detectChanges();
     expect(component.repairMoveForm.controls.start.value).toBe('2026-12-20');
     expect(fixture.nativeElement.textContent).toContain('не бронює місце');

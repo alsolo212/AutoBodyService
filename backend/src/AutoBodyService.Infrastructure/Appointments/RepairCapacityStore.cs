@@ -28,12 +28,22 @@ public sealed class RepairCapacityStore(ApplicationDbContext db, IAdminAuditWrit
             (a.Status == AppointmentStatus.Scheduled || a.Status == AppointmentStatus.InProgress || a.Status == AppointmentStatus.Paused) && a.RepairPlan != null)
             .Select(a => new { a.Id, a.Status, a.RepairPlan!.PlannedStartUtc, a.RepairPlan.EstimatedFinishUtc, a.RepairPlan.ForecastFinishUtc }).ToListAsync(ct);
         var pauses = await db.RepairPauses.AsNoTracking().Where(p => p.EndedAtUtc == null).ToDictionaryAsync(p => p.AppointmentId, ct);
-        return plans.Select(p =>
+        var periods = plans.Select(p =>
         {
             pauses.TryGetValue(p.Id, out var pause);
             return RepairLoadPlanner.EffectivePeriod(p.Status, new(LocalDate(p.PlannedStartUtc), LocalDate(p.ForecastFinishUtc ?? p.EstimatedFinishUtc)),
                 today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
         }).ToList();
+        // An overdue vehicle still occupies a real workplace today, without changing its forecast.
+        for (var i = 0; i < plans.Count; i++)
+        {
+            var plan = plans[i];
+            pauses.TryGetValue(plan.Id, out var pause);
+            var held = plan.Status == AppointmentStatus.InProgress || plan.Status == AppointmentStatus.Paused && pause is { WorkplaceReleased: false };
+            if (held && periods[i].Finish < today)
+                periods.Add(new(today, today));
+        }
+        return periods;
     }
 
     internal static Task<int> ActualCountAsync(ApplicationDbContext db, CancellationToken ct) =>
@@ -70,13 +80,13 @@ public sealed class RepairCapacityStore(ApplicationDbContext db, IAdminAuditWrit
     public async Task<RepairAvailabilityPreview?> PreviewAsync(DateOnly start, int durationDays, CancellationToken cancellationToken)
     {
         var today = LocalDate(clock.GetUtcNow());
-        var latest = today.AddYears(1);
-        if (start < today || start > latest || durationDays <= 0 || (long)start.DayNumber + durationDays > DateOnly.MaxValue.DayNumber) return null;
+        var latest = RepairPeriod.LatestStart(today);
+        if (start.Year < 2 || start < today || start > latest || !RepairPeriod.TryCreate(start, durationDays, out var period) || period.Finish.Year > 9998) return null;
         var capacity = await db.RepairCapacity.AsNoTracking().SingleAsync(cancellationToken);
         var plans = await ReservationsAsync(db, null, today, cancellationToken);
         var actual = await ActualCountAsync(db, cancellationToken);
-        var end = start.AddDays(durationDays);
-        return new(today, latest, capacity.Workplaces is int n ? RepairAvailability.Nearest(today, latest, durationDays, plans, n) : null,
+        var end = period.Finish;
+        return new(today, latest, capacity.Workplaces is int n ? RepairAvailability.Nearest(today, latest, durationDays, plans, n, RepairPeriod.LastSupportedDate) : null,
             end, capacity.Workplaces is int count && RepairAvailability.Fits(new(start, end), plans, count), capacity.Workplaces, actual);
     }
 }

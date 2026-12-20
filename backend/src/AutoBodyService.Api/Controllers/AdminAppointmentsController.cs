@@ -304,7 +304,7 @@ public sealed record PauseRepairRequest
     [Required] public required uint? Version { get; init; }
     [Required, StringLength(500)] public required string Reason { get; init; }
     public int? DurationDays { get; init; }
-    public DateOnly? ExpectedReturn { get; init; }
+    [Required] public DateOnly? ExpectedReturn { get; init; }
     [Required] public required bool? WorkplaceReleased { get; init; }
     public int? RemainingWorkDays { get; init; }
 }

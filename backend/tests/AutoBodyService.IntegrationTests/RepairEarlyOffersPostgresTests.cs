@@ -163,6 +163,22 @@ public sealed class RepairEarlyOffersPostgresTests(PostgresIdentityFixture fixtu
     });
 
     [PostgresFact]
+    public Task OneDayRepairCanBeOfferedAndConfirmedEarly() => Run(async (db, actor, clock) =>
+    {
+        var candidate = Order(actor, 10, 0); db.Appointments.Add(candidate); await db.SaveChangesAsync();
+        var planning = Planning(db, clock);
+        var offer = (await planning.OverviewAsync(default)).EarlyOpportunity;
+        Assert.NotNull(offer); Assert.Equal(candidate.Id, offer.Id);
+        Assert.Equal(Today, offer.AlternativeStart); Assert.Equal(Today, offer.AlternativeFinish);
+        var audit = new AutoBodyService.Infrastructure.Audit.AdminAuditWriter(db, clock);
+        var commands = new AdminAppointmentCommands(new AdminAppointmentStore(db, audit, clock, planning: planning));
+        Assert.Equal(AdminAppointmentResult.Success, await commands.AcceptEarlierAsync(candidate.Id, offer.Version, actor, null, Today, null, null, default));
+        var plan = await db.Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == candidate.Id);
+        Assert.Equal(Today, RepairCapacityStore.LocalDate(plan.PlannedStartUtc));
+        Assert.Equal(Today, RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc));
+    });
+
+    [PostgresFact]
     public Task IndependentlyAvailableRepairIsOfferedOnlyInOrdinaryGroup() => Run(async (db, actor, clock) =>
     {
         var paused = Order(actor, -2, 5, true); var pause = Pause(paused, actor); var candidate = Order(actor, 12, 8);

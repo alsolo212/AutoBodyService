@@ -81,7 +81,7 @@ export class AppointmentDetailsAdmin {
   readonly registrationConflict = signal(false);
   readonly registrationError = signal('');
   readonly cancelForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], outcome: this.fb.control<'' | 'cancel' | 'terminate'>(''), amount: [''], workplaceReleased: [false] });
-  readonly pauseForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], expectedReturn: ['', Validators.required], remainingWorkDays: new FormControl<number | null>(null, [Validators.required, Validators.min(0)]), workplaceReleased: [false] });
+  readonly pauseForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], expectedReturn: ['', Validators.required], remainingWorkDays: new FormControl<number | null>(null, [Validators.required, Validators.min(1)]), workplaceReleased: [false] });
   readonly pauseReturn = this.fb.control('', Validators.required);
   readonly editingPauseReturn = signal(false);
   readonly resumeFinish = this.fb.control('');
@@ -316,13 +316,13 @@ export class AppointmentDetailsAdmin {
   }
   pauseFinish(): string | null {
     const { expectedReturn, remainingWorkDays } = this.pauseForm.getRawValue();
-    return remainingWorkDays === null ? null : addCalendarDays(expectedReturn, remainingWorkDays);
+    return remainingWorkDays === null ? null : addCalendarDays(expectedReturn, remainingWorkDays - 1);
   }
   pauseRepair() {
     const item = this.item(); if (!item || item.status !== 'InProgress' || this.saving()) return;
     const value = this.pauseForm.getRawValue(); this.pauseForm.markAllAsTouched();
     if (this.pauseForm.invalid || !value.reason.trim() || value.expectedReturn <= this.today || value.remainingWorkDays === null || !this.pauseFinish()) {
-      this.actionError.set('Вкажіть причину, майбутню дату відновлення та невід’ємний цілий залишок роботи.'); return;
+      this.actionError.set('Вкажіть причину, майбутню дату відновлення та додатний цілий залишок роботи.'); return;
     }
     this.run(this.api.pause(this.id, { ...value, remainingWorkDays: value.remainingWorkDays, reason: value.reason.trim(), version: item.version }), 'Ремонт призупинено.', () => this.editingPause.set(false));
   }
@@ -343,8 +343,8 @@ export class AppointmentDetailsAdmin {
     const item = this.item(), pause = item?.activePause, plan = item?.repairPlan;
     if (!pause || !plan) return null;
     const forecast = kyivDateKey(forecastFinish(plan));
-    const remaining = pause.remainingWorkDays ?? Math.max(0, Math.round((Date.parse(`${forecast}T00:00:00Z`) - Date.parse(`${pause.expectedReturn}T00:00:00Z`)) / 86400000));
-    const minimum = addCalendarDays(this.today, remaining);
+    const remaining = pause.remainingWorkDays ?? Math.max(1, Math.round((Date.parse(`${forecast}T00:00:00Z`) - Date.parse(`${pause.expectedReturn}T00:00:00Z`)) / 86400000) + 1);
+    const minimum = addCalendarDays(this.today, remaining - 1);
     return minimum && minimum > forecast ? minimum : null;
   }
   openRepairReschedule() {

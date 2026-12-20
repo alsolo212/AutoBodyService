@@ -25,7 +25,7 @@ public sealed class RepairPause
 
     public void SetRemainingWorkDays(int days)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(days);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(days);
         RemainingWorkDays = days;
     }
 

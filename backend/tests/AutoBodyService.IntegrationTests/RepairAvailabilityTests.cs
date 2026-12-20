@@ -14,6 +14,21 @@ public sealed class RepairAvailabilityTests
         Assert.True(RepairAvailability.Fits(new(Day(2027, 1, 5), Day(2027, 1, 6)), reservations, 1));
     }
 
+    [Theory]
+    [InlineData(2026, 12, 21, 5, 2026, 12, 25)]
+    [InlineData(2026, 12, 21, 1, 2026, 12, 21)]
+    [InlineData(2026, 12, 30, 3, 2027, 1, 1)]
+    [InlineData(2028, 2, 28, 2, 2028, 2, 29)]
+    [InlineData(2027, 3, 27, 3, 2027, 3, 29)]
+    public void InclusivePeriodsCoverCalendarBoundaries(int year, int month, int day, int days, int endYear, int endMonth, int endDay)
+    {
+        Assert.True(RepairPeriod.TryCreate(Day(year, month, day), days, out var period));
+        Assert.Equal(Day(endYear, endMonth, endDay), period.Finish);
+        Assert.Equal(days, period.Days);
+        Assert.False(RepairAvailability.Fits(new(period.Finish, period.Finish), [period], 1));
+        Assert.True(RepairAvailability.Fits(new(period.Finish.AddDays(1), period.Finish.AddDays(1)), [period], 1));
+    }
+
     [Fact]
     public void FullPeriodAndConcurrentOverlapDetermineCapacity()
     {
@@ -40,7 +55,11 @@ public sealed class RepairAvailabilityTests
         Assert.False(RepairAvailability.Fits(new(start, start.AddDays(-1)), [], 1));
         Assert.False(RepairAvailability.Fits(new(start, start), [], 0));
         Assert.Null(RepairAvailability.Nearest(start, start.AddYears(1), 0, [], 1));
-        Assert.Equal(start, RepairAvailability.Nearest(start, start.AddYears(1), 0, [], 1, allowSameDay: true));
-        Assert.Null(RepairAvailability.Nearest(DateOnly.MaxValue, DateOnly.MaxValue, 1, [], 1));
+        Assert.Equal(DateOnly.MaxValue, RepairAvailability.Nearest(DateOnly.MaxValue, DateOnly.MaxValue, 1, [], 1));
+        Assert.Null(RepairAvailability.Nearest(DateOnly.MaxValue, DateOnly.MaxValue, 2, [], 1));
+        var last = RepairPeriod.LastSupportedDate;
+        Assert.Equal(last, RepairPeriod.LatestStart(last));
+        Assert.Equal(last, RepairAvailability.Nearest(last, last, 1, [], 1, last));
+        Assert.Null(RepairAvailability.Nearest(last, last, 2, [], 1, last));
     }
 }

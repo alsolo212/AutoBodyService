@@ -145,6 +145,37 @@ public sealed class RepairConflictPostgresTests(PostgresIdentityFixture fixture)
         }
     }
     [PostgresFact]
+    public async Task ExistingSixDateIntervalMovesWithoutChangingAgreementBeforeConfirmation()
+    {
+        var dec21 = new DateOnly(5000, 12, 21); var dec26 = new DateOnly(5000, 12, 26);
+        var march1 = new DateOnly(5000, 3, 1); var march6 = new DateOnly(5000, 3, 6);
+        var blocker = await Add(dec21.AddDays(-1), dec26, false);
+        var order = await Add(dec21, dec26, false);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var setting = await db.RepairCapacity.SingleAsync(); var previous = setting.Workplaces;
+        setting.Workplaces = 1; await db.SaveChangesAsync();
+        try
+        {
+            var planning = new RepairPlanning(db, scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>(), clock);
+            var preview = await planning.PreviewRescheduleAsync(order.Id, march1, default);
+            Assert.NotNull(preview); Assert.Equal(6, preview.DurationDays); Assert.Equal(march6, preview.SelectedFinish); Assert.True(preview.Fits);
+            var before = await db.Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == order.Id);
+            Assert.Equal(dec21, RepairCapacityStore.LocalDate(before.PlannedStartUtc)); Assert.Equal(dec26, RepairCapacityStore.LocalDate(before.EstimatedFinishUtc));
+            Assert.Equal(AdminAppointmentResult.Success, await Command(order.Id, preview.Version, order.Owner, march1));
+            var after = await db.Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == order.Id);
+            Assert.Equal(march1, RepairCapacityStore.LocalDate(after.PlannedStartUtc)); Assert.Equal(march6, RepairCapacityStore.LocalDate(after.EstimatedFinishUtc));
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            foreach (var item in await db.Appointments.Where(a => a.Id == blocker.Id || a.Id == order.Id).ToListAsync())
+                if (item.Status is AppointmentStatus.Scheduled or AppointmentStatus.InProgress) item.CancelByAdmin(true, "Test cleanup");
+            (await db.RepairCapacity.SingleAsync()).Workplaces = previous; await db.SaveChangesAsync();
+        }
+    }
+
+    [PostgresFact]
     public async Task PauseForecastCreatesConflictUntilCustomerAgreesToReschedule()
     {
         var paused = await Add(Day(1), Day(4), true);
@@ -159,15 +190,15 @@ public sealed class RepairConflictPostgresTests(PostgresIdentityFixture fixture)
             var planning = new RepairPlanning(db, audit, clock);
             var commands = new AdminAppointmentCommands(new AdminAppointmentStore(db, audit, clock, planning: planning));
             var version = await db.Appointments.Where(a => a.Id == paused.Id).Select(a => EF.Property<uint>(a, "Version")).SingleAsync();
-            Assert.Equal(AdminAppointmentResult.Success, await commands.PauseAsync(paused.Id, version, paused.Owner, new("Parts", 5, false, 3), default));
+            Assert.Equal(AdminAppointmentResult.Success, await commands.PauseAsync(paused.Id, version, paused.Owner, new("Parts", 5, false, 3, Day(6)), default));
             var activePause = await db.RepairPauses.AsNoTracking().SingleAsync(p => p.AppointmentId == paused.Id && p.EndedAtUtc == null);
             Assert.Equal(Day(6), activePause.ExpectedReturn);
             var forecast = await db.Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == paused.Id);
-            Assert.Equal(Day(9), RepairCapacityStore.LocalDate(forecast.ForecastFinishUtc!.Value));
+            Assert.Equal(Day(8), RepairCapacityStore.LocalDate(forecast.ForecastFinishUtc!.Value));
             var capacity = new RepairCapacityStore(db, audit, clock);
-            Assert.Equal(1, (await capacity.OverviewAsync(Day(9), default)).Days.Single(d => d.Date == Day(9)).Reserved);
+            Assert.Equal(1, (await capacity.OverviewAsync(Day(8), default)).Days.Single(d => d.Date == Day(8)).Reserved);
             var conflict = Assert.Single((await planning.OverviewAsync(default)).Conflicts, x => x.Id == next.Id);
-            Assert.Equal(Day(5), conflict.Start); Assert.Equal(Day(10), conflict.AlternativeStart);
+            Assert.Equal(Day(5), conflict.Start); Assert.Equal(Day(9), conflict.AlternativeStart);
             var calendar = scope.ServiceProvider.GetRequiredService<IInspectionCalendarService>();
             var queries = new AppointmentQueries(db, planning, calendar, clock);
             Assert.Equal(Day(5), RepairCapacityStore.LocalDate((await queries.GetOwnAsync(next.Id, next.Owner, default))!.RepairPlan!.PlannedStartUtc));

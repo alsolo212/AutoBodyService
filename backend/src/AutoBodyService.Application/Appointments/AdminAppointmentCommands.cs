@@ -40,7 +40,8 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
         {
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Kyiv).DateTime);
-            var duration = command.ExpectedReturn is { } expected ? expected.DayNumber - today.DayNumber : command.DurationDays;
+            if (command.ExpectedReturn is not { } expected) return new(AdminAppointmentResult.Invalid);
+            var duration = expected.DayNumber - today.DayNumber;
             var pause = new RepairPause(id, command.Reason, duration, command.WorkplaceReleased, today, actorId, now);
             var from = appointment.Status; appointment.PauseRepair();
             return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now), Pause: pause, RemainingWorkDays: command.RemainingWorkDays);
@@ -88,12 +89,12 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
         {
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Kyiv).DateTime);
-            if (command.Start < today || command.Start > today.AddYears(1) || command.DurationDays <= 0 ||
-                (long)command.Start.DayNumber + command.DurationDays > DateOnly.MaxValue.DayNumber || (!appointment.InspectionPerformed && !command.InspectionPerformed))
+            if (command.Start < today || command.Start > RepairPeriod.LatestStart(today) || command.Start.Year < 2 || command.DurationDays <= 0 ||
+                !RepairPeriod.TryCreate(command.Start, command.DurationDays, out var period) || period.Finish.Year > 9998 || (!appointment.InspectionPerformed && !command.InspectionPerformed))
                 return new(AdminAppointmentResult.Invalid);
             var recorded = !appointment.InspectionPerformed;
             if (recorded) appointment.RecordInspection(command.InspectionPerformedOn ?? today, actorId, now);
-            var end = command.Start.AddDays(command.DurationDays);
+            var end = period.Finish;
             var startUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(command.Start.ToDateTime(TimeOnly.MinValue), Kyiv));
             var endUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(end.ToDateTime(TimeOnly.MinValue), Kyiv));
             var plan = new RepairPlan(id, command.Price, startUtc, endUtc, now, calendarDatesOnly: true);

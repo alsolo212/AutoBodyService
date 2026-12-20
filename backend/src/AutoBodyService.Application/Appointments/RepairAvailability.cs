@@ -1,7 +1,20 @@
 namespace AutoBodyService.Application.Appointments;
 
 /// <summary>A repair occupies every calendar date from start through finish, inclusive.</summary>
-public readonly record struct RepairPeriod(DateOnly Start, DateOnly Finish);
+public readonly record struct RepairPeriod(DateOnly Start, DateOnly Finish)
+{
+    public int Days => Finish.DayNumber - Start.DayNumber + 1;
+    public static DateOnly LastSupportedDate => new(9998, 12, 31);
+    public static DateOnly LatestStart(DateOnly today) => today.Year >= 9998 ? LastSupportedDate : today.AddYears(1);
+
+    public static bool TryCreate(DateOnly start, int days, out RepairPeriod period)
+    {
+        period = default;
+        if (days <= 0 || (long)start.DayNumber + days - 1 > DateOnly.MaxValue.DayNumber) return false;
+        period = new(start, start.AddDays(days - 1));
+        return true;
+    }
+}
 
 /// <summary>Calendar-only capacity calculations; actual occupancy is checked separately.</summary>
 public static class RepairAvailability
@@ -30,16 +43,15 @@ public static class RepairAvailability
 
     /// <summary>Finds the first full period, allowing the finish beyond the latest start.</summary>
     public static DateOnly? Nearest(DateOnly earliest, DateOnly latest, int durationDays,
-        IReadOnlyCollection<RepairPeriod> reservations, int capacity, bool allowSameDay = false)
+        IReadOnlyCollection<RepairPeriod> reservations, int capacity, DateOnly? lastFinish = null)
     {
-        if (durationDays < (allowSameDay ? 0 : 1) || capacity <= 0 || earliest > latest) return null;
+        if (durationDays < 1 || capacity <= 0 || earliest > latest) return null;
         var candidates = reservations.Where(p => p.Finish.DayNumber < DateOnly.MaxValue.DayNumber)
             .Select(p => p.Finish.AddDays(1)).Where(d => d >= earliest && d <= latest)
             .Append(earliest).Distinct().Order();
         foreach (var start in candidates)
         {
-            if ((long)start.DayNumber + durationDays > DateOnly.MaxValue.DayNumber) continue;
-            if (Fits(new(start, start.AddDays(durationDays)), reservations, capacity)) return start;
+            if (RepairPeriod.TryCreate(start, durationDays, out var period) && period.Finish <= (lastFinish ?? DateOnly.MaxValue) && Fits(period, reservations, capacity)) return start;
         }
         return null;
     }
