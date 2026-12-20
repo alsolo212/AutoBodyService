@@ -19,7 +19,7 @@ test('calendar saves weekly hours and a date exception without removing a confli
   await page.getByLabel('Дата огляду').fill(date);
   await page.getByRole('button', { name: 'Показати дату' }).click();
   await expect(page.getByRole('heading', { name: /Записи на огляд/ })).toBeVisible();
-  await page.getByRole('link', { name: 'Налаштувати графік оглядів' }).click();
+  await page.getByRole('link', { name: 'Графік оглядів →' }).click();
   await expect(page.getByRole('heading', { name: 'Робочі дні та години' })).toBeVisible();
   await page.locator('.day-row').filter({ hasText: 'Четвер' }).getByRole('button', { name: '+ Додати час' }).click();
   await page.getByLabel('Четвер, початок').fill('09:00');
@@ -45,7 +45,7 @@ test('calendar saves weekly hours and a date exception without removing a confli
   await page.getByLabel('Дата огляду').fill(date);
   await page.getByRole('button', { name: 'Показати дату' }).click();
   await expect(page.getByRole('list', { name: 'Записи на огляд' })).toContainText('Календар Тест');
-  await page.getByRole('link', { name: 'Налаштувати графік оглядів' }).click();
+  await page.getByRole('link', { name: 'Графік оглядів →' }).click();
   await page.getByLabel('Четвер, початок').fill('10:00');
   await page.getByRole('button', { name: 'Зберегти тижневий графік' }).click();
   dialog = page.getByRole('dialog');

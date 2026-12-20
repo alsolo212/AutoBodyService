@@ -28,14 +28,14 @@ test('pause offers, refusal, concurrent acceptance and overdue return remain vis
       ids.push(order.id);
     }
     const source = await (await check(await fetch(`/api/appointments/${ids[0]}`), 200)).json();
-    await check(await fetch(`/api/admin/appointments/${ids[0]}/transition`, { method: 'POST', headers: headers(), body: JSON.stringify({ version: source.version, target: 'InProgress' }) }), 204);
-    return { ids, today, delayEnd: plus(12), firstStart: plus(40) };
+    await check(await fetch(`/api/admin/appointments/${ids[0]}/transition`, { method: 'POST', headers: headers(), body: JSON.stringify({ version: source.version, target: 'InProgress', registrationNumber: 'TEST-01' }) }), 204);
+    return { ids, today, returnDate: plus(10), delayEnd: plus(12), firstStart: plus(40) };
   });
   await page.goto(`/admin/appointments/${setup.ids[0]}`);
   await page.getByRole('button', { name: 'Призупинити', exact: true }).click();
   await page.getByLabel('Причина паузи').fill('Очікування деталей');
-  await page.getByLabel('Орієнтовна тривалість, календарних днів').fill('10');
-  await page.getByLabel('Автомобіль прибрано з робочого місця').check();
+  await page.getByLabel('Очікувана дата відновлення').fill(setup.returnDate);
+  await page.locator('section[aria-labelledby="pause-heading"]').getByLabel('Автомобіль прибрано з робочого місця').check();
   await page.getByRole('button', { name: 'Підтвердити паузу' }).click();
   await expect(page.getByText('Призупинено', { exact: true }).first()).toBeVisible();
   const offer = page.locator('app-repair-offer');
@@ -55,7 +55,8 @@ test('pause offers, refusal, concurrent acceptance and overdue return remain vis
     const headers = () => ({ 'Content-Type': 'application/json', RequestVerificationToken: decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]) });
     const pause = (await (await fetch(`/api/appointments/${source}`)).json()).activePause;
     const order = await (await fetch(`/api/appointments/${candidate}`)).json();
-    const body = JSON.stringify({ version: order.version, pauseId: pause.id, customerAgreed: true });
+    const offer = await (await fetch(`/api/admin/repair-planning/pause/${pause.id}/offer`)).json();
+    const body = JSON.stringify({ version: order.version, pauseId: pause.id, start: offer.candidate.alternativeStart, pauseBufferDays: offer.bufferDays, pauseReturn: offer.expectedReturn, customerAgreed: true });
     const results = await Promise.all([0, 1].map(() => fetch(`/api/admin/repair-planning/${candidate}/accept-earlier`, { method: 'POST', headers: headers(), body })));
     return results.map(r => r.status).sort();
   }, { source: setup.ids[0], candidate: setup.ids[3] });
@@ -65,7 +66,7 @@ test('pause offers, refusal, concurrent acceptance and overdue return remain vis
     const headers = () => ({ 'Content-Type': 'application/json', RequestVerificationToken: decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]) });
     const details = async (id: string) => (await (await fetch(`/api/appointments/${id}`)).json());
     const candidate = await details(ids[3]);
-    const start = await fetch(`/api/admin/appointments/${ids[3]}/transition`, { method: 'POST', headers: headers(), body: JSON.stringify({ version: candidate.version, target: 'InProgress' }) });
+    const start = await fetch(`/api/admin/appointments/${ids[3]}/transition`, { method: 'POST', headers: headers(), body: JSON.stringify({ version: candidate.version, target: 'InProgress', registrationNumber: 'TEST-02' }) });
     if (start.status !== 204) throw new Error(`Start: ${start.status}`);
     const paused = await details(ids[0]);
     const blocked = await fetch(`/api/admin/appointments/${ids[0]}/resume`, { method: 'POST', headers: headers(), body: JSON.stringify({ version: paused.version }) });

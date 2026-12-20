@@ -62,7 +62,7 @@ test('administrative order handles a real version conflict and both completion f
     expect(changed).toBe(204);
     const conflict = page.waitForResponse(r => r.url().endsWith('/repair-plan') && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Зберегти план' }).click(); expect((await conflict).status()).toBe(409);
-    await expect(page.getByRole('alert').filter({ hasText: 'Замовлення або зайнятість змінилися' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Замовлення, час огляду або завантаження змінилися' })).toBeVisible();
     await expect(page.getByLabel('Узгоджена вартість, ₴')).toHaveValue('1600');
     await expect(page.getByText('1 700,00 ₴', { exact: true })).toBeVisible();
     const currentPrice = await other.evaluate(async id => (await (await fetch(`/api/appointments/${id}`)).json()).repairPlan.agreedPrice, created[0]);
@@ -70,6 +70,7 @@ test('administrative order handles a real version conflict and both completion f
   } finally { await otherContext.close(); }
 
   await page.getByRole('button', { name: 'Закрити', exact: true }).click();
+  await page.getByRole('tab', { name: 'Ручний зв’язок' }).click();
   await page.getByLabel('Привід зв’язку').selectOption('Agreement');
   await page.getByRole('button', { name: 'Зв’язатися з клієнтом' }).click();
   const manualContact = page.getByRole('dialog', { name: 'Зв’язатися з клієнтом' });
@@ -78,6 +79,7 @@ test('administrative order handles a real version conflict and both completion f
   await manualContact.getByRole('button', { name: 'Позначити, що зв’язалися' }).click(); expect((await contact).status()).toBe(204);
   await expect(page.getByRole('heading', { name: 'Історія зв’язку' })).toBeVisible();
   await expect(page.getByText('E2E test').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Дії', exact: true }).click();
   for (const label of ['У роботі', 'Очікує оплати']) {
     if (label === 'У роботі') {
       await page.getByRole('button', { name: 'Перевести: У роботі' }).click();
@@ -96,6 +98,7 @@ test('administrative order handles a real version conflict and both completion f
   await page.getByLabel('Автомобіль передано клієнту').check();
   const completion = page.waitForResponse(r => r.url().endsWith('/transition') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Перевести: Завершено' }).click(); expect((await completion).status()).toBe(204);
+  await page.getByRole('tab', { name: 'Історія' }).click();
   await expect(page.getByRole('heading', { name: 'Історія підтверджень оплати та видачі' })).toBeVisible();
   await expect(page.getByLabel('Дії із замовленням')).toHaveCount(0);
   await expect(page.locator('main form')).toHaveCount(0);
@@ -104,10 +107,11 @@ test('administrative order handles a real version conflict and both completion f
   await page.goto(`/admin/appointments/${created[1]}`);
   const menu = page.getByLabel('Дії із замовленням'); await menu.focus(); await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Скасувати', exact: true }).click();
-  await expect(page.getByLabel('Причина скасування')).toBeFocused();
-  await page.getByLabel('Причина скасування').fill('Домовились із клієнтом');
+  await expect(page.getByLabel('Причина (внутрішній коментар)')).toBeFocused();
+  await page.getByLabel('Причина (внутрішній коментар)').fill('Домовились із клієнтом');
   const cancellation = page.waitForResponse(r => r.url().endsWith('/cancel') && r.request().method() === 'POST');
   await page.getByRole('dialog').getByRole('button', { name: 'Підтвердити' }).click(); expect((await cancellation).status()).toBe(204);
+  await page.getByRole('tab', { name: 'Історія' }).click();
   await expect(page.getByText('Причина: Домовились із клієнтом')).toBeVisible();
   await expect(page.getByLabel('Дії із замовленням')).toHaveCount(0);
 });

@@ -144,4 +144,53 @@ public sealed class RepairConflictPostgresTests(PostgresIdentityFixture fixture)
             await db.SaveChangesAsync();
         }
     }
+    [PostgresFact]
+    public async Task PauseForecastCreatesConflictUntilCustomerAgreesToReschedule()
+    {
+        var paused = await Add(Day(1), Day(4), true);
+        var next = await Add(Day(5), Day(6), false);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var setting = await db.RepairCapacity.SingleAsync(); var previousCapacity = setting.Workplaces;
+        setting.Workplaces = 1; await db.SaveChangesAsync();
+        try
+        {
+            var audit = scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>();
+            var planning = new RepairPlanning(db, audit, clock);
+            var commands = new AdminAppointmentCommands(new AdminAppointmentStore(db, audit, clock, planning: planning));
+            var version = await db.Appointments.Where(a => a.Id == paused.Id).Select(a => EF.Property<uint>(a, "Version")).SingleAsync();
+            Assert.Equal(AdminAppointmentResult.Success, await commands.PauseAsync(paused.Id, version, paused.Owner, new("Parts", 5, false, 3), default));
+            var activePause = await db.RepairPauses.AsNoTracking().SingleAsync(p => p.AppointmentId == paused.Id && p.EndedAtUtc == null);
+            Assert.Equal(Day(6), activePause.ExpectedReturn);
+            var forecast = await db.Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == paused.Id);
+            Assert.Equal(Day(9), RepairCapacityStore.LocalDate(forecast.ForecastFinishUtc!.Value));
+            var capacity = new RepairCapacityStore(db, audit, clock);
+            Assert.Equal(1, (await capacity.OverviewAsync(Day(9), default)).Days.Single(d => d.Date == Day(9)).Reserved);
+            var conflict = Assert.Single((await planning.OverviewAsync(default)).Conflicts, x => x.Id == next.Id);
+            Assert.Equal(Day(5), conflict.Start); Assert.Equal(Day(10), conflict.AlternativeStart);
+            var calendar = scope.ServiceProvider.GetRequiredService<IInspectionCalendarService>();
+            var queries = new AppointmentQueries(db, planning, calendar, clock);
+            Assert.Equal(Day(5), RepairCapacityStore.LocalDate((await queries.GetOwnAsync(next.Id, next.Owner, default))!.RepairPlan!.PlannedStartUtc));
+            var preview = await planning.PreviewRescheduleAsync(next.Id, Day(10), default);
+            Assert.True(preview!.Fits);
+            Assert.Equal(AdminAppointmentResult.Invalid, await Command(next.Id, preview.Version, next.Owner, Day(10), false));
+            Assert.Equal(Day(5), RepairCapacityStore.LocalDate((await queries.GetOwnAsync(next.Id, next.Owner, default))!.RepairPlan!.PlannedStartUtc));
+            Assert.Equal(AdminAppointmentResult.Success, await Command(next.Id, preview.Version, next.Owner, Day(10)));
+            Assert.Equal(Day(10), RepairCapacityStore.LocalDate((await queries.GetOwnAsync(next.Id, next.Owner, default))!.RepairPlan!.PlannedStartUtc));
+            Assert.DoesNotContain((await planning.OverviewAsync(default)).Conflicts, x => x.Id == next.Id);
+            var notification = Assert.Single(await db.Notifications.AsNoTracking().Where(n => n.AppointmentId == next.Id && n.RecipientId == next.Owner && n.Type == "RepairPlanChanged").ToListAsync());
+            Assert.Contains("10.01.5000", notification.Message);
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            foreach (var order in await db.Appointments.Where(a => a.Id == paused.Id || a.Id == next.Id).ToListAsync())
+                if (order.Status is AppointmentStatus.Scheduled or AppointmentStatus.InProgress or AppointmentStatus.Paused) order.CancelByAdmin(true, "Test cleanup");
+            var active = await db.RepairPauses.SingleOrDefaultAsync(p => p.AppointmentId == paused.Id && p.EndedAtUtc == null);
+            active?.End(paused.Owner, Now.AddMinutes(1));
+            (await db.RepairCapacity.SingleAsync()).Workplaces = previousCapacity;
+            await db.SaveChangesAsync();
+        }
+    }
+
 }

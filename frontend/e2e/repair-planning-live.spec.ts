@@ -40,8 +40,8 @@ test('workplaces and one-step repair planning work on mobile and desktop', async
   await expect(page.getByText('Заплановано', { exact: true }).first()).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/admin');
-  await expect(page.locator('.capacity-card')).toContainText('Зайнято 0 із 2');
-  await expect(page.locator('.capacity-card')).toContainText('Вільних місць: 2');
+  await expect(page.locator('.capacity-card')).toContainText('0 / 2');
+  await expect(page.locator('.capacity-card')).toContainText('Вільно 2');
   await page.locator('.capacity-card').getByRole('link').click();
   await expect(page.locator('.actual-capacity')).toContainText('Зайнято 0 із 2');
   await page.getByText('Показати планову зайнятість за днями').click();
