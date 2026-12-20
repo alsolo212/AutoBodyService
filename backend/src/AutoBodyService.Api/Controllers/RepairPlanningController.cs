@@ -16,6 +16,14 @@ public sealed class RepairPlanningController(IRepairPlanning planning, IAdminApp
     [HttpGet]
     public async Task<IActionResult> Overview(CancellationToken cancellationToken) => Ok(await planning.OverviewAsync(cancellationToken));
 
+    /// <summary>Set the workshop-wide reserve before a paused vehicle returns.</summary>
+    [HttpPut("pause-buffer")]
+    public async Task<IActionResult> SetPauseBuffer(SetPauseBufferRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier); if (actor is null) return Unauthorized();
+        return await planning.SetPauseBufferAsync(request.Days!.Value, actor, cancellationToken) ? NoContent() : BadRequest();
+    }
+
     [HttpGet("pause/{pauseId:guid}/offer")]
     public async Task<IActionResult> PauseOffer(Guid pauseId, CancellationToken cancellationToken)
     {
@@ -34,8 +42,8 @@ public sealed class RepairPlanningController(IRepairPlanning planning, IAdminApp
     public async Task<IActionResult> AcceptEarlier(Guid id, AcceptEarlierRequest request, CancellationToken cancellationToken)
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier); if (actor is null) return Unauthorized();
-        if (request.CustomerAgreed != true) return BadRequest();
-        return Result(await commands.AcceptEarlierAsync(id, request.Version!.Value, actor, request.PauseId, cancellationToken));
+        if (request.CustomerAgreed != true || (request.PauseId is not null && (request.PauseBufferDays is null || request.PauseReturn is null))) return BadRequest();
+        return Result(await commands.AcceptEarlierAsync(id, request.Version!.Value, actor, request.PauseId, request.Start!.Value, request.PauseBufferDays, request.PauseReturn, cancellationToken));
     }
 
     /// <summary>Preview a full repair period for an order with an open date conflict.</summary>
@@ -85,7 +93,9 @@ public sealed class RepairPlanningController(IRepairPlanning planning, IAdminApp
 public sealed record DeclineOfferRequest([Required] Guid? CandidateId);
 /// <summary>Explicit agreement to move a candidate earlier.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record AcceptEarlierRequest([Required] uint? Version, Guid? PauseId, [Required] bool? CustomerAgreed);
+public sealed record AcceptEarlierRequest([Required] uint? Version, Guid? PauseId, [Required] bool? CustomerAgreed, [Required] DateOnly? Start, [Range(0, 15)] int? PauseBufferDays, DateOnly? PauseReturn);
+/// <summary>The shared pause reserve, in calendar days.</summary>
+public sealed record SetPauseBufferRequest([Required, Range(0, 15)] int? Days);
 /// <summary>A customer-approved date for an order with an open repair conflict.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RescheduleRepairRequest([Required] uint? Version, [Required] DateOnly? Start, [Required] bool? CustomerAgreed);

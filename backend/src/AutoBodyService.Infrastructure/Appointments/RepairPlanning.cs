@@ -13,13 +13,13 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
 {
     private sealed record Row(Guid Id, AppointmentStatus Status, uint Version, DateTimeOffset CreatedAt, string Name, string Phone,
         string Make, string Model, DateOnly Start, DateOnly Finish, RepairPeriod Effective);
-    private sealed record State(DateOnly Today, int? Capacity, int Actual, IReadOnlyList<Row> Rows, IReadOnlyList<RepairPause> Pauses);
+    private sealed record State(DateOnly Today, int? Capacity, int BufferDays, IReadOnlyList<Row> Rows, IReadOnlyList<RepairPause> Pauses);
 
     private async Task<State> LoadAsync(CancellationToken ct)
     {
         var today = RepairCapacityStore.LocalDate(clock.GetUtcNow());
-        var capacity = (await db.RepairCapacity.AsNoTracking().SingleAsync(ct)).Workplaces;
-        var actual = await RepairCapacityStore.ActualCountAsync(db, ct);
+        var settings = await db.RepairCapacity.AsNoTracking().SingleAsync(ct);
+        var capacity = settings.Workplaces;
         var pauses = await db.RepairPauses.AsNoTracking().Where(p => p.EndedAtUtc == null).ToListAsync(ct);
         var pauseByOrder = pauses.ToDictionary(p => p.AppointmentId);
         var records = await (from a in db.Appointments.AsNoTracking()
@@ -38,7 +38,7 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
             var effective = RepairLoadPlanner.EffectivePeriod(r.Status, new(start, forecast), today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
             return new Row(r.Id, r.Status, r.Version, r.CreatedAtUtc, r.Name, r.Phone, r.Make, r.Model, start, finish, effective);
         }).ToArray();
-        return new(today, capacity, actual, rows, pauses);
+        return new(today, capacity, settings.PauseBufferDays, rows, pauses);
     }
 
     private static RepairLoad ToLoad(Row row) => new(row.Id, row.Status, row.Effective, row.CreatedAt);
@@ -82,33 +82,99 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
         return new(id, row.Version, row.Start, row.Finish, duration, nearest, start, finish, fits);
     }
 
-    public async Task<RepairPlanningOverview> OverviewAsync(CancellationToken cancellationToken)
+    public async Task<bool> SetPauseBufferAsync(int days, string actorId, CancellationToken cancellationToken)
+    {
+        if (days is < 0 or > 15) return false;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await RepairCapacityStore.LockAsync(db, cancellationToken);
+        var settings = await db.RepairCapacity.SingleAsync(cancellationToken);
+        if (settings.PauseBufferDays != days)
+        {
+            audit.RecordPauseBufferChange(actorId, settings.PauseBufferDays, days);
+            settings.PauseBufferDays = days;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    private sealed record Offers(RepairPlanningOrder? Early, IReadOnlyList<RepairPauseOffer> Pauses);
+
+    private static Offers CalculateOffers(State state, IReadOnlySet<(Guid Pause, Guid Appointment)> declines)
+    {
+        var pauses = state.Pauses.Where(p => p.WorkplaceReleased &&
+            state.Rows.Any(r => r.Id == p.AppointmentId && r.Status == AppointmentStatus.Paused))
+            .OrderBy(p => p.ExpectedReturn).ThenBy(p => p.StartedAtUtc).ThenBy(p => p.Id).ToArray();
+        if (state.Capacity is not int capacity) return new(null, pauses.Select(p => new RepairPauseOffer(p.Id, p.ExpectedReturn, null, state.BufferDays)).ToArray());
+        var scheduled = state.Rows.Where(r => r.Status == AppointmentStatus.Scheduled && r.Start > state.Today)
+            .OrderBy(r => r.Start).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id).ToArray();
+        // An overdue vehicle still occupies its actual place today, without extending its forecast.
+        var actualToday = state.Rows.Where(r => (r.Status == AppointmentStatus.InProgress ||
+            r.Status == AppointmentStatus.Paused && state.Pauses.Any(p => p.AppointmentId == r.Id && !p.WorkplaceReleased)) && r.Effective.Finish < state.Today)
+            .Select(_ => new RepairPeriod(state.Today, state.Today)).ToArray();
+        var pauseWindows = pauses.Where(p => p.ExpectedReturn > state.Today)
+            .Select(p => new RepairPeriod(state.Today, p.ExpectedReturn.AddDays(-1))).ToArray();
+        RepairPeriod[] Reservations(Row row, bool ordinary) => state.Rows.Where(r => r.Id != row.Id).Select(r => r.Effective)
+            .Concat(actualToday).Concat(ordinary ? pauseWindows : []).ToArray();
+        DateOnly? Find(Row row, bool ordinary, DateOnly latest)
+        {
+            var duration = row.Finish.DayNumber - row.Start.DayNumber;
+            if (duration <= 0 || latest < state.Today) return null;
+            return RepairAvailability.Nearest(state.Today, latest, duration, Reservations(row, ordinary), capacity);
+        }
+        RepairPlanningOrder? early = null;
+        foreach (var row in scheduled)
+        {
+            var latest = row.Start.AddDays(-1) < state.Today.AddYears(1) ? row.Start.AddDays(-1) : state.Today.AddYears(1);
+            var start = Find(row, true, latest);
+            if (start is null) continue;
+            early = Map(row, start); break;
+        }
+        var used = new HashSet<Guid>();
+        if (early is not null) used.Add(early.Id);
+        var offers = new List<RepairPauseOffer>();
+        foreach (var pause in pauses)
+        {
+            RepairPlanningOrder? selected = null;
+            foreach (var row in scheduled)
+            {
+                if (used.Contains(row.Id) || declines.Contains((pause.Id, row.Id))) continue;
+                var duration = row.Finish.DayNumber - row.Start.DayNumber;
+                var latestNumber = Math.Min(state.Today.AddYears(1).DayNumber, Math.Min(row.Start.DayNumber - 1, pause.ExpectedReturn.DayNumber - Math.Max(1, state.BufferDays) - duration));
+                if (duration <= 0 || latestNumber < state.Today.DayNumber) continue;
+                var start = Find(row, false, DateOnly.FromDayNumber(latestNumber));
+                if (start is null) continue;
+                var period = new RepairPeriod(start.Value, start.Value.AddDays(duration));
+                // A temporary offer must actually need a released pause place at this date.
+                if (RepairAvailability.Fits(period, Reservations(row, true), capacity)) continue;
+                selected = Map(row, start); used.Add(row.Id); break;
+            }
+            offers.Add(new(pause.Id, pause.ExpectedReturn, selected, state.BufferDays));
+        }
+        return new(early, offers);
+    }
+
+    private async Task<(State State, Offers Offers)> LoadOffersAsync(CancellationToken cancellationToken)
     {
         var state = await LoadAsync(cancellationToken);
-        Row? candidate = null;
-        if (state.Capacity is int capacity && state.Actual < capacity)
-        {
-            foreach (var row in state.Rows.Where(r => r.Status == AppointmentStatus.Scheduled && r.Start > state.Today)
-                         .OrderBy(r => r.Start).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id))
-            {
-                var duration = row.Finish.DayNumber - row.Start.DayNumber;
-                if (duration <= 0 || (long)state.Today.DayNumber + duration > DateOnly.MaxValue.DayNumber) continue;
-                if (RepairAvailability.Fits(new(state.Today, state.Today.AddDays(duration)), state.Rows.Where(x => x.Id != row.Id).Select(x => x.Effective), capacity)) { candidate = row; break; }
-            }
-        }
-        return new(Conflicts(state), candidate is null ? null : Map(candidate, state.Today));
+        var pauseIds = state.Pauses.Select(p => p.Id).ToArray();
+        var declines = (await db.RepairOfferDeclines.AsNoTracking().Where(d => pauseIds.Contains(d.PauseId)).Select(d => new { d.PauseId, d.AppointmentId }).ToListAsync(cancellationToken))
+            .Select(d => (d.PauseId, d.AppointmentId)).ToHashSet();
+        return (state, CalculateOffers(state, declines));
+    }
+
+    public async Task<RepairPlanningOverview> OverviewAsync(CancellationToken cancellationToken)
+    {
+        var (state, offers) = await LoadOffersAsync(cancellationToken);
+        var overdue = state.Rows.Where(r => r.Status == AppointmentStatus.InProgress && r.Finish < state.Today)
+            .OrderBy(r => r.Finish).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id).Select(r => Map(r)).ToArray();
+        return new(Conflicts(state), offers.Early, offers.Pauses, overdue, state.BufferDays);
     }
 
     public async Task<RepairPauseOffer?> PauseOfferAsync(Guid pauseId, CancellationToken cancellationToken)
     {
-        var state = await LoadAsync(cancellationToken);
-        var pause = state.Pauses.SingleOrDefault(p => p.Id == pauseId);
-        if (pause is null || !pause.WorkplaceReleased || !state.Rows.Any(r => r.Id == pause.AppointmentId && r.Status == AppointmentStatus.Paused)) return null;
-        var declines = (await db.RepairOfferDeclines.AsNoTracking().Where(d => d.PauseId == pauseId).Select(d => d.AppointmentId).ToListAsync(cancellationToken)).ToHashSet();
-        RepairLoad? offer = null;
-        if (state.Capacity is int capacity && state.Actual < capacity)
-            offer = RepairLoadPlanner.FirstPauseOffer(state.Rows.Select(ToLoad).ToArray(), pause.AppointmentId, state.Today, pause.ExpectedReturn, capacity, declines);
-        return new(pause.Id, pause.ExpectedReturn, offer is null ? null : Map(state.Rows.Single(r => r.Id == offer.Id), state.Today));
+        var (_, offers) = await LoadOffersAsync(cancellationToken);
+        return offers.Pauses.SingleOrDefault(p => p.PauseId == pauseId);
     }
 
     public async Task<AdminAppointmentResult> DeclinePauseOfferAsync(Guid pauseId, Guid candidateId, string actorId, CancellationToken cancellationToken)

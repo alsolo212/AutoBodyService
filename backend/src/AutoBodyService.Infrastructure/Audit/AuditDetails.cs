@@ -14,6 +14,7 @@ internal static class AuditDetails
         using var document = JsonDocument.Parse(json);
         var keys = action switch
         {
+            "PauseBufferChanged" => new[] { "before", "after" },
             "AppointmentStatusChanged" => new[] { "from", "to", "statusEventId" },
             "RepairPlanChanged" => new[] { "priceChanged", "datesChanged" },
             "AccountPasswordReset" or "AccountAdminChanged" or "AccountBlockedChanged" => new[] { "value" },
@@ -64,6 +65,11 @@ internal static class AuditDetails
         {
             if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
             result = value.GetBoolean(); return true;
+        }
+        if (action == "PauseBufferChanged" && key is ("before" or "after"))
+        {
+            if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var days) || days is < 0 or > 15) return false;
+            result = days; return true;
         }
         if (key == "amount")
         {

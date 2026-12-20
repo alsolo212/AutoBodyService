@@ -10,6 +10,7 @@ public sealed class RepairCapacityRecord
 {
     public int Id { get; set; }
     public int? Workplaces { get; set; }
+    public int PauseBufferDays { get; set; } = 2;
 }
 
 public sealed class RepairCapacityStore(ApplicationDbContext db, IAdminAuditWriter audit, TimeProvider clock) : IRepairCapacity

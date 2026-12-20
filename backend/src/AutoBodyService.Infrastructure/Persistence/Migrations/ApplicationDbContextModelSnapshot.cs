@@ -854,6 +854,9 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("PauseBufferDays")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("Workplaces")
                         .HasColumnType("integer");
 
@@ -861,6 +864,8 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
 
                     b.ToTable("RepairCapacity", null, t =>
                         {
+                            t.HasCheckConstraint("CK_RepairCapacity_PauseBuffer", "\"PauseBufferDays\" BETWEEN 0 AND 15");
+
                             t.HasCheckConstraint("CK_RepairCapacity_Positive", "\"Workplaces\" IS NULL OR \"Workplaces\" > 0");
 
                             t.HasCheckConstraint("CK_RepairCapacity_Singleton", "\"Id\" = 1");
@@ -869,7 +874,8 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                     b.HasData(
                         new
                         {
-                            Id = 1
+                            Id = 1,
+                            PauseBufferDays = 2
                         });
                 });
 

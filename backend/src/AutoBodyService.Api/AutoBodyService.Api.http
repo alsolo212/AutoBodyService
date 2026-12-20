@@ -342,3 +342,10 @@ Content-Type: application/json
 RequestVerificationToken: {{xsrfToken}}
 
 { "version": {{appointmentVersion}}, "start": "{{repairStartDate}}", "customerAgreed": true }
+
+### Workshop-wide reserve before a paused repair returns (Admin/SuperAdmin)
+PUT {{baseUrl}}/api/admin/repair-planning/pause-buffer
+Content-Type: application/json
+RequestVerificationToken: {{xsrfToken}}
+
+{ "days": 2 }

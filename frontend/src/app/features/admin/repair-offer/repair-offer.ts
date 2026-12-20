@@ -17,13 +17,14 @@ export class RepairOffer implements OnChanges {
   readonly candidate = signal<PlanningOrder | null>(null);
   readonly loading = signal(false); readonly saving = signal(false); readonly error = signal(''); readonly notice = signal('');
   readonly expectedReturn = signal<string | null>(null);
+  readonly bufferDays = signal<number | null>(null);
   private pending: PlanningOrder | null = null;
   ngOnChanges() { this.load(); }
   load() {
     this.loading.set(true); this.error.set('');
     const request: Observable<PauseOffer | PlanningOverview> = this.pauseId ? this.api.pauseOffer(this.pauseId) : this.api.overview();
     request.pipe(finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: result => { if ('candidate' in result) { this.candidate.set(result.candidate); this.expectedReturn.set(result.expectedReturn); } else this.candidate.set(result.earlyOpportunity); },
+      next: result => { if ('candidate' in result) { this.candidate.set(result.candidate); this.expectedReturn.set(result.expectedReturn); this.bufferDays.set(result.bufferDays); } else this.candidate.set(result.earlyOpportunity); },
       error: () => { this.candidate.set(null); this.error.set('Не вдалося перевірити пропозиції.'); },
     });
   }
@@ -39,7 +40,7 @@ export class RepairOffer implements OnChanges {
   requestAccept() { const item = this.candidate(); if (item && !this.saving()) { this.pending = item; this.confirmation().open(); } }
   accept() {
     const item = this.pending; this.pending = null; if (!item || this.saving()) return;
-    this.saving.set(true); this.api.accept(item, this.pauseId).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.saving.set(true); this.api.accept(item, this.pauseId, this.pauseId ? this.bufferDays() : null, this.pauseId ? this.expectedReturn() : null).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => { this.notice.set('Погоджену дату збережено.'); this.load(); },
       error: (error: unknown) => { this.error.set(error instanceof HttpErrorResponse && error.status === 409 ? 'Зайнятість або замовлення змінилися. Перевірте нову пропозицію.' : 'Не вдалося зберегти дату.'); this.candidate.set(null); },
     });

@@ -177,15 +177,22 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             if (previousForecast != revisedForecast || oldReturn != newReturn && oldReturn is not null)
                 db.RepairForecastChanges.Add(new RepairForecastChange(id, forecastPauseId, previousForecast, revisedForecast, oldReturn, newReturn, actorId, clock.GetUtcNow()));
         }
-        if (mutation.OfferPauseId is { } offerPause)
+        if (mutation.OfferStart is { } offerStart)
         {
-            var offer = planning is null ? null : await planning.PauseOfferAsync(offerPause, cancellationToken);
-            if (offer?.Candidate?.Id != id || offer.Candidate.Version != version) return AdminAppointmentResult.Conflict;
-        }
-        if (mutation.EarlyOffer)
-        {
-            var offer = planning is null ? null : (await planning.OverviewAsync(cancellationToken)).EarlyOpportunity;
-            if (offer?.Id != id || offer.Version != version) return AdminAppointmentResult.Conflict;
+            RepairPlanningOrder? offer;
+            if (mutation.OfferPauseId is { } offerPause)
+            {
+                var pauseOffer = planning is null ? null : await planning.PauseOfferAsync(offerPause, cancellationToken);
+                if (pauseOffer is null || pauseOffer.BufferDays != mutation.OfferBufferDays || pauseOffer.ExpectedReturn != mutation.OfferPauseReturn) return AdminAppointmentResult.Conflict;
+                offer = pauseOffer.Candidate;
+            }
+            else offer = planning is null ? null : (await planning.OverviewAsync(cancellationToken)).EarlyOpportunity;
+            if (offer?.Id != id || offer.Version != version || offer.AlternativeStart != offerStart) return AdminAppointmentResult.Conflict;
+            var plan = appointment.RepairPlan!;
+            var duration = RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc).DayNumber - RepairCapacityStore.LocalDate(plan.PlannedStartUtc).DayNumber;
+            appointment.ReviseCalendarRepairPlan(plan.AgreedPrice, RepairCapacityStore.MidnightUtc(offerStart),
+                RepairCapacityStore.MidnightUtc(offerStart.AddDays(duration)), clock.GetUtcNow());
+            mutation = mutation with { DatesChanged = true };
         }
         if (mutation.DatesChanged && appointment.RepairPlan is { } revised && oldStart != revised.PlannedStartUtc &&
             RepairCapacityStore.LocalDate(revised.PlannedStartUtc) > RepairCapacityStore.LocalDate(clock.GetUtcNow()).AddYears(1))

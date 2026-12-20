@@ -38,19 +38,4 @@ public static class RepairLoadPlanner
         return conflicts;
     }
 
-    /// <summary>Find the first unrefused candidate that fits both the full period and the two-day reserve.</summary>
-    public static RepairLoad? FirstPauseOffer(IReadOnlyCollection<RepairLoad> loads, Guid pausedId, DateOnly today,
-        DateOnly expectedReturn, int capacity, IReadOnlySet<Guid> declined)
-    {
-        foreach (var candidate in loads.Where(x => x.Status == AppointmentStatus.Scheduled && !declined.Contains(x.Id))
-                     .OrderBy(x => x.Period.Start).ThenBy(x => x.CreatedAtUtc).ThenBy(x => x.Id))
-        {
-            var duration = candidate.Period.Finish.DayNumber - candidate.Period.Start.DayNumber;
-            if (duration <= 0 || (long)today.DayNumber + duration + 2 > expectedReturn.DayNumber || candidate.Period.Start <= today) continue;
-            var proposed = new RepairPeriod(today, today.AddDays(duration));
-            var other = loads.Where(x => x.Id != candidate.Id).Select(x => x.Period);
-            if (RepairAvailability.Fits(proposed, other, capacity)) return candidate;
-        }
-        return null;
-    }
 }

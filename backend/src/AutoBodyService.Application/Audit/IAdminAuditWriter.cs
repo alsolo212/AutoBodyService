@@ -6,6 +6,7 @@ namespace AutoBodyService.Application.Audit;
 /// <summary>Stages safe administrative events in the current business transaction.</summary>
 public interface IAdminAuditWriter
 {
+    void RecordPauseBufferChange(string actorId, int before, int after);
     void RecordRepairCapacityChange(string actorId);
     void RecordRepairOfferDeclined(string actorId, Guid pauseId, Guid appointmentId);
     void RecordWorkshopContactChange(string actorId, bool phone);

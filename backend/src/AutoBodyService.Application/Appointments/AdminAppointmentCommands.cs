@@ -77,21 +77,12 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             !customerAgreed ? new(AdminAppointmentResult.Invalid) : appointment.Status != AppointmentStatus.Scheduled || appointment.RepairPlan is null
                 ? new(AdminAppointmentResult.Conflict) : new(AdminAppointmentResult.Success, RepairRescheduleStart: start), cancellationToken);
 
-    public Task<AdminAppointmentResult> AcceptEarlierAsync(Guid id, uint version, string actorId, Guid? pauseId, CancellationToken cancellationToken) =>
-        store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
-        {
-            var plan = appointment.RepairPlan;
-            if (appointment.Status != AppointmentStatus.Scheduled || plan is null) return new(AdminAppointmentResult.Conflict);
-            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Kyiv).DateTime);
-            var start = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(plan.PlannedStartUtc, Kyiv).DateTime);
-            var end = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(plan.EstimatedFinishUtc, Kyiv).DateTime);
-            var duration = end.DayNumber - start.DayNumber;
-            if (start <= today || duration <= 0 || (long)today.DayNumber + duration > DateOnly.MaxValue.DayNumber) return new(AdminAppointmentResult.Conflict);
-            var startUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(today.ToDateTime(TimeOnly.MinValue), Kyiv));
-            var endUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(today.AddDays(duration).ToDateTime(TimeOnly.MinValue), Kyiv));
-            appointment.ReviseCalendarRepairPlan(plan.AgreedPrice, startUtc, endUtc, now);
-            return new(AdminAppointmentResult.Success, DatesChanged: true, OfferPauseId: pauseId, EarlyOffer: pauseId is null);
-        }), cancellationToken);
+    public Task<AdminAppointmentResult> AcceptEarlierAsync(Guid id, uint version, string actorId, Guid? pauseId, DateOnly start, int? pauseBufferDays, DateOnly? pauseReturn, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) =>
+            appointment.Status != AppointmentStatus.Scheduled || appointment.RepairPlan is null
+                ? new(AdminAppointmentResult.Conflict)
+                : new(AdminAppointmentResult.Success, OfferPauseId: pauseId,
+                    OfferStart: start, OfferBufferDays: pauseBufferDays, OfferPauseReturn: pauseReturn), cancellationToken);
 
     public Task<AdminAppointmentResult> ScheduleAsync(Guid id, uint version, string actorId, ScheduleRepairCommand command, CancellationToken cancellationToken) =>
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>

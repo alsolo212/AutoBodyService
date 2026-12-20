@@ -316,6 +316,7 @@ public sealed class AdminUsersPostgresTests(PostgresIdentityFixture fixture) : I
 
     private sealed class FailingAudit : IAdminAuditWriter
     {
+        public void RecordPauseBufferChange(string actorId, int before, int after) => throw new InvalidOperationException("Audit failure");
         public void RecordRepairCapacityChange(string actorId) => throw new InvalidOperationException("Audit failure");
         public void RecordRepairOfferDeclined(string actorId, Guid pauseId, Guid appointmentId) => throw new InvalidOperationException("Audit failure");
         public void RecordWorkshopContactChange(string actorId, bool phone) => throw new NotSupportedException();

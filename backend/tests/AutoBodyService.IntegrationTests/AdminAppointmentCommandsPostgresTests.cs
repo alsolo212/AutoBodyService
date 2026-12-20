@@ -593,9 +593,11 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var pause = new { version, reason = "Parts", durationDays = 10, workplaceReleased = true };
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/admin/repair-planning")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.GetAsync("/api/admin/repair-planning")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PutAsJsonAsync("/api/admin/repair-planning/pause-buffer", new { days = 2 })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync(Url(id) + "/pause", pause)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync($"/api/admin/repair-planning/{id}/accept-earlier", new { version, customerAgreed = true })).StatusCode);
         actor.DefaultRequestHeaders.Remove("RequestVerificationToken");
+        Assert.Equal(HttpStatusCode.BadRequest, (await actor.PutAsJsonAsync("/api/admin/repair-planning/pause-buffer", new { days = 2 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync(Url(id) + "/pause", pause)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync($"/api/admin/repair-planning/{id}/delay", new { version, finish = "2027-01-01", confirmationToken = new string('A', 64), confirmed = true })).StatusCode);
         await using var scope = factory.Services.CreateAsyncScope();

@@ -9,6 +9,7 @@ namespace AutoBodyService.Infrastructure.Audit;
 
 public sealed class AdminAuditWriter(ApplicationDbContext db, TimeProvider clock) : IAdminAuditWriter
 {
+    public void RecordPauseBufferChange(string actorId, int before, int after) => Add(actorId, "PauseBufferChanged", "RepairCapacity", "1", new { before, after });
     public void RecordRepairCapacityChange(string actorId) => Add(actorId, "RepairCapacityChanged", "RepairCapacity", "1", new { });
     public void RecordRepairOfferDeclined(string actorId, Guid pauseId, Guid appointmentId) =>
         Add(actorId, "RepairOfferDeclined", "Appointment", appointmentId.ToString("D"), new { pauseId });
