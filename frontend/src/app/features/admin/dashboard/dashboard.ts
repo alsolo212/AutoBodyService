@@ -7,7 +7,7 @@ import { statusLabel } from '../../appointments/appointments-api';
 import { AdminAppointmentApi, AdminDashboard, ContactReason, ContactTask, DashboardItem, DashboardItemList, DashboardPage } from '../appointment-details/admin-appointment-api';
 import { kyivWithOffset } from '../appointment-details/kyiv-date';
 import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
-import { RepairOffer } from '../repair-offer/repair-offer';
+import { RepairAttention } from '../repair-attention/repair-attention';
 import { RepairCapacityApi, RepairCapacityOverview } from '../repair-capacity-api';
 import { DashboardPager } from './dashboard-pager/dashboard-pager';
 import { CalendarAppointment, InspectionCalendarApi } from '../inspection-calendar/inspection-calendar-api';
@@ -24,7 +24,7 @@ const reasons: Record<ContactReason, string> = {
   RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження',
 };
 
-@Component({ selector: 'app-admin-dashboard', imports: [RouterLink, ManualContactDialog, RepairOffer, DashboardPager],
+@Component({ selector: 'app-admin-dashboard', imports: [RouterLink, ManualContactDialog, RepairAttention, DashboardPager],
   host: { '(window:focus)': 'refreshDayIfNeeded()' }, templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
 export class Dashboard {
   private readonly api = inject(AdminAppointmentApi);

@@ -16,7 +16,7 @@ for (const { name, width } of [{ name: 'desktop', width: 1440 }, { name: 'medium
       if (path === '/api/inspection-slots') return route.fulfill({ json: { slots: [{ startUtc: '2026-07-01T08:00:00Z', endUtc: '2026-07-01T08:30:00Z' }] } });
       if (path === '/api/admin/inspection-calendar') return route.fulfill({ json: [events[0]] });
       if (path === '/api/admin/repair-capacity') return route.fulfill({ json: { workplaces: 10, inProgress: 1, days: [] } });
-      if (path === '/api/admin/repair-planning') return route.fulfill({ json: { conflicts: [], earlyOpportunity: null } });
+      if (path === '/api/admin/repair-planning') return route.fulfill({ json: { conflicts: [], earlyOpportunity: null, overdue: [], pauseOffers: [], pauseBufferDays: 2 } });
       return route.fulfill({ json: [] });
     });
     await page.goto('/admin');
@@ -28,7 +28,7 @@ for (const { name, width } of [{ name: 'desktop', width: 1440 }, { name: 'medium
     const booking = page.locator('.booking-link');
     await expect(booking).toHaveAttribute('href', '/admin/appointments/new');
     await expect(page.locator('.quick-links')).toHaveCount(0);
-    await expect(page.locator('.summary-grid strong').first()).toHaveText('1');
+    await expect(page.locator('.summary-grid strong').first()).toHaveText('8');
     await expect(page.locator('.inspection-entry')).toContainText('Тест Авто');
     await expect(page.locator('.free-slots')).toContainText('11:00');
     await expect(page.locator('.contact-entry')).toHaveCount(2);
@@ -55,7 +55,7 @@ for (const { name, width } of [{ name: 'desktop', width: 1440 }, { name: 'medium
         const style = getComputedStyle(element);
         return [style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing, style.color];
       };
-      const headings = Array.from(root.querySelectorAll('.dashboard-panel h2, .events h2, .event-list h3, .repair-offer--compact > h2')).map(type);
+      const headings = Array.from(root.querySelectorAll('.dashboard-panel h2, .events h2, .event-list h3, #attention-title')).map(type);
       const calendarLink = root.querySelector('.inspections-panel .section-heading a')!;
       const refresh = root.querySelector('.dashboard-panel .section-heading .retry')!;
       return { bodyFont: getComputedStyle(document.body).fontFamily, headings, calendarLink: type(calendarLink), refresh: type(refresh) };

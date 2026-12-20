@@ -33,7 +33,7 @@ describe('Dashboard', () => {
     expect(slots.request.params.get('date')).toBe(date);
     slots.flush({ date, slots: [{ startUtc: '2026-07-01T08:00:00Z', endUtc: '2026-07-01T08:30:00Z' }] });
     http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: 3, inProgress: 1, days: [] }); fixture.detectChanges();
-    http.expectOne('/api/admin/repair-planning').flush({ conflicts: [], earlyOpportunity: null }); fixture.detectChanges();
+    http.expectOne('/api/admin/repair-planning').flush({ conflicts: [], earlyOpportunity: null, overdue: [], pauseOffers: [], pauseBufferDays: 2 }); fixture.detectChanges();
     for (const dialog of fixture.nativeElement.querySelectorAll('dialog') as NodeListOf<HTMLDialogElement>) { dialog.showModal = vi.fn(); dialog.close = vi.fn(); }
     return fixture;
   }

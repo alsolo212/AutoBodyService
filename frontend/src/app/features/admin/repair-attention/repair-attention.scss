@@ -1,0 +1,25 @@
+:host { display: block; min-width: 0; }
+.attention { padding: 1.35rem 1.4rem; border: 1px solid var(--line); border-radius: .6rem; background: #fff; }
+.attention-heading, .group-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+h2, h3, p { margin: 0; }
+h2 { font-size: 1.2rem; line-height: 1.25; }
+h3 { font-size: 1rem; line-height: 1.35; }
+.group { margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.pause-heading label { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; flex-wrap: wrap; font-size: .8rem; font-weight: 700; text-align: right; }
+select { min-height: 2.5rem; min-width: 5.2rem; border: 1px solid #a6b6a5; border-radius: .4rem; padding: .35rem; background: #fff; color: var(--ink); font: inherit; }
+.rows { list-style: none; padding: 0; margin: .65rem 0 0; }
+.row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem 1rem; min-width: 0; padding: .8rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.row:last-child { border-bottom: 0; padding-bottom: 0; }
+.offer-details { min-width: 0; flex: 1 1 24rem; }
+.row a { color: var(--ink); font-weight: 700; }
+.row p, .customer, .empty, .state { color: var(--muted); font-size: .88rem; line-height: 1.5; }
+.row p { margin-top: .25rem; }
+.overdue p { color: #8b392f; }
+.empty, .state { margin-top: .65rem; }
+.error { color: #9a3028; }.success { color: #285b38; }
+.actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.actions .button { min-height: 2.5rem; padding: .5rem .7rem; font-size: .8rem; }
+.refresh { border: 0; padding: .25rem; background: none; color: #3d6247; text-decoration: underline; font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (max-width: 700px) { .attention { padding: 1.1rem; } .pause-heading h3 { min-width: 0; } .pause-heading label { flex: 0 1 8rem; } }
+@media (max-width: 380px) { .actions { width: 100%; } .actions .button { flex: 1 1 auto; } .pause-heading { gap: .4rem; } }
