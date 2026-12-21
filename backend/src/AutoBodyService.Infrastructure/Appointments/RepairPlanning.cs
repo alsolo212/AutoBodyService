@@ -94,7 +94,7 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
 
     public async Task<bool> SetPauseBufferAsync(int days, string actorId, CancellationToken cancellationToken)
     {
-        if (days is < 0 or > 15) return false;
+        if (days is < 1 or > 15) return false;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await RepairCapacityStore.LockAsync(db, cancellationToken);
         var settings = await db.RepairCapacity.SingleAsync(cancellationToken);
@@ -150,7 +150,7 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
             {
                 if (used.Contains(row.Id) || declines.Contains((pause.Id, row.Id))) continue;
                 var duration = new RepairPeriod(row.Start, row.Finish).Days;
-                var latestNumber = Math.Min(RepairPeriod.LatestStart(state.Today).DayNumber, Math.Min(row.Start.DayNumber - 1, pause.ExpectedReturn.DayNumber - Math.Max(1, state.BufferDays) - duration + 1));
+                var latestNumber = Math.Min(RepairPeriod.LatestStart(state.Today).DayNumber, Math.Min(row.Start.DayNumber - 1, pause.ExpectedReturn.DayNumber - state.BufferDays - duration + 1));
                 if (duration <= 0 || latestNumber < state.Today.DayNumber) continue;
                 var start = Find(row, false, DateOnly.FromDayNumber(latestNumber));
                 if (start is null) continue;

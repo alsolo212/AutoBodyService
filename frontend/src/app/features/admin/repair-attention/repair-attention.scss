@@ -6,7 +6,7 @@ h2 { font-size: 1.2rem; line-height: 1.25; }
 h3 { font-size: 1rem; line-height: 1.35; }
 .group { margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .pause-heading label { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; flex-wrap: wrap; font-size: .8rem; font-weight: 700; text-align: right; }
-select { min-height: 2.5rem; min-width: 5.2rem; border: 1px solid #a6b6a5; border-radius: .4rem; padding: .35rem; background: #fff; color: var(--ink); font: inherit; }
+select.field__input { width: auto; min-height: 2.5rem; min-width: 6rem; padding-block: .35rem; padding-left: .6rem; }
 .rows { list-style: none; padding: 0; margin: .65rem 0 0; }
 .row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem 1rem; min-width: 0; padding: .8rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .row:last-child { border-bottom: 0; padding-bottom: 0; }

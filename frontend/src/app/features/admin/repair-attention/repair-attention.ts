@@ -25,7 +25,7 @@ export class RepairAttention {
   readonly saving = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  readonly buffers = Array.from({ length: 16 }, (_, i) => i);
+  readonly buffers = Array.from({ length: 15 }, (_, i) => i + 1);
   readonly date = calendarDate;
   readonly early = computed(() => {
     const candidate = this.overview()?.earlyOpportunity;
@@ -49,7 +49,7 @@ export class RepairAttention {
     const control = event.target as HTMLSelectElement;
     const current = this.overview();
     const days = Number(control.value);
-    if (!current || this.loading() || this.saving() || !Number.isInteger(days) || days < 0 || days > 15) {
+    if (!current || this.loading() || this.saving() || !Number.isInteger(days) || days < 1 || days > 15) {
       if (current) control.value = String(current.pauseBufferDays);
       return;
     }

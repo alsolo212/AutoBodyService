@@ -586,6 +586,30 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
     }
 
     [PostgresFact]
+    public async Task PauseBufferApiEnforcesBoundsAndPersistsValidValues()
+    {
+        var admin = await User("Admin"); using var actor = await Login(admin.Phone);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var original = (await db.RepairCapacity.AsNoTracking().SingleAsync()).PauseBufferDays;
+        try
+        {
+            foreach (var valid in new[] { 1, 15 })
+            {
+                Assert.Equal(HttpStatusCode.NoContent, (await actor.PutAsJsonAsync("/api/admin/repair-planning/pause-buffer", new { days = valid })).StatusCode);
+                var overview = await actor.GetFromJsonAsync<JsonElement>("/api/admin/repair-planning");
+                Assert.Equal(valid, overview.GetProperty("pauseBufferDays").GetInt32());
+            }
+            foreach (var invalid in new[] { 0, 16 })
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, (await actor.PutAsJsonAsync("/api/admin/repair-planning/pause-buffer", new { days = invalid })).StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, (await actor.PostAsJsonAsync($"/api/admin/repair-planning/{Guid.NewGuid()}/accept-earlier", new { version = 1, pauseId = Guid.NewGuid(), customerAgreed = true, start = "2090-01-01", pauseBufferDays = invalid, pauseReturn = "2090-01-15" })).StatusCode);
+            }
+        }
+        finally { await actor.PutAsJsonAsync("/api/admin/repair-planning/pause-buffer", new { days = original }); }
+    }
+
+    [PostgresFact]
     public async Task RepairPlanningRequiresAdministratorAndAntiforgeryToken()
     {
         var owner = await User("User"); var admin = await User("Admin");

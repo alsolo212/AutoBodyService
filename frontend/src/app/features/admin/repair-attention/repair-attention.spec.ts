@@ -31,7 +31,7 @@ describe('RepairAttention', () => {
     expect(root.querySelector('[aria-labelledby="early-title"]')?.textContent).toContain('01.01.2027 – 09.01.2027');
     expect(root.querySelector('[aria-labelledby="pause-title"]')?.textContent).toContain('11.01.2027');
     expect(root.querySelector('[aria-labelledby="pause-title"]')?.textContent).toContain('запас: 2');
-    expect(root.querySelectorAll('#pause-buffer option')).toHaveLength(16);
+    expect([...root.querySelectorAll('#pause-buffer option')].map(option => (option as HTMLOptionElement).value)).toEqual(Array.from({ length: 15 }, (_, i) => String(i + 1)));
     expect((root.querySelector('#pause-buffer') as HTMLSelectElement).value).toBe('2');
     expect(root.querySelector('.overdue a')?.getAttribute('href')).toBe('/admin/appointments/late');
   });

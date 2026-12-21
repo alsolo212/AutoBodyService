@@ -148,10 +148,11 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         builder.Entity<RepairCapacityRecord>(entity =>
         {
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.PauseBufferDays).HasDefaultValue(2);
             entity.ToTable("RepairCapacity", t =>
             {
                 t.HasCheckConstraint("CK_RepairCapacity_Singleton", "\"Id\" = 1");
-                t.HasCheckConstraint("CK_RepairCapacity_PauseBuffer", "\"PauseBufferDays\" BETWEEN 0 AND 15");
+                t.HasCheckConstraint("CK_RepairCapacity_PauseBuffer", "\"PauseBufferDays\" BETWEEN 1 AND 15");
                 t.HasCheckConstraint("CK_RepairCapacity_Positive", "\"Workplaces\" IS NULL OR \"Workplaces\" > 0");
             });
             entity.HasData(new RepairCapacityRecord { Id = 1 });

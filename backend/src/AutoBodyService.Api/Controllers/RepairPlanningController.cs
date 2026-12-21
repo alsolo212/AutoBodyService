@@ -93,9 +93,9 @@ public sealed class RepairPlanningController(IRepairPlanning planning, IAdminApp
 public sealed record DeclineOfferRequest([Required] Guid? CandidateId);
 /// <summary>Explicit agreement to move a candidate earlier.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record AcceptEarlierRequest([Required] uint? Version, Guid? PauseId, [Required] bool? CustomerAgreed, [Required] DateOnly? Start, [Range(0, 15)] int? PauseBufferDays, DateOnly? PauseReturn);
+public sealed record AcceptEarlierRequest([Required] uint? Version, Guid? PauseId, [Required] bool? CustomerAgreed, [Required] DateOnly? Start, [Range(1, 15)] int? PauseBufferDays, DateOnly? PauseReturn);
 /// <summary>The shared pause reserve, in calendar days.</summary>
-public sealed record SetPauseBufferRequest([Required, Range(0, 15)] int? Days);
+public sealed record SetPauseBufferRequest([Required, Range(1, 15)] int? Days);
 /// <summary>A customer-approved date for an order with an open repair conflict.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RescheduleRepairRequest([Required] uint? Version, [Required] DateOnly? Start, [Required] bool? CustomerAgreed);

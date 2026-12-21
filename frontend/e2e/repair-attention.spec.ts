@@ -27,8 +27,9 @@ for (const width of [320, 1440]) {
     const attention = page.locator('app-repair-attention');
     await expect(attention.locator('h3')).toHaveText(['Прострочені ремонти', 'Можна почати раніше', 'Можна виконати на час паузи']);
     const positions = await Promise.all([page.locator('.summary-grid').boundingBox(), attention.boundingBox(), page.locator('.dashboard-grid').boundingBox()]);
-    expect(positions[1]!.y).toBeGreaterThan(positions[0]!.y + positions[0]!.height);
-    expect(positions[2]!.y).toBeGreaterThan(positions[1]!.y + positions[1]!.height);
+    expect(positions[2]!.y).toBeGreaterThan(positions[0]!.y + positions[0]!.height);
+    expect(positions[1]!.y).toBeGreaterThan(positions[2]!.y + positions[2]!.height);
+    await expect(page.locator('.summary-grid a')).toHaveCount(4);
     await expect(page.locator('#pause-buffer')).toHaveValue('2');
     const pauseHeader = attention.locator('.pause-heading');
     await expect(pauseHeader.locator('label')).toContainText('Запас до повернення');
@@ -41,6 +42,8 @@ for (const width of [320, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.locator('#pause-buffer').selectOption('1');
     await expect(attention.locator('[aria-labelledby="pause-title"]')).toContainText('запас: 1 дн.');
+    await page.reload();
+    await expect(page.locator('#pause-buffer')).toHaveValue('1');
     await attention.locator('[aria-labelledby="pause-title"]').getByRole('button', { name: 'Клієнт погодився' }).click();
     await page.getByRole('dialog', { name: 'Підтвердити погоджену дату?' }).getByRole('button', { name: 'Підтвердити' }).click();
     await expect(attention.getByRole('alert')).toContainText('Зайнятість або замовлення змінилися');

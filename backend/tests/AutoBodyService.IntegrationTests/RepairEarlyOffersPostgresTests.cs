@@ -69,14 +69,14 @@ public sealed class RepairEarlyOffersPostgresTests(PostgresIdentityFixture fixtu
     public Task QueueReserveAndStaleConfirmationUseOneCalculation() => Run(async (db, actor, clock) =>
     {
         var paused = Order(actor, -2, 5, true); var pause = Pause(paused, actor);
-        var long1 = Order(actor, 10, 15); var long2 = Order(actor, 11, 11); var candidate = Order(actor, 12, 8);
+        var long1 = Order(actor, 10, 14); var long2 = Order(actor, 11, 10); var candidate = Order(actor, 12, 7);
         db.Appointments.AddRange(paused, long1, long2, candidate); db.RepairPauses.Add(pause); await db.SaveChangesAsync();
         var planning = Planning(db, clock);
         var overview = await planning.OverviewAsync(default); var offer = Assert.Single(overview.PauseOffers, o => o.PauseId == pause.Id);
-        Assert.Equal(candidate.Id, offer.Candidate!.Id); Assert.Equal(Day(0), offer.Candidate.AlternativeStart); Assert.Equal(Day(8), offer.Candidate.AlternativeFinish);
+        Assert.Equal(candidate.Id, offer.Candidate!.Id); Assert.Equal(Day(0), offer.Candidate.AlternativeStart); Assert.Equal(Day(7), offer.Candidate.AlternativeFinish);
         Assert.NotEqual(candidate.Id, overview.EarlyOpportunity?.Id);
         Assert.Equal(offer, await planning.PauseOfferAsync(pause.Id, default));
-        Assert.True(await planning.SetPauseBufferAsync(3, actor, default));
+        Assert.True(await planning.SetPauseBufferAsync(4, actor, default));
         var audit = new AutoBodyService.Infrastructure.Audit.AdminAuditWriter(db, clock);
         var commands = new AdminAppointmentCommands(new AdminAppointmentStore(db, audit, clock, planning: planning));
         Assert.Equal(AdminAppointmentResult.Conflict, await commands.AcceptEarlierAsync(candidate.Id, offer.Candidate.Version, actor, pause.Id, Day(0), 2, Day(10), default));
@@ -89,22 +89,29 @@ public sealed class RepairEarlyOffersPostgresTests(PostgresIdentityFixture fixtu
         Assert.Null((await planning.PauseOfferAsync(pause.Id, default))!.Candidate);
         Assert.Equal(Day(12), RepairCapacityStore.LocalDate((await db.Set<RepairPlan>().AsNoTracking().SingleAsync(p => p.AppointmentId == candidate.Id)).PlannedStartUtc));
         Assert.False(await planning.SetPauseBufferAsync(16, actor, default));
+        Assert.False(await planning.SetPauseBufferAsync(0, actor, default));
     });
 
     [PostgresFact]
     public Task ReserveBoundariesAndReturnDayAreInclusive() => Run(async (db, actor, clock) =>
     {
-        var paused = Order(actor, -2, 5, true); var pause = Pause(paused, actor); var nine = Order(actor, 10, 9);
+        clock = new FakeTimeProvider(new DateTimeOffset(2089, 12, 20, 12, 0, 0, TimeSpan.Zero));
+        var paused = Order(actor, -14, 5, true);
+        var pause = new RepairPause(paused.Id, "Parts", 10, true, new DateOnly(2089, 12, 20), actor, clock.GetUtcNow()); pause.SetRemainingWorkDays(5);
+        var nine = Order(actor, 10, 8);
         db.Appointments.AddRange(paused, nine); db.RepairPauses.Add(pause); await db.SaveChangesAsync();
         var planning = Planning(db, clock);
-        foreach (var buffer in new[] { 0, 1, 2 })
-        {
-            Assert.True(await planning.SetPauseBufferAsync(buffer, actor, default));
-            var offer = await planning.PauseOfferAsync(pause.Id, default);
-            Assert.Equal(buffer < 2 ? nine.Id : (Guid?)null, offer!.Candidate?.Id);
-        }
-        nine.CancelByAdmin(true, "Test"); var ten = Order(actor, 11, 10); db.Appointments.Add(ten); await db.SaveChangesAsync();
-        Assert.True(await planning.SetPauseBufferAsync(0, actor, default));
+        var offer = await planning.PauseOfferAsync(pause.Id, default);
+        Assert.Equal(nine.Id, offer!.Candidate!.Id);
+        Assert.Equal(new DateOnly(2089, 12, 20), offer.Candidate.AlternativeStart);
+        Assert.Equal(new DateOnly(2089, 12, 28), offer.Candidate.AlternativeFinish);
+        nine.CancelByAdmin(true, "Test"); var ten = Order(actor, 11, 9); db.Appointments.Add(ten); await db.SaveChangesAsync();
+        Assert.Null((await planning.PauseOfferAsync(pause.Id, default))!.Candidate);
+        Assert.True(await planning.SetPauseBufferAsync(1, actor, default));
+        offer = await planning.PauseOfferAsync(pause.Id, default);
+        Assert.Equal(ten.Id, offer!.Candidate!.Id);
+        Assert.Equal(new DateOnly(2089, 12, 29), offer.Candidate.AlternativeFinish);
+        Assert.True(await planning.SetPauseBufferAsync(15, actor, default));
         Assert.Null((await planning.PauseOfferAsync(pause.Id, default))!.Candidate);
     });
 

@@ -21,7 +21,7 @@
         </div>
       } @else { <p class="empty">Зараз немає пропозицій почати раніше.</p> }
     </section>
-    <section class="group" aria-labelledby="pause-title"><div class="group-heading pause-heading"><h3 id="pause-title">Можна виконати на час паузи</h3><label for="pause-buffer">Запас до повернення <select id="pause-buffer" [value]="planning.pauseBufferDays" [disabled]="saving() || loading()" (change)="changeBuffer($event)">@for (days of buffers; track days) { <option [value]="days" [selected]="days === planning.pauseBufferDays">{{ days }} дн.</option> }</select></label></div>
+    <section class="group" aria-labelledby="pause-title"><div class="group-heading pause-heading"><h3 id="pause-title">Можна виконати на час паузи</h3><label for="pause-buffer">Запас до повернення <select class="field__input" id="pause-buffer" [value]="planning.pauseBufferDays" [disabled]="saving() || loading()" (change)="changeBuffer($event)">@for (days of buffers; track days) { <option [value]="days" [selected]="days === planning.pauseBufferDays">{{ days }} дн.</option> }</select></label></div>
       @for (offer of pauses(); track offer.pauseId) { @if (offer.candidate; as candidate) {
         <div class="row offer"><div class="offer-details"><a [routerLink]="['/admin/appointments', candidate.id]">{{ candidate.make }} {{ candidate.model }}</a><span class="customer"> · {{ candidate.customerName }}</span>
           <p>Місце звільнено на час паузи. Повернення: <time [attr.datetime]="offer.expectedReturn">{{ date(offer.expectedReturn) }}</time>; запас: {{ offer.bufferDays }} дн.</p>

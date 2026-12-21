@@ -149,6 +149,35 @@ public sealed class PostgresIdentityTests(PostgresIdentityFixture fixture) : IDi
     }
 
     [PostgresFact]
+    public async Task PauseBufferMigrationNormalizesZeroAndEnforcesBounds()
+    {
+        var connection = Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")!;
+        var schema = "pause_buffer_migration_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection); await admin.OpenAsync();
+        await using (var create = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", admin)) await create.ExecuteNonQueryAsync();
+        try
+        {
+            var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema };
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(settings.ConnectionString).Options;
+            await using var db = new ApplicationDbContext(options); var migrator = db.GetService<IMigrator>();
+            const string previous = "20261220203657_RepairActualDates";
+            await migrator.MigrateAsync(previous);
+            await db.Database.ExecuteSqlRawAsync("UPDATE \"RepairCapacity\" SET \"PauseBufferDays\" = 0");
+            await migrator.MigrateAsync();
+            Assert.Equal(1, (await db.RepairCapacity.AsNoTracking().SingleAsync()).PauseBufferDays);
+            foreach (var invalid in new[] { 0, 16 })
+                Assert.Equal(PostgresErrorCodes.CheckViolation, (await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"RepairCapacity\" SET \"PauseBufferDays\" = {invalid}"))).SqlState);
+            await db.Database.ExecuteSqlRawAsync("UPDATE \"RepairCapacity\" SET \"PauseBufferDays\" = DEFAULT");
+            Assert.Equal(2, (await db.RepairCapacity.AsNoTracking().SingleAsync()).PauseBufferDays);
+            await migrator.MigrateAsync(previous);
+            await db.Database.ExecuteSqlRawAsync("UPDATE \"RepairCapacity\" SET \"PauseBufferDays\" = 15");
+            await migrator.MigrateAsync();
+            Assert.Equal(15, (await db.RepairCapacity.AsNoTracking().SingleAsync()).PauseBufferDays);
+        }
+        finally { await using var drop = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", admin); await drop.ExecuteNonQueryAsync(); }
+    }
+
+    [PostgresFact]
     public async Task ActualRepairDateMigrationLeavesLegacyFactsUnknownAndProtectsNewDatesOnRollback()
     {
         var connection = Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")!;

@@ -31,7 +31,6 @@
         <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingPayment' }"><span>Очікує оплати</span><strong>{{ dashboard.counts.awaitingPayment }}</strong></a>
       </div>
     </section>
-    <app-repair-attention (contactRecorded)="contactRecorded()" />
     <div class="dashboard-grid">
       <section class="dashboard-panel inspections-panel" aria-labelledby="upcoming-title">
         <div class="section-heading"><h2 id="upcoming-title">Огляди сьогодні @if (inspections(); as items) { · {{ items.length }} }</h2><a class="section-action" routerLink="/admin/inspection-calendar">Календар →</a></div>
@@ -56,6 +55,7 @@
         <app-dashboard-pager label="Сторінки завдань зв’язку" [offset]="contacts().offset" [count]="contacts().items.length" [hasMore]="contacts().hasMore" [loading]="contacts().loading" [error]="contacts().error" [retryOffset]="contacts().retryOffset" (requested)="loadContacts($event)" />
       </section>
     </div>
+    <app-repair-attention (contactRecorded)="contactRecorded()" />
   }
 }
 @if (data() && !loading()) {
