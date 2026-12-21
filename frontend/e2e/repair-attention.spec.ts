@@ -6,6 +6,7 @@ const temporary = { ...early, id: 'temporary', make: 'Volkswagen', model: 'Trans
 for (const width of [320, 1440]) {
   test(`attention offers and saved reserve at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     let reserve = 2; let conflict = false; let postBody: unknown;
     const overview = () => ({ conflicts: [], earlyOpportunity: conflict ? null : early, overdue: [{ ...early, id: 'overdue', finish: '2026-12-31' }],
       pauseBufferDays: reserve, pauseOffers: [{ pauseId: 'pause-1', expectedReturn: '2027-01-11', candidate: conflict ? null : temporary, bufferDays: reserve }] });
@@ -40,7 +41,34 @@ for (const width of [320, 1440]) {
     await expect(attention.locator('[aria-labelledby="pause-title"]')).toContainText('Повернення: 11.01.2027; запас: 2 дн.');
     await page.screenshot({ path: `/tmp/autobody-attention-${width}.png`, fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.locator('#pause-buffer').selectOption('1');
+    const buffer = page.locator('#pause-buffer');
+    if (width === 1440 && await page.evaluate(() => CSS.supports('appearance', 'base-select'))) {
+      const pickerStyle = await buffer.evaluate(element => {
+        const style = getComputedStyle(element, '::picker(select)');
+        return { maxHeight: parseFloat(style.maxHeight), overflowY: style.overflowY, fontWeight: getComputedStyle(element).fontWeight };
+      });
+      expect(pickerStyle.maxHeight).toBeLessThanOrEqual(256);
+      expect(pickerStyle.overflowY).toBe('auto');
+      expect(pickerStyle.fontWeight).toBe('400');
+      await buffer.scrollIntoViewIfNeeded();
+      const closedBox = await buffer.boundingBox();
+      const closedIcon = await buffer.evaluate(element => {
+        const icon = getComputedStyle(element, '::picker-icon');
+        return { display: icon.display, width: icon.width, height: icon.height, image: icon.backgroundImage };
+      });
+      expect(closedIcon).toMatchObject({ display: 'block', width: '20px', height: '20px' });
+      expect(closedIcon.image).toContain('data:image/svg+xml');
+      await buffer.focus();
+      await page.keyboard.press('Space');
+      await expect(page.locator('#pause-buffer:open')).toHaveCount(1);
+      const openBox = await buffer.boundingBox();
+      expect(openBox).toEqual(closedBox);
+      expect(await buffer.evaluate(element => getComputedStyle(element, '::picker-icon').rotate)).toBe('180deg');
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Enter');
+    } else {
+      await buffer.selectOption('1');
+    }
     await expect(attention.locator('[aria-labelledby="pause-title"]')).toContainText('запас: 1 дн.');
     await page.reload();
     await expect(page.locator('#pause-buffer')).toHaveValue('1');
