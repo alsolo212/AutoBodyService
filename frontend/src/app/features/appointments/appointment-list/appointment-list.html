@@ -38,8 +38,7 @@
             @if (!(item.status === 'AwaitingInspection' && item.inspectionPerformed) && item.repairPlan; as plan) {
               <div><dt>Узгоджена вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
               @if (repairPeriod(item); as period) {
-                <div><dt>{{ item.status === 'Scheduled' || item.status === 'AwaitingInspection' ? 'Погоджений початок' : 'Фактичний початок' }}</dt><dd>{{ period.start }}</dd></div>
-                <div><dt>{{ item.status === 'AwaitingPayment' || item.status === 'Completed' ? 'Фактичне завершення' : 'Орієнтовна готовність' }}</dt><dd>{{ period.finish }}</dd></div>
+                <div><dt>Дати ремонту</dt><dd [attr.aria-label]="(item.status === 'Scheduled' || item.status === 'AwaitingInspection' ? 'Погоджений початок: ' : 'Фактичний початок: ') + period.start + '; ' + (item.status === 'AwaitingPayment' || item.status === 'Completed' ? 'Фактичне завершення: ' : 'Орієнтовна готовність: ') + period.finish">{{ period.start }} — {{ period.finish }}</dd></div>
               }
             }
           </dl>

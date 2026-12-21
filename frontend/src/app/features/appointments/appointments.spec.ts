@@ -73,7 +73,7 @@ describe('personal appointments pages', () => {
     expect(cards[7].textContent).not.toContain('Запланований огляд');
     expect(cards[8].textContent).toContain('Час огляду');
     expect(cards[8].textContent).toContain('Дата огляду');
-    expect(cards[8].textContent).toContain('Орієнтовна готовність');
+    expect(cards[8].textContent).toContain('Дати ремонту');
     expect(cards[0].querySelector('.card-vehicle .vehicle-plate')).not.toBeNull();
     expect(cards[0].querySelector('.card-badges .vehicle-plate')).toBeNull();
     expect(cards[2].querySelector('.card-badges .pause-return')?.textContent).toContain('20.12.2026');
@@ -95,7 +95,8 @@ describe('personal appointments pages', () => {
       { ...summary, id: 'cancelled', status: 'Cancelled', repairPlan: changed },
     ]); fixture.detectChanges();
     const cards = Array.from(fixture.nativeElement.querySelectorAll('article.card')) as HTMLElement[];
-    expect(cards[0].textContent).toContain('19.12.2026'); expect(cards[0].textContent).toContain('30.12.2026');
+    expect(cards[0].textContent).toContain('19.12.2026 — 30.12.2026');
+    expect(cards[0].querySelector('dd[aria-label*="Фактичний початок"]')?.getAttribute('aria-label')).toContain('Орієнтовна готовність: 30.12.2026');
     expect(cards[1].textContent).toContain('24.12.2026'); expect(cards[1].textContent).not.toContain('30.12.2026'); expect(cards[1].textContent).toContain('Ремонт припинено');
     expect(cards[2].textContent?.match(/Дата невідома/g)).toHaveLength(2); expect(cards[2].textContent).not.toContain('30.12.2026');
     expect(cards[3].textContent).not.toContain('2026'); expect(cards[3].textContent).toContain('Узгоджена вартість');
