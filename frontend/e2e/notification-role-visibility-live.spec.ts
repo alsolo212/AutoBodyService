@@ -1,6 +1,7 @@
 import { signOut } from './navigation-helpers';
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { kyivDate } from './admin-users-helpers';
 
 test('role loss preserves personal inbox while hiding admin history across reconnect and account switch', async ({ page: manager, browser }) => {
   test.skip(process.env['E2E_LIVE_API'] !== '1', 'Requires isolated API and PostgreSQL.');
@@ -50,12 +51,12 @@ test('role loss preserves personal inbox while hiding admin history across recon
     };
     await login('0000000073', 'Example-password-123!', /\/admin$/);
     await page.goto('/account/notifications');
-    const booking = await page.evaluate(async () => {
-      const slots = await (await fetch('/api/inspection-slots?date=2099-01-15')).json(); await fetch('/api/auth/antiforgery');
+    const booking = await page.evaluate(async date => {
+      const slots = await (await fetch(`/api/inspection-slots?date=${date}`)).json(); await fetch('/api/auth/antiforgery');
       const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
       const response = await fetch('/api/appointments', { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ inspectionStartUtc: slots.slots[0].startUtc, vin: '1HGCM82633A004352', make: 'Test', model: 'Model', problemDescription: 'Тестовий опис' }) });
       return { status: response.status, body: await response.json() };
-    });
+    }, kyivDate());
     expect(booking.status).toBe(201);
     const bell = page.locator('app-notification-bell > details > summary');
     await expect(bell).toHaveAttribute('aria-label', /непрочитаних: 2/);

@@ -95,7 +95,9 @@ test('board copies an order to two workers, releases one and preserves customer 
       await fetch('/api/auth/antiforgery');
       const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
       const item = await (await fetch(`/api/appointments/${id}`)).json();
-      return (await fetch(`/api/admin/appointments/${id}/pause`, { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ version: item.version, reason: 'Очікуємо деталі', durationDays: 3, workplaceReleased: true }) })).status;
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      const date = new Date(`${today}T12:00:00Z`); date.setUTCDate(date.getUTCDate() + 3);
+      return (await fetch(`/api/admin/appointments/${id}/pause`, { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ version: item.version, reason: 'Очікуємо деталі', expectedReturn: date.toISOString().slice(0, 10), remainingWorkDays: 1, workplaceReleased: true }) })).status;
     }, orders[0]);
     expect(pause).toBe(204); await page.reload();
     await expect(order).toHaveCount(0);
@@ -167,6 +169,7 @@ test('board copies an order to two workers, releases one and preserves customer 
       if (response.status !== 200) throw new Error(`Deactivate: ${response.status}`);
     }, setup.employees[0]);
     await page.goto(`/admin/appointments/${orders[0]}`);
+    await page.getByRole('tab', { name: 'Історія' }).click();
     const history = page.locator('section[aria-labelledby="assignments-heading"]');
     await expect(history).toContainText('Майстер А'); await expect(history).toContainText('Маляр');
     await expect(history).toContainText('Майстер Б'); await expect(history).toContainText('Активне');
@@ -181,11 +184,11 @@ test('board copies an order to two workers, releases one and preserves customer 
     await expect(customer.locator('.status')).toContainText('У роботі');
     const repairPlan = customer.locator('section').filter({ has: customer.getByRole('heading', { name: 'Терміни та вартість' }) });
     const repairStart = new Date(`${setup.today}T12:00:00Z`);
-    const repairFinish = new Date(repairStart); repairFinish.setUTCDate(repairFinish.getUTCDate() + 1);
-    const date = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: 'numeric', month: 'long', year: 'numeric' });
-    await expect(repairPlan.locator('dd').nth(0)).toHaveText(date.format(repairStart));
-    await expect(repairPlan.locator('dd').nth(1)).toHaveText(date.format(repairFinish));
-    await expect(repairPlan.locator('dd').nth(2)).toHaveText('100,00 ₴');
+    const repairFinish = new Date(repairStart); repairFinish.setUTCDate(repairFinish.getUTCDate() + 3);
+    const date = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric' });
+    await expect(repairPlan.locator('dt').filter({ hasText: 'Плановий початок' }).locator('..').locator('dd')).toHaveText(date.format(repairStart));
+    await expect(repairPlan.locator('dt').filter({ hasText: 'Орієнтовне завершення' }).locator('..').locator('dd')).toHaveText(date.format(repairFinish));
+    await expect(repairPlan.locator('dt').filter({ hasText: 'Узгоджена вартість' }).locator('..').locator('dd')).toHaveText('100,00 ₴');
     await expect(repairPlan).not.toContainText('поки недоступні');
     const statusHistory = customer.locator('section').filter({ has: customer.getByRole('heading', { name: 'Історія статусів' }) });
     await expect(statusHistory).toContainText('Очікує огляду');
@@ -219,6 +222,7 @@ test('board copies an order to two workers, releases one and preserves customer 
     await expect(participants).toContainText('Майстер А'); await expect(participants).toContainText('Маляр');
     await expect(participants).toContainText('Майстер Б'); await expect(participants.locator('time')).toHaveCount(0);
     await page.goto(`/admin/appointments/${orders[0]}`);
+    await page.getByRole('tab', { name: 'Історія' }).click();
     const completedHistory = page.locator('section[aria-labelledby="assignments-heading"]');
     await expect(completedHistory).toContainText('Майстер А'); await expect(completedHistory).toContainText('Майстер Б');
     await expect(completedHistory).not.toContainText('Активне');

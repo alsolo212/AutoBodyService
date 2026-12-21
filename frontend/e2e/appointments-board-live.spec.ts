@@ -42,7 +42,10 @@ test('board uses real guarded transitions, server pages and confirmation forms',
   await expect(page.getByRole('heading', { name: 'Замовлення', exact: true })).toBeVisible();
   for (const status of ['Очікує огляду', 'Заплановано', 'У роботі', 'Очікує оплати', 'Завершено', 'Скасовано']) await expect(page.getByRole('heading', { name: status, exact: true })).toBeVisible();
   await page.getByLabel('Пошук клієнта або авто').fill('Board');
+  await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
+  await page.getByLabel('На сторінці').selectOption({ label: '5' });
   await page.getByRole('button', { name: 'Застосувати' }).click();
+  await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
   await expect(page.locator(`[data-card-id="${ids[2]}"]`)).toBeVisible();
   await page.getByRole('button', { name: 'Наступна сторінка: Очікує огляду' }).click();
   await expect(page.locator(`[data-card-id="${ids[7]}"]`)).toBeVisible();
@@ -80,6 +83,9 @@ test('board uses real guarded transitions, server pages and confirmation forms',
     await page.mouse.up();
   };
   await drag(ids[0], 'AwaitingInspection');
+  const rollback = page.getByRole('dialog', { name: 'Повернути замовлення на попередній етап?' });
+  await expect(rollback.getByLabel('Причина повернення')).toBeVisible();
+  await rollback.getByRole('button', { name: 'Скасувати' }).click();
   await expect(scheduled.locator(`[data-card-id="${ids[0]}"]`)).toBeVisible();
   expect(requests).toBe(0);
   const invalid = await page.evaluate(async id => {
@@ -152,8 +158,9 @@ test('board uses real guarded transitions, server pages and confirmation forms',
   const menu = page.locator(`[data-card-id="${ids[2]}"]`).getByLabel('Дії: Тестова Board2');
   await menu.focus(); await page.keyboard.press('Enter');
   await page.locator(`[data-card-id="${ids[2]}"]`).getByRole('button', { name: 'Скасувати' }).click();
-  await expect(page.getByLabel('Причина скасування')).toBeFocused();
-  await page.getByLabel('Причина скасування').fill('Домовились із клієнтом');
+  await expect(page).toHaveURL(new RegExp(`/admin/appointments/${ids[2]}\\?`));
+  await expect(page.getByLabel('Причина (внутрішній коментар)')).toBeFocused();
+  await page.getByLabel('Причина (внутрішній коментар)').fill('Домовились із клієнтом');
   const cancel = page.waitForResponse(r => r.url().endsWith(`/${ids[2]}/cancel`));
   await page.getByRole('dialog').getByRole('button', { name: 'Підтвердити' }).click();
   expect((await cancel).status()).toBe(204);
@@ -170,6 +177,7 @@ test('board uses real guarded transitions, server pages and confirmation forms',
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const tomorrow = new Date(`${today}T12:00:00Z`); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     const calendar = await (await fetch(`/api/admin/inspection-calendar?date=${tomorrow.toISOString().slice(0, 10)}`)).json();
+    const todayCalendar = await (await fetch(`/api/admin/inspection-calendar?date=${today}`)).json();
     const outcomes = [];
     for (const id of orderIds) {
       const before = await (await fetch(`/api/appointments/${id}`)).json();
@@ -179,11 +187,12 @@ test('board uses real guarded transitions, server pages and confirmation forms',
     }
     return { completedConflict: result.conflicts.some((item: { id: string }) => item.id === orderIds[0]),
       tasks: dashboard.contactTasks.map((task: { appointmentId: string }) => task.appointmentId),
-      calendar: calendar.map((item: { id: string }) => item.id), outcomes };
+      calendar: calendar.map((item: { id: string }) => item.id), todayCalendar, outcomes };
   }, [ids[0], ids[2]]);
-  expect(terminalCheck.completedConflict).toBe(true);
+  expect(terminalCheck.completedConflict).toBe(false);
   expect(terminalCheck.tasks).not.toContain(ids[0]); expect(terminalCheck.tasks).not.toContain(ids[2]);
-  expect(terminalCheck.calendar).toContain(ids[0]); expect(terminalCheck.calendar).toContain(ids[2]);
+  expect(terminalCheck.calendar).not.toContain(ids[0]); expect(terminalCheck.calendar).toContain(ids[2]);
+  expect(terminalCheck.todayCalendar).toEqual(expect.arrayContaining([expect.objectContaining({ id: ids[0], inspectionPerformed: true })]));
   expect(terminalCheck.outcomes.map(item => item.status)).toEqual([409, 409]);
   expect(terminalCheck.outcomes.map(item => item.before)).toEqual(['Completed', 'Cancelled']);
   for (const item of terminalCheck.outcomes) {
@@ -259,7 +268,7 @@ test('a customer cannot enter the board and an administrator sees the foreign cu
     await page.goto('/admin/appointments'); await expect(page).toHaveURL(/\/account\/appointments$/);
     await page.goto(`/account/appointments/${customerId}`);
     await expect(page.getByText('Пошкоджені двері')).toBeVisible();
-    await expect(page.getByText('+380000000097')).toHaveCount(0);
+    await expect(page.locator('#account-main').getByRole('link', { name: '+380000000097' })).toBeVisible();
     await admin.goto('/admin/appointments');
     await admin.getByLabel('Пошук клієнта або авто').fill('CustomerBoard');
     await admin.getByRole('button', { name: 'Застосувати' }).click();

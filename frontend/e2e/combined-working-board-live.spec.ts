@@ -20,6 +20,7 @@ test('combined working column keeps pagination, exact filters and safe pause act
     await checked(await fetch('/api/admin/repair-capacity', { method: 'PUT', headers, body: JSON.stringify({ workplaces: 20 }) }), 204);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const tomorrow = new Date(`${today}T12:00:00Z`); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const returnDate = new Date(`${today}T12:00:00Z`); returnDate.setUTCDate(returnDate.getUTCDate() + 3);
     const slots = (await (await checked(await fetch(`/api/inspection-slots?date=${tomorrow.toISOString().slice(0, 10)}`), 200)).json()).slots;
     if (slots.length < 8) throw new Error('Eight slots required');
     const result: string[] = [];
@@ -33,7 +34,7 @@ test('combined working column keeps pagination, exact filters and safe pause act
       await checked(await fetch(`/api/admin/appointments/${id}/transition`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, target: 'InProgress', registrationNumber: `TEST-${i}` }) }), 204);
       if (i % 2 === 1) {
         item = await details();
-        await checked(await fetch(`/api/admin/appointments/${id}/pause`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, reason: 'Очікуємо деталі', durationDays: 3, workplaceReleased: true }) }), 204);
+        await checked(await fetch(`/api/admin/appointments/${id}/pause`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, reason: 'Очікуємо деталі', expectedReturn: returnDate.toISOString().slice(0, 10), remainingWorkDays: 1, workplaceReleased: true }) }), 204);
         if (i === 1) {
           item = await details();
           await checked(await fetch(`/api/admin/appointments/${id}/registration-number`, { method: 'PUT', headers, body: JSON.stringify({ version: item.version, registrationNumber: null }) }), 204);
@@ -43,6 +44,10 @@ test('combined working column keeps pagination, exact filters and safe pause act
     return result;
   });
   await page.goto('/admin/appointments');
+  await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
+  await page.getByLabel('На сторінці').selectOption({ label: '5' });
+  await page.getByRole('button', { name: 'Застосувати' }).click();
+  await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
   const column = page.locator('section').filter({ has: page.locator('#column-InProgress') });
   await expect(page.locator('#column-Paused')).toHaveCount(0);
   await expect(column.locator('.column-header span')).toHaveText('8');

@@ -23,7 +23,7 @@ test('live assignment lifecycle is reflected in employee directory and repair hi
     const details = async () => (await (await checked(await fetch(`/api/appointments/${order.id}`), 200)).json());
     let item = await details();
     await checked(await fetch('/api/admin/repair-capacity', { method: 'PUT', headers, body: JSON.stringify({ workplaces: 2 }) }), 204);
-    await checked(await fetch(`/api/admin/appointments/${order.id}/schedule`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, price: 100, start: today, durationDays: 1, inspectionPerformed: true }) }), 204);
+    await checked(await fetch(`/api/admin/appointments/${order.id}/schedule`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, price: 100, start: today, durationDays: 1, inspectionPerformed: true, registrationNumber: 'TEST-42' }) }), 204);
     for (const target of ['InProgress']) {
       item = await details(); await checked(await fetch(`/api/admin/appointments/${order.id}/transition`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, target, inspectionPerformed: true }) }), 204);
     }

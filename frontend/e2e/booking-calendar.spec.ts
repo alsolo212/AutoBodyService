@@ -43,3 +43,30 @@ for (const { role, route } of [{ role: 'User', route: '/account/book' }, { role:
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+test('autumn clock change displays both Kyiv offsets for the repeated hour', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-23T12:00:00Z'));
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/auth/session') return route.fulfill({ json: { name: 'Тест', phone: '+380000000000', roles: ['User'], mustChangePassword: false } });
+    if (url.pathname === '/api/inspection-slots/month') {
+      const year = Number(url.searchParams.get('year')), month = Number(url.searchParams.get('month'));
+      const days = Array.from({ length: new Date(Date.UTC(year, month, 0)).getUTCDate() }, (_, i) => {
+        const date = `${year}-${String(month).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+        return { date, available: date === '2026-10-25' };
+      });
+      return route.fulfill({ json: { days } });
+    }
+    if (url.pathname === '/api/inspection-slots') return route.fulfill({ json: { slots: [
+      { startUtc: '2026-10-25T00:00:00Z', endUtc: '2026-10-25T00:30:00Z' },
+      { startUtc: '2026-10-25T01:00:00Z', endUtc: '2026-10-25T01:30:00Z' },
+    ] } });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/account/book');
+  await expect(page.getByLabel('Дата', { exact: true })).toHaveValue('2026-10-25');
+  await expect(page.getByLabel('03:00 (UTC+03:00)', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('03:00 (UTC+02:00)', { exact: true })).toBeVisible();
+  await page.getByLabel('03:00 (UTC+02:00)', { exact: true }).check();
+  await expect(page.getByLabel('03:00 (UTC+02:00)', { exact: true })).toBeChecked();
+});

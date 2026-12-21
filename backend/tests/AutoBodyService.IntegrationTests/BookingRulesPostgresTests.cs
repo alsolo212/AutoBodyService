@@ -96,6 +96,31 @@ public sealed class BookingRulesPostgresTests(PostgresIdentityFixture fixture)
     }
 
     [PostgresFact]
+    public async Task AutumnClockChangeReturnsBothSlotsWithinBookingWindow()
+    {
+        using var factory = Factory(new DateTimeOffset(2067, 10, 28, 12, 0, 0, TimeSpan.Zero));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var schedules = scope.ServiceProvider.GetRequiredService<IInspectionScheduleService>();
+            var current = await schedules.GetAsync(default);
+            var intervals = Enum.GetValues<DayOfWeek>().Select(day => new WeeklyInterval(day, new TimeOnly(9, 0), new TimeOnly(10, 0)))
+                .Append(new WeeklyInterval(DayOfWeek.Sunday, new TimeOnly(3, 0), new TimeOnly(4, 0))).ToArray();
+            Assert.Equal(ScheduleUpdateResult.Success, await schedules.UpdateAsync(current.Version, intervals, default));
+        }
+        var owner = await User(factory, "User"); using var client = await Login(factory, owner.Phone);
+        async Task<DateTimeOffset[]> Slots(string date)
+        {
+            var response = await client.GetFromJsonAsync<JsonElement>($"/api/inspection-slots?date={date}");
+            return response.GetProperty("slots").EnumerateArray().Select(slot => slot.GetProperty("startUtc").GetDateTimeOffset()).ToArray();
+        }
+        Assert.Contains(new DateTimeOffset(2067, 10, 29, 6, 0, 0, TimeSpan.Zero), await Slots("2067-10-29"));
+        var after = await Slots("2067-10-30");
+        Assert.Contains(new DateTimeOffset(2067, 10, 30, 0, 0, 0, TimeSpan.Zero), after);
+        Assert.Contains(new DateTimeOffset(2067, 10, 30, 1, 0, 0, TimeSpan.Zero), after);
+        Assert.Contains(new DateTimeOffset(2067, 10, 30, 7, 0, 0, TimeSpan.Zero), after);
+    }
+
+    [PostgresFact]
     public async Task DailyLimitUsesKyivDayAcrossDstAndCountsCancelledRequests()
     {
         var now = new DateTimeOffset(2028, 10, 29, 21, 30, 0, TimeSpan.Zero);

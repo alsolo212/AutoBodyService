@@ -14,6 +14,8 @@ async function setup(page: Page) {
     if (path === '/api/admin/repair-capacity') return route.fulfill({ json: { workplaces: 2, inProgress: 0, days: [] } });
     if (path === '/api/admin/repair-planning') return route.fulfill({ json: { conflicts: [], earlyOpportunity: null } });
     if (path === '/api/admin/dashboard') return route.fulfill({ json: { counts: { awaitingInspection: 1, scheduled: 0, inProgress: 0, awaitingPayment: 0 }, upcomingInspections: upcoming.slice(0, 10), newAppointments: recent.slice(0, 10), cancellations: cancellations.slice(0, 10), contactTasks: tasks.slice(0, 20) } });
+    if (path === '/api/admin/inspection-calendar') return route.fulfill({ json: upcoming });
+    if (path === '/api/inspection-slots') return route.fulfill({ json: { slots: [] } });
     if (path.startsWith('/api/admin/dashboard/items/') || path === '/api/admin/dashboard/contacts') {
       const offset = Number(url.searchParams.get('offset')); const limit = Number(url.searchParams.get('limit'));
       if (path.endsWith('/new') && offset === 3 && failPage) { failPage = false; return route.fulfill({ status: 500 }); }
@@ -29,10 +31,14 @@ async function setup(page: Page) {
   });
 }
 
-test('all overview lists use small pages with retry and distinct cancellation events', async ({ page }) => {
+test('today inspections and paged overview lists retain retry and distinct cancellation events', async ({ page }) => {
   await setup(page); await page.goto('/admin');
-  for (const id of ['contacts-title', 'upcoming-title', 'new-title', 'cancel-title'])
+  for (const id of ['contacts-title', 'new-title', 'cancel-title'])
     await expect(page.locator(`section[aria-labelledby="${id}"] li.entry`)).toHaveCount(3);
+  const upcoming = page.locator('section[aria-labelledby="upcoming-title"]');
+  await expect(upcoming.locator('li.entry')).toHaveCount(13);
+  await expect(upcoming).toContainText('Авто 12');
+  await expect(upcoming.getByRole('button', { name: 'Наступні' })).toHaveCount(0);
   const recent = page.locator('section[aria-labelledby="new-title"]');
   await recent.getByRole('button', { name: 'Наступні' }).click();
   await expect(recent.getByRole('alert')).toContainText('Не вдалося');
@@ -47,9 +53,6 @@ test('all overview lists use small pages with retry and distinct cancellation ev
   for (let i = 0; i < 4; i++) await cancellations.getByRole('button', { name: 'Наступні' }).click();
   await expect(cancellations).toContainText('Авто 12');
   await expect(cancellations.locator('li.entry')).toHaveCount(1);
-  const upcoming = page.locator('section[aria-labelledby="upcoming-title"]');
-  for (let i = 0; i < 4; i++) await upcoming.getByRole('button', { name: 'Наступні' }).click();
-  await expect(upcoming).toContainText('Авто 12');
 });
 
 test('contact tasks beyond twenty remain actionable and refresh after contact', async ({ page }, testInfo) => {
@@ -61,7 +64,7 @@ test('contact tasks beyond twenty remain actionable and refresh after contact', 
   for (let i = 0; i < 8; i++) await panel.getByRole('button', { name: 'Наступні' }).click();
   await expect(panel).toContainText('Авто 24'); await expect(panel).toContainText('Авто 25');
   await expect(panel.getByRole('button', { name: 'Наступні' })).toBeDisabled();
-  await panel.getByRole('button', { name: 'Зв’язатися з клієнтом: Тест Авто 24, Нова заявка' }).click();
+  await panel.getByRole('button', { name: 'Зв’язатися з клієнтом: Клієнт 24, Тест Авто 24, Нова заявка' }).click();
   const dialog = page.getByRole('dialog', { name: 'Зв’язатися з клієнтом' });
   await expect(dialog).toContainText('Клієнт 24');
   await dialog.getByRole('button', { name: 'Позначити, що зв’язалися' }).click();

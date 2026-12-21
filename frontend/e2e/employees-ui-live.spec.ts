@@ -8,7 +8,8 @@ test('employees page manages a worker through the real API and survives reopenin
   await page.getByLabel('Пароль', { exact: true }).fill(process.env['E2E_ADMIN_PASSWORD']!);
   await page.getByRole('button', { name: 'Увійти' }).click();
   await expect(page).toHaveURL(/\/admin$/);
-  await page.getByRole('link', { name: /Працівники/ }).first().click();
+  await page.getByRole('button', { name: 'Відкрити меню' }).click();
+  await page.getByRole('dialog', { name: 'Меню' }).getByRole('link', { name: 'Працівники', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/employees$/);
   await expect(page.getByText('Працівників ще не додано.')).toBeVisible();
   await page.getByLabel('Ім’я працівника').fill('Тестовий працівник');
@@ -36,7 +37,8 @@ test('employees page manages a worker through the real API and survives reopenin
   expect((await deactivate).status()).toBe(200);
   await expect(card).toContainText('Неактивний');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('link', { name: /Розподіл робіт/ }).last().click();
+  await page.getByRole('button', { name: 'Відкрити меню' }).click();
+  await page.getByRole('dialog', { name: 'Меню' }).getByRole('link', { name: 'Розподіл робіт', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/assignments$/);
   await page.goto('/admin/employees');
   const restored = page.locator('.employee-card').filter({ hasText: 'Тестовий працівник' });

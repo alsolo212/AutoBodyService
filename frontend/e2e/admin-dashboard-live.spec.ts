@@ -25,7 +25,7 @@ test('common dashboard reflects real orders and manual contacts for Admin and Su
     if (slots.length < 5) throw new Error('Expected five slots');
     const result: string[] = [];
     for (let i = 0; i < 5; i++) {
-      const response = await fetch('/api/appointments', { method: 'POST', headers: headers(), body: JSON.stringify({ inspectionStartUtc: slots[i].startUtc, vin: '1HGCM82633A123456', make: 'Тестова', model: `Dashboard${i}`, problemDescription: 'Опис для перевірки' }) });
+      const response = await fetch('/api/appointments', { method: 'POST', headers: headers(), body: JSON.stringify({ inspectionStartUtc: slots[i].startUtc, vin: '1HGCM82633A123456', registrationNumber: `TEST-${i}`, make: 'Тестова', model: `Dashboard${i}`, problemDescription: 'Опис для перевірки' }) });
       if (response.status !== 201) throw new Error(`Booking ${response.status}`);
       result.push((await response.json()).id);
     }
@@ -49,10 +49,10 @@ test('common dashboard reflects real orders and manual contacts for Admin and Su
   page.on('request', request => { if (request.url().endsWith('/api/admin/dashboard') && request.method() === 'GET') dashboardRequests++; });
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: 'Робочий простір' })).toBeVisible();
-  await expect(page.locator('.summary-grid strong')).toHaveText(['0', '1', '1', '1']);
+  await expect(page.locator('.summary-grid strong')).toHaveText(['1', '1', '1', '1']);
   expect(dashboardRequests).toBe(1);
   const dashboard = page.getByRole('main');
-  await expect(dashboard.getByRole('heading', { name: 'Огляди сьогодні' })).toBeVisible();
+  await expect(dashboard.getByRole('heading', { name: /^Огляди сьогодні/ })).toBeVisible();
   await expect(dashboard.getByRole('heading', { name: 'Останні записи' })).toBeVisible();
   await expect(dashboard.getByRole('heading', { name: 'Скасування' })).toBeVisible();
   await expect(dashboard.locator('section[aria-labelledby="cancel-title"]')).toContainText('Dashboard4');
@@ -115,7 +115,7 @@ test('common dashboard reflects real orders and manual contacts for Admin and Su
   const adminContext = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const admin = await adminContext.newPage(); await login(admin, '0000000098', 'Example-password-123!');
-    await expect(admin.locator('.summary-grid strong')).toHaveText(['0', '1', '1', '1']);
+    await expect(admin.locator('.summary-grid strong')).toHaveText(['1', '1', '1', '1']);
     const response = await admin.evaluate(async () => { const r = await fetch('/api/admin/dashboard'); return { status: r.status, body: await r.text() }; });
     expect(response.status).toBe(200); expect(response.body).not.toMatch(/agreedPrice|revenue|expenses|password|audit/i);
     await expect(admin.getByRole('main')).not.toContainText('1 299');

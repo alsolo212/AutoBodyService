@@ -19,7 +19,7 @@ test('admin corrects completion and restores an occupied inspection without losi
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const tomorrow = new Date(`${today}T12:00:00Z`); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1); const day = tomorrow.toISOString().slice(0, 10);
     const slots = (await (await check(await fetch(`/api/inspection-slots?date=${day}`), 200)).json()).slots;
-    const create = async (slot: string, model: string) => (await (await check(await fetch('/api/appointments', { method: 'POST', headers: headers(), body: JSON.stringify({ inspectionStartUtc: slot, make: 'Тест', model, problemDescription: 'Опис' }) }), 201)).json()).id as string;
+    const create = async (slot: string, model: string) => (await (await check(await fetch('/api/appointments', { method: 'POST', headers: headers(), body: JSON.stringify({ inspectionStartUtc: slot, make: 'Тест', model, registrationNumber: 'TEST-42', problemDescription: 'Опис' }) }), 201)).json()).id as string;
     const details = async (id: string) => (await (await check(await fetch(`/api/appointments/${id}`), 200)).json());
     const id = await create(slots[0].startUtc, 'Завершення');
     await check(await fetch(`/api/admin/appointments/${id}/schedule`, { method: 'POST', headers: headers(), body: JSON.stringify({ version: (await details(id)).version, start: today, durationDays: 1, price: 100, inspectionPerformed: true }) }), 204);
@@ -37,6 +37,7 @@ test('admin corrects completion and restores an occupied inspection without losi
   await page.getByRole('button', { name: 'Зберегти план' }).click();
   await expect(page.getByText('Узгоджені дані збережено.')).toBeVisible();
   await page.goto(`/account/appointments/${setup.id}`);
+  await page.getByText('Зміни вартості', { exact: true }).click();
   await expect(page.getByText('Додаткові роботи')).toBeVisible();
   await page.evaluate(async id => {
     await fetch('/api/auth/antiforgery');
@@ -55,10 +56,13 @@ test('admin corrects completion and restores an occupied inspection without losi
   await page.getByRole('button', { name: 'Перевірити і продовжити' }).click();
   await page.getByRole('dialog', { name: 'Підтвердити виправлення статусу?' }).getByRole('button', { name: 'Виправити' }).click();
   await expect(page.getByText('Статус виправлено.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Історія' }).click();
   await expect(page.getByText('Для поточного стану оплата і видача не підтверджені.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Дії', exact: true }).click();
   await page.getByLabel('Оплату отримано').check(); await page.getByLabel('Автомобіль передано клієнту').check();
   await page.getByRole('button', { name: 'Перевести: Завершено' }).click();
   await expect(page.getByText('Статус замовлення оновлено.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Історія' }).click();
   await expect(page.getByText('Підтвердив(ла):', { exact: false })).toHaveCount(2);
   await page.goto(`/admin/appointments/${setup.cancelled}`);
   await page.getByRole('button', { name: 'Виправити статус', exact: true }).click();
@@ -68,6 +72,7 @@ test('admin corrects completion and restores an occupied inspection without losi
   await page.getByRole('button', { name: 'Перевірити і продовжити' }).click();
   await page.getByRole('dialog', { name: 'Підтвердити виправлення статусу?' }).getByRole('button', { name: 'Виправити' }).click();
   await expect(page.getByText('Статус виправлено.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Історія' }).click();
   await expect(page.getByText('Помилкове скасування')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });

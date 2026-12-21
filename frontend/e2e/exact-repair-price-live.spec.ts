@@ -17,7 +17,7 @@ test('exact repair price survives UI, API, PostgreSQL and completion-based reven
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const tomorrow = new Date(`${today}T12:00:00Z`); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     const slots = await (await fetch(`/api/inspection-slots?date=${tomorrow.toISOString().slice(0, 10)}`)).json();
-    const response = await fetch('/api/appointments', { method: 'POST', headers: headers(), body: JSON.stringify({ inspectionStartUtc: slots.slots[0].startUtc, vin: '1HGCM82633A123456', make: 'Тестова', model: 'Точність', problemDescription: 'Перевірка точної ціни' }) });
+    const response = await fetch('/api/appointments', { method: 'POST', headers: headers(), body: JSON.stringify({ inspectionStartUtc: slots.slots[0].startUtc, vin: '1HGCM82633A123456', registrationNumber: 'TEST-42', make: 'Тестова', model: 'Точність', problemDescription: 'Перевірка точної ціни' }) });
     if (response.status !== 201) throw new Error(`Booking: ${response.status}`);
     return (await response.json()).id as string;
   });

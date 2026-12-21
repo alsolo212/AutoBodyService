@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, register } from './admin-users-helpers';
+import { kyivDate, login, register } from './admin-users-helpers';
 
 test('stored markup is inert, searches treat SQL payloads as data and controller writes require CSRF', async ({ page, browser, request, baseURL }) => {
   test.skip(process.env['E2E_LIVE_API'] !== '1', 'Requires isolated API and PostgreSQL.');
@@ -10,7 +10,7 @@ test('stored markup is inert, searches treat SQL payloads as data and controller
   const customer = await register(browser, 'Клієнт безпека', '0000000074');
   const description = 'Подряпина <img src=x onerror="window.securityProbe=1">';
   try {
-    const fixture = await page.evaluate(async problemDescription => {
+    const fixture = await page.evaluate(async ({ problemDescription, date }) => {
       await fetch('/api/auth/antiforgery');
       const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
       const headers = { 'Content-Type': 'application/json', RequestVerificationToken: token };
@@ -18,14 +18,14 @@ test('stored markup is inert, searches treat SQL payloads as data and controller
       const intervals = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(dayOfWeek => ({ dayOfWeek, start: '09:00', end: '10:00' }));
       const updated = await fetch('/api/admin/inspection-schedule', { method: 'PUT', headers, body: JSON.stringify({ version: schedule.version, intervals }) });
       if (updated.status !== 204) throw new Error(`Schedule: ${updated.status}`);
-      const slots = await (await fetch('/api/inspection-slots?date=2099-09-10')).json();
+      const slots = await (await fetch(`/api/inspection-slots?date=${date}`)).json();
       const create = await fetch('/api/appointments', { method: 'POST', headers, body: JSON.stringify({ inspectionStartUtc: slots.slots[0].startUtc, vin: '1HGCM82633A123456', make: 'Безпека', model: 'Тест', problemDescription }) });
       if (create.status !== 201) throw new Error(`Booking: ${create.status}`);
       const id = (await create.json()).id as string;
       const account = (await (await fetch('/api/admin/users?search=0000000074')).json())[0];
       const current = await (await fetch('/api/admin/inspection-schedule')).json();
-      return { id, account, scheduleVersion: current.version };
-    }, description);
+      return { id, account, scheduleVersion: current.version, date };
+    }, { problemDescription: description, date: kyivDate() });
     await page.goto(`/account/appointments/${fixture.id}`);
     await expect(page.locator('.problem')).toHaveText(description);
     await expect(page.locator('.problem img')).toHaveCount(0);
@@ -43,22 +43,22 @@ test('stored markup is inert, searches treat SQL payloads as data and controller
     expect(searches.usersSql.data).toEqual([]); expect(searches.usersWildcard.data).toEqual([]);
     expect(searches.orders.data.total).toBe(1);
     expect(searches.ordersSql.data.total).toBe(0); expect(searches.ordersWildcard.data.total).toBe(0);
-    const denied = await page.evaluate(async ({ id, account, scheduleVersion }) => {
+    const denied = await page.evaluate(async ({ id, account, scheduleVersion, date }) => {
       const guid = '00000000-0000-0000-0000-000000000001';
-      const plan = { version: 1, price: 1, plannedStartUtc: '2099-09-11T07:00:00Z', estimatedFinishUtc: '2099-09-12T07:00:00Z', inspectionPerformed: true };
+      const plan = { version: 1, price: 1, plannedStartUtc: `${date}T07:00:00Z`, estimatedFinishUtc: `${date}T07:00:00Z`, inspectionPerformed: true };
       const tests: [string, string, unknown][] = [
         ['register', '/api/auth/register', { name: 'Тест', phone: '0000000073', password: 'Example-password-123!' }],
         ['login', '/api/auth/login', { phone: '0000000074', password: 'Example-password-123!' }],
         ['change-password', '/api/auth/change-password', { currentPassword: 'Example-password-123!', newPassword: 'Another-password-123!' }],
         ['logout', '/api/auth/logout', {}],
-        ['appointment-create', '/api/appointments', { inspectionStartUtc: '2099-09-10T07:30:00Z', vin: '1HGCM82633A123456', make: 'Тест', model: 'Авто', problemDescription: 'Пошкоджено бампер' }],
+        ['appointment-create', '/api/appointments', { inspectionStartUtc: `${date}T07:30:00Z`, vin: '1HGCM82633A123456', make: 'Тест', model: 'Авто', problemDescription: 'Пошкоджено бампер' }],
         ['appointment-cancel', `/api/appointments/${id}/cancel`, {}],
         ['notifications-read-all', '/api/notifications/read-all', {}],
         ['manual-contact', `/api/admin/appointments/${id}/manual-contact`, { reason: 'NewAppointment' }],
         ['transition', `/api/admin/appointments/${id}/transition`, { version: 1, target: 'Scheduled', inspectionPerformed: true }],
         ['admin-cancel', `/api/admin/appointments/${id}/cancel`, { version: 1, confirmed: true, reason: 'Тест' }],
         ['schedule-preview', '/api/admin/inspection-schedule/preview', { version: scheduleVersion, intervals: [] }],
-        ['exception-preview', '/api/admin/inspection-exceptions/preview', { version: scheduleVersion, date: '2099-09-10', exception: null }],
+        ['exception-preview', '/api/admin/inspection-exceptions/preview', { version: scheduleVersion, date, exception: null }],
         ['employee-create', '/api/admin/employees', { fullName: 'Тест', specialization: 'Майстер', isActive: true }],
         ['assignment-create', '/api/admin/assignments', { appointmentId: id, employeeId: guid }],
         ['price-create', '/api/admin/prices', { name: 'Тест', price: 1, isFrom: false, sortOrder: 0, isPublished: true }],
@@ -70,7 +70,7 @@ test('stored markup is inert, searches treat SQL payloads as data and controller
         ['notification-read', 'PATCH', `/api/notifications/${guid}/read`, {}],
         ['repair-plan', 'PUT', `/api/admin/appointments/${id}/repair-plan`, plan],
         ['schedule', 'PUT', '/api/admin/inspection-schedule', { version: scheduleVersion, intervals: [] }],
-        ['exception', 'PUT', '/api/admin/inspection-exceptions', { version: scheduleVersion, date: '2099-09-10', exception: null }],
+        ['exception', 'PUT', '/api/admin/inspection-exceptions', { version: scheduleVersion, date, exception: null }],
         ['employee-edit', 'PATCH', `/api/admin/employees/${guid}`, { version: 1, fullName: 'Тест' }],
         ['assignment-release', 'PATCH', `/api/admin/assignments/${guid}/release`, {}],
         ['price-edit', 'PATCH', `/api/admin/prices/${guid}`, { version: 1, name: 'Тест' }],

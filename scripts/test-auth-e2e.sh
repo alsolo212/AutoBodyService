@@ -102,7 +102,11 @@ for spec in "${specs[@]}"; do
   export E2E_FRONTEND_PORT="$(free_port)"
   while [[ "$E2E_FRONTEND_PORT" == "$api_port" ]]; do E2E_FRONTEND_PORT="$(free_port)"; done
   echo "Running $spec against a fresh isolated API instance"
-  (cd frontend && npm run test:e2e -- "${spec#frontend/}" --workers=1 --retries=0)
+  if [[ -n "${E2E_OUTPUT_DIR:-}" ]]; then
+    (cd frontend && npm run test:e2e -- "${spec#frontend/}" --workers=1 --retries=0 --output "$E2E_OUTPUT_DIR")
+  else
+    (cd frontend && npm run test:e2e -- "${spec#frontend/}" --workers=1 --retries=0)
+  fi
   kill "$api_pid"
   wait "$api_pid" 2>/dev/null || true
   api_pid=""

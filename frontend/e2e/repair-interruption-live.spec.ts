@@ -58,16 +58,24 @@ test('pause offers, refusal, concurrent acceptance and overdue return remain vis
   const offer = page.locator('app-repair-offer');
   await expect(offer).toContainText('Перший');
   await expect(offer).not.toContainText('Довгий');
+  const agreement = () => page.evaluate(async id => {
+    const item = await (await fetch(`/api/appointments/${id}`)).json();
+    return { version: item.version, start: item.repairPlan.plannedStartUtc, finish: item.repairPlan.estimatedFinishUtc,
+      contacts: item.manualContacts.length, reschedules: item.repairReschedules?.length ?? 0 };
+  }, setup.ids[2]);
+  const beforeContact = await agreement();
   await offer.getByRole('button', { name: 'Зв’язатися з клієнтом' }).focus();
   await page.keyboard.press('Enter');
   await expect(offer.getByRole('dialog', { name: 'Зв’язатися з клієнтом' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(offer.getByRole('dialog', { name: 'Зв’язатися з клієнтом' })).not.toBeVisible();
+  expect(await agreement()).toEqual(beforeContact);
   await offer.getByRole('button', { name: 'Клієнт погодився' }).click();
   await offer.getByRole('dialog', { name: 'Підтвердити погоджену дату?' }).getByRole('button', { name: 'Скасувати' }).click();
   await expect(offer).toContainText('Перший');
   await offer.getByRole('button', { name: 'Клієнт відмовився' }).click();
   await expect(offer).toContainText('Другий'); await expect(offer).toContainText('Клієнт без акаунта');
+  expect(await agreement()).toEqual(beforeContact);
   const concurrent = await page.evaluate(async ({ source, candidate }) => {
     const headers = () => ({ 'Content-Type': 'application/json', RequestVerificationToken: decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]) });
     const pause = (await (await fetch(`/api/appointments/${source}`)).json()).activePause;

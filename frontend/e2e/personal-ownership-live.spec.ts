@@ -1,16 +1,16 @@
 import { expect, Page, test } from '@playwright/test';
-import { login, register } from './admin-users-helpers';
+import { kyivDate, login, register } from './admin-users-helpers';
 
 async function createOwn(page: Page, index: number, make: string) {
-  return page.evaluate(async ({ index, make }) => {
-    const slots = await (await fetch('/api/inspection-slots?date=2099-01-15')).json();
+  return page.evaluate(async ({ index, make, date }) => {
+    const slots = await (await fetch(`/api/inspection-slots?date=${date}`)).json();
     await fetch('/api/auth/antiforgery');
     const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
     const response = await fetch('/api/appointments', { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token },
       body: JSON.stringify({ inspectionStartUtc: slots.slots[index].startUtc, vin: '1HGCM82633A123456', make, model: 'Авто', problemDescription: 'Тестовий опис власника' }) });
     if (response.status !== 201) throw new Error(`Creating own order failed: ${response.status}`);
     return (await response.json()).id as string;
-  }, { index, make });
+  }, { index, make, date: kyivDate() });
 }
 
 test('personal order details enforce ownership for User, Admin and SuperAdmin while admin views remain available', async ({ page, browser }) => {
@@ -35,7 +35,7 @@ test('personal order details enforce ownership for User, Admin and SuperAdmin wh
     await login(admin.page, '0000000082', 'Example-password-123!'); await expect(admin.page).toHaveURL(/\/admin$/);
     const customerId = await createOwn(customer.page, 0, 'Клієнтська');
     await admin.page.goto('/account/book');
-    await admin.page.getByLabel('Дата', { exact: true }).fill('2099-01-15');
+    await admin.page.getByLabel('Дата', { exact: true }).fill(kyivDate());
     await admin.page.getByLabel('09:30', { exact: true }).check();
     await admin.page.getByRole('button', { name: 'Далі' }).click();
     await admin.page.getByLabel('VIN').fill('1HGCM82633A123456');

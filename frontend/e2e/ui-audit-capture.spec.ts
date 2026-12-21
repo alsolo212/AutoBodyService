@@ -112,7 +112,7 @@ test('capture real route states at desktop, tablet and mobile widths', async ({ 
   await customer.page.unroute('**/api/appointments');
   await expect(customer.page).toHaveURL(/\/account\/book\/success$/); await capture(customer.page, 'book-success');
   await visit(customer.page, '/account/appointments', 'account-appointments');
-  const detail = (await customer.page.getByRole('link', { name: /Деталі запису/ }).first().getAttribute('href'))!;
+  const detail = (await customer.page.getByRole('link', { name: 'ДужеДовгаТестоваНазваАвтомобіля ДовгаТестоваМодельАвтомобіля', exact: true }).getAttribute('href'))!;
   await visit(customer.page, detail, 'account-detail');
   await visit(customer.page, '/account/notifications', 'account-notifications');
   await visit(customer.page, '/account/profile', 'account-profile');
@@ -145,7 +145,7 @@ test('capture real route states at desktop, tablet and mobile widths', async ({ 
     let item = await details();
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     await checked(await fetch('/api/admin/repair-capacity', { method: 'PUT', headers, body: JSON.stringify({ workplaces: 2 }) }), 204);
-    await checked(await fetch(`/api/admin/appointments/${appointmentId}/schedule`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, price: 1234.56, start: today, durationDays: 1, inspectionPerformed: true }) }), 204);
+    await checked(await fetch(`/api/admin/appointments/${appointmentId}/schedule`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, price: 1234.56, start: today, durationDays: 1, inspectionPerformed: true, registrationNumber: 'TEST-42' }) }), 204);
     for (const target of ['InProgress']) {
       item = await details();
       await checked(await fetch(`/api/admin/appointments/${appointmentId}/transition`, { method: 'POST', headers, body: JSON.stringify({ version: item.version, target, inspectionPerformed: true }) }), 204);
@@ -166,11 +166,14 @@ test('capture real route states at desktop, tablet and mobile widths', async ({ 
   await page.getByLabel('Назва послуги').fill('Тестовий кузовний ремонт');
   await page.getByLabel('Короткий опис').fill('Орієнтовна вартість робіт');
   await page.getByLabel('Ціна, грн').fill('1250,35');
-  await page.getByLabel('Ціна «від»').check(); await page.getByLabel('Опубліковано').check();
+  await page.getByLabel('Ціна «від»').check();
+  await expect(page.getByText('Нова послуга одразу буде опублікована.')).toBeVisible();
   const priceCreated = page.waitForResponse(r => r.url().endsWith('/api/admin/prices') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Додати послугу' }).click();
   expect((await priceCreated).status()).toBe(201);
-  await expect(page.getByText('Послугу додано.')).toBeVisible(); await capture(page, 'admin-prices-populated');
+  await expect(page.getByText('Послугу додано.')).toBeVisible();
+  await expect(page.locator('.price-card').filter({ hasText: 'Тестовий кузовний ремонт' })).toContainText('Опубліковано');
+  await capture(page, 'admin-prices-populated');
   await customer.page.goto('/#prices');
   await expect(customer.page.locator('#prices')).toContainText('від 1250,35 ₴');
   await capture(customer.page, 'home-prices-populated');

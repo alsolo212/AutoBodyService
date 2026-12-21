@@ -1,6 +1,13 @@
 import { expect, Browser, BrowserContext, Page } from '@playwright/test';
 import { HubConnectionBuilder, HttpTransportType, LogLevel } from '@microsoft/signalr';
 
+export function kyivDate(daysAhead = 2) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const date = new Date(`${today}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + daysAhead);
+  return date.toISOString().slice(0, 10);
+}
+
 export async function login(page: Page, phone: string, password: string) {
   await page.goto('/login');
   await page.getByLabel('Номер телефону').fill(phone);

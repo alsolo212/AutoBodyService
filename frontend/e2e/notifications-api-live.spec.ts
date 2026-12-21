@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { kyivDate } from './admin-users-helpers';
 
 test('notification history is durable and scoped for customer and administrator', async ({ page, browser }) => {
   test.skip(process.env['E2E_LIVE_API'] !== '1', 'Requires isolated API and PostgreSQL.');
@@ -25,15 +26,15 @@ test('notification history is durable and scoped for customer and administrator'
     await customer.getByLabel('Повторіть пароль').fill('Example-password-123!');
     await customer.getByRole('button', { name: 'Зареєструватися' }).click();
     await expect(customer).toHaveURL(/\/account\/appointments$/);
-    const result = await customer.evaluate(async () => {
-      const slots = await (await fetch('/api/inspection-slots?date=2099-01-15')).json();
+    const result = await customer.evaluate(async date => {
+      const slots = await (await fetch(`/api/inspection-slots?date=${date}`)).json();
       await fetch('/api/auth/antiforgery');
       const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
       const created = await fetch('/api/appointments', { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: token }, body: JSON.stringify({ inspectionStartUtc: slots.slots[0].startUtc, vin: '1HGCM82633A004352', make: 'Test', model: 'Model', problemDescription: 'Issue' }) });
       const appointment = await created.json();
       const history = await (await fetch('/api/notifications')).json();
       return { status: created.status, appointment, history };
-    });
+    }, kyivDate());
     expect(result.status).toBe(201);
     expect(result.history).toHaveLength(1);
     expect(result.history[0].type).toBe('AppointmentCreated');
