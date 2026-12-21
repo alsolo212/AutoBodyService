@@ -16,6 +16,8 @@ public interface IAdminAuditWriter
     void RecordRegistrationNumberChange(string actorId, Guid appointmentId);
     void RecordAppointmentDetailsChange(string actorId, Guid appointmentId);
     void RecordInspection(string actorId, Guid appointmentId, DateOnly date);
+    void RecordInspectionCleared(string actorId, Guid appointmentId, DateOnly? previousDate, string? previousActorId, DateTimeOffset? previousRecordedAt);
+    void RecordPauseWorkplaceReleased(string actorId, Guid appointmentId, Guid pauseId);
     void RecordInspectionRescheduled(string actorId, Guid appointmentId, DateTimeOffset previous, DateTimeOffset next);
     void RecordAssignmentChange(string actorId, Guid assignmentId, Guid appointmentId, Guid employeeId, bool released, bool automatic);
     Task<AuditPage> ReadAsync(AuditQuery query, CancellationToken cancellationToken);

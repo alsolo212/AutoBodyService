@@ -3,10 +3,12 @@ using AutoBodyService.Application.Audit;
 using AutoBodyService.Application.InspectionSchedule;
 using AutoBodyService.Domain.Appointments;
 using AutoBodyService.Infrastructure.Appointments;
+using AutoBodyService.Infrastructure.Audit;
 using AutoBodyService.Infrastructure.Identity;
 using AutoBodyService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace AutoBodyService.IntegrationTests;
@@ -47,6 +49,156 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
         var audit = scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>();
         var planning = new RepairPlanning(db, audit, clock);
         return await action(new AdminAppointmentCommands(new AdminAppointmentStore(db, audit, clock, planning: planning)));
+    }
+
+    [PostgresFact]
+    public async Task ConcurrentScheduledPausesAllowOnlyOneVersionToWin()
+    {
+        var clock = new FakeTimeProvider(December18);
+        var (id, actor) = await CreateAsync(Date(20));
+        var version = await VersionAsync(id);
+        var results = await Task.WhenAll(
+            RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 0, false, 3, Date(25), Date(21)), default), clock),
+            RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 0, false, 3, Date(25), Date(21)), default), clock));
+        Assert.Single(results, r => r == AdminAppointmentResult.Success);
+        Assert.Single(results, r => r == AdminAppointmentResult.Conflict);
+        version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.CancelScheduledPauseAsync(id, version, actor, default), clock));
+    }
+
+    [PostgresFact]
+    public async Task DuePauseIsActivatedOnceWhenWorkerRunsAfterRestart()
+    {
+        var clock = new FakeTimeProvider(December18);
+        var (id, actor) = await CreateAsync(Date(20));
+        var version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 0, false, 3, Date(25), Date(21)), default), clock));
+        var services = new ServiceCollection();
+        services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(Environment.GetEnvironmentVariable("AUTOBODY_IDENTITY_POSTGRES")));
+        services.AddSingleton<TimeProvider>(clock);
+        services.AddScoped<IAdminAuditWriter, AdminAuditWriter>();
+        services.AddScoped<IAdminAppointmentStore, AdminAppointmentStore>();
+        services.AddScoped<IAdminAppointmentCommands, AdminAppointmentCommands>();
+        await using var provider = services.BuildServiceProvider();
+        var worker = new ScheduledPauseBackgroundService(provider.GetRequiredService<IServiceScopeFactory>(), clock, NullLogger<ScheduledPauseBackgroundService>.Instance);
+        clock.SetUtcNow(December18.AddDays(4));
+        await worker.ProcessDueAsync(default);
+        await worker.ProcessDueAsync(default);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Equal(AppointmentStatus.Paused, (await db.Appointments.SingleAsync(a => a.Id == id)).Status);
+        Assert.Single(await db.AppointmentStatusEvents.Where(e => e.AppointmentId == id && e.ToStatus == AppointmentStatus.Paused).ToListAsync());
+        version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.ReleasePauseWorkplaceAsync(id, version, actor, default), clock));
+    }
+
+    [PostgresFact]
+    public async Task ChangingAgreedDatesKeepsScheduledForecastAndCancellationKeepsTheNewDates()
+    {
+        var clock = new FakeTimeProvider(December18);
+        var (id, actor) = await CreateAsync(Date(20));
+        var version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 0, false, 3, Date(25), Date(21)), default), clock));
+        version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PutPlanAsync(id, version, actor,
+            new(100, Midnight(Date(10)), Midnight(Date(22)), true, CalendarDatesOnly: true), default), clock));
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var plan = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Set<RepairPlan>().SingleAsync(p => p.AppointmentId == id);
+            Assert.Equal(Date(27), RepairCapacityStore.LocalDate(plan.ForecastFinishUtc!.Value));
+        }
+        version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.CancelScheduledPauseAsync(id, version, actor, default), clock));
+        await using var verify = fixture.Factory.Services.CreateAsyncScope();
+        var revised = await verify.ServiceProvider.GetRequiredService<ApplicationDbContext>().Set<RepairPlan>().SingleAsync(p => p.AppointmentId == id);
+        Assert.Equal(Date(22), RepairCapacityStore.LocalDate(revised.EstimatedFinishUtc));
+        Assert.Equal(Date(22), RepairCapacityStore.LocalDate(revised.ForecastFinishUtc!.Value));
+    }
+
+    [PostgresFact]
+    public async Task CancellingScheduledPausePreservesAnAdditionalForecastDelay()
+    {
+        var clock = new FakeTimeProvider(December18);
+        var (id, actor) = await CreateAsync(Date(20));
+        var version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 0, false, 3, Date(25), Date(21)), default), clock));
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var order = await db.Appointments.Include(a => a.RepairPlan).SingleAsync(a => a.Id == id);
+            order.RepairPlan!.SetForecast(Midnight(Date(29)));
+            await db.SaveChangesAsync();
+        }
+        version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.CancelScheduledPauseAsync(id, version, actor, default), clock));
+        await using var verifyScope = fixture.Factory.Services.CreateAsyncScope();
+        var plan = await verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Set<RepairPlan>().SingleAsync(p => p.AppointmentId == id);
+        Assert.Equal(Date(22), RepairCapacityStore.LocalDate(plan.ForecastFinishUtc!.Value));
+    }
+
+    [PostgresFact]
+    public async Task ScheduledPauseCanBeCancelledBeforeItStartsWithoutLosingPriorForecast()
+    {
+        var clock = new FakeTimeProvider(December18);
+        var (id, actor) = await CreateAsync(Date(20));
+        var version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 0, false, 3, Date(25), Date(21)), default), clock));
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var order = await db.Appointments.Include(a => a.RepairPlan).SingleAsync(a => a.Id == id);
+            Assert.Equal(AppointmentStatus.InProgress, order.Status);
+            Assert.Equal(Date(27), RepairCapacityStore.LocalDate(order.RepairPlan!.ForecastFinishUtc!.Value));
+            Assert.True((await db.RepairPauses.SingleAsync(p => p.AppointmentId == id)).IsScheduled);
+        }
+        version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.CancelScheduledPauseAsync(id, version, actor, default), clock));
+        await using var verifyScope = fixture.Factory.Services.CreateAsyncScope();
+        var verify = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var plan = await verify.Set<RepairPlan>().SingleAsync(p => p.AppointmentId == id);
+        Assert.Equal(Date(20), RepairCapacityStore.LocalDate(plan.ForecastFinishUtc!.Value));
+        Assert.NotNull((await verify.RepairPauses.SingleAsync(p => p.AppointmentId == id)).EndedAtUtc);
+    }
+
+    [PostgresFact]
+    public async Task ScheduledPauseActivatesOnDateAndWorkplaceIsReleasedOnlyOnConfirmation()
+    {
+        var clock = new FakeTimeProvider(December18);
+        var (id, actor) = await CreateAsync(Date(20));
+        var version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 0, false, 3, Date(25), Date(21)), default), clock));
+        version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Conflict, await RunAsync(c => c.ActivateScheduledPauseAsync(id, version, actor, default), clock));
+        clock.SetUtcNow(December18.AddDays(3));
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.ActivateScheduledPauseAsync(id, version, actor, default), clock));
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            Assert.Equal(AppointmentStatus.Paused, (await db.Appointments.SingleAsync(a => a.Id == id)).Status);
+            var pause = await db.RepairPauses.SingleAsync(p => p.AppointmentId == id);
+            Assert.False(pause.IsScheduled); Assert.False(pause.WorkplaceReleased);
+        }
+        version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.ReleasePauseWorkplaceAsync(id, version, actor, default), clock));
+        await using var verifyScope = fixture.Factory.Services.CreateAsyncScope();
+        Assert.True((await verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>().RepairPauses.SingleAsync(p => p.AppointmentId == id)).WorkplaceReleased);
+    }
+
+    [PostgresFact]
+    public async Task EarlyResumeUsesActualDateAndKeepsTheAgreedFinish()
+    {
+        var clock = new FakeTimeProvider(December18);
+        var (id, actor) = await CreateAsync(Date(20));
+        var version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(id, version, actor, new("Parts", 0, false, 3, Date(25)), default), clock));
+        clock.SetUtcNow(December18.AddDays(5));
+        version = await VersionAsync(id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.ResumeAsync(id, version, actor, default), clock));
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var plan = await db.Set<RepairPlan>().SingleAsync(p => p.AppointmentId == id);
+        Assert.Equal(Date(20), RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc));
+        Assert.Equal(Date(25), RepairCapacityStore.LocalDate(plan.ForecastFinishUtc!.Value));
     }
 
     [PostgresFact]
@@ -104,9 +256,9 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
         var verify = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var pauses = await verify.RepairPauses.Where(p => p.AppointmentId == id).OrderBy(p => p.StartedAtUtc).ToListAsync();
         Assert.Equal(2, pauses.Count); Assert.NotNull(pauses[0].EndedAtUtc); Assert.Null(pauses[1].EndedAtUtc);
-        Assert.Equal(5, pauses[1].RemainingWorkDays);
+        Assert.Equal(2, pauses[1].RemainingWorkDays);
         var current = await verify.Set<RepairPlan>().SingleAsync(p => p.AppointmentId == id);
-        Assert.Equal(Date(25), RepairCapacityStore.LocalDate(current.ForecastFinishUtc!.Value));
+        Assert.Equal(Date(22), RepairCapacityStore.LocalDate(current.ForecastFinishUtc!.Value));
         var occupiedAfter = (await new RepairCapacityStore(verify, verifyScope.ServiceProvider.GetRequiredService<IAdminAuditWriter>(), clock).OverviewAsync(Date(19), default)).InProgress;
         Assert.Equal(occupiedBefore, occupiedAfter);
         var setting = await verify.RepairCapacity.SingleAsync(); var previous = setting.Workplaces;

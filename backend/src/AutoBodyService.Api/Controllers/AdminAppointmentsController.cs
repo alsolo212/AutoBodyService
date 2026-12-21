@@ -72,7 +72,7 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         if (actor is null) return Unauthorized();
         if (!ExactDecimal.TryNonnegative(request.Price, out var price))
             return BadRequest(new ProblemDetails { Status = 400, Title = "Вкажіть точну невід’ємну вартість ремонту." });
-        var command = new RepairPlanCommand(price, request.PlannedStartUtc!.Value, request.EstimatedFinishUtc!.Value, request.InspectionPerformed == true, request.CustomerAgreed == true, request.PriceReason);
+        var command = new RepairPlanCommand(price, request.PlannedStartUtc!.Value, request.EstimatedFinishUtc!.Value, request.InspectionPerformed == true, request.CustomerAgreed == true, request.PriceReason, request.CalendarDatesOnly == true);
         return Result(await commands.PutPlanAsync(id, request.Version!.Value, actor, command, cancellationToken));
     }
 
@@ -91,7 +91,16 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actor is null) return Unauthorized();
-        return Result(await commands.RecordInspectionAsync(id, request.Version!.Value, actor, request.Date!.Value, cancellationToken));
+        return Result(await commands.RecordInspectionAsync(id, request.Version!.Value, actor, request.Date, cancellationToken));
+    }
+
+    /// <summary>Correct an inspection fact recorded in error.</summary>
+    [HttpPost("{id:guid}/inspection-performed/clear")]
+    public async Task<IActionResult> ClearInspection(Guid id, InspectionClearRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        return Result(await commands.ClearInspectionAsync(id, request.Version!.Value, actor, cancellationToken));
     }
 
     /// <summary>Agree a repair plan and schedule the order in one transaction.</summary>
@@ -140,7 +149,25 @@ public sealed class AdminAppointmentsController(IAdminAppointmentCommands comman
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actor is null) return Unauthorized();
         return Result(await commands.PauseAsync(id, request.Version!.Value, actor,
-            new(request.Reason, request.DurationDays ?? 0, request.WorkplaceReleased!.Value, request.RemainingWorkDays, request.ExpectedReturn), cancellationToken));
+            new(request.Reason, request.DurationDays ?? 0, request.WorkplaceReleased!.Value, request.RemainingWorkDays, request.ExpectedReturn, request.Start), cancellationToken));
+    }
+
+    /// <summary>Cancel a pause before it starts.</summary>
+    [HttpPost("{id:guid}/pause/scheduled/cancel")]
+    public async Task<IActionResult> CancelScheduledPause(Guid id, InspectionClearRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        return Result(await commands.CancelScheduledPauseAsync(id, request.Version!.Value, actor, cancellationToken));
+    }
+
+    /// <summary>Confirm that the paused vehicle has been removed from the workplace.</summary>
+    [HttpPost("{id:guid}/pause/release-workplace")]
+    public async Task<IActionResult> ReleasePauseWorkplace(Guid id, InspectionClearRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        return Result(await commands.ReleasePauseWorkplaceAsync(id, request.Version!.Value, actor, cancellationToken));
     }
 
     /// <summary>Resume a paused repair after checking actual occupancy.</summary>
@@ -235,6 +262,7 @@ public sealed record RepairPlanRequest
     public bool? InspectionPerformed { get; init; }
     public bool? CustomerAgreed { get; init; }
     [StringLength(1000)] public string? PriceReason { get; init; }
+    public bool? CalendarDatesOnly { get; init; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -247,7 +275,10 @@ public sealed record RescheduleInspectionRequest([Required] uint? Version, [Requ
 
 /// <summary>Calendar dates and agreed price for the initial repair plan.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record InspectionPerformedRequest([Required] uint? Version, [Required] DateOnly? Date);
+public sealed record InspectionPerformedRequest([Required] uint? Version, DateOnly? Date);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record InspectionClearRequest([Required] uint? Version);
 
 /// <summary>Calendar dates and agreed price for the initial repair plan.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -305,6 +336,7 @@ public sealed record PauseRepairRequest
     [Required, StringLength(500)] public required string Reason { get; init; }
     public int? DurationDays { get; init; }
     [Required] public DateOnly? ExpectedReturn { get; init; }
+    public DateOnly? Start { get; init; }
     [Required] public required bool? WorkplaceReleased { get; init; }
     public int? RemainingWorkDays { get; init; }
 }

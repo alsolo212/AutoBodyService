@@ -21,6 +21,10 @@ public sealed class AdminAuditWriter(ApplicationDbContext db, TimeProvider clock
         Add(actorId, "AppointmentDetailsChanged", "Appointment", appointmentId.ToString("D"), new { });
     public void RecordInspection(string actorId, Guid appointmentId, DateOnly date) =>
         Add(actorId, "InspectionPerformed", "Appointment", appointmentId.ToString("D"), new { date });
+    public void RecordInspectionCleared(string actorId, Guid appointmentId, DateOnly? previousDate, string? previousActorId, DateTimeOffset? previousRecordedAt) =>
+        Add(actorId, "InspectionCleared", "Appointment", appointmentId.ToString("D"), new { previousDate, previousActorId, previousRecordedAt });
+    public void RecordPauseWorkplaceReleased(string actorId, Guid appointmentId, Guid pauseId) =>
+        Add(actorId, "PauseWorkplaceReleased", "Appointment", appointmentId.ToString("D"), new { pauseId });
     public void RecordInspectionRescheduled(string actorId, Guid appointmentId, DateTimeOffset previous, DateTimeOffset next) =>
         Add(actorId, "InspectionRescheduled", "Appointment", appointmentId.ToString("D"), new { previous, next });
 

@@ -49,6 +49,18 @@ describe('administrative appointment details', () => {
   }
   function token() { http.expectOne('/api/auth/antiforgery').flush(null); }
 
+  it('schedules a future pause without releasing the workplace in advance', () => {
+    const fixture = create({ ...base, status: 'InProgress', repairPlan: { ...plan, forecastFinishUtc: '2026-12-24T22:00:00Z', forecastCalendarDatesOnly: true }, suggestedRemainingWorkDays: 8 });
+    const component = fixture.componentInstance; vi.spyOn(component, 'today', 'get').mockReturnValue('2026-12-18');
+    component.openPause(); component.pauseForm.patchValue({ reason: 'Деталі', start: '2026-12-21', expectedReturn: '2026-12-25', workplaceReleased: true });
+    component.pauseStartChanged();
+    expect(component.pauseForm.controls.remainingWorkDays.value).toBe(5);
+    component.pauseRepair(); token();
+    const request = http.expectOne('/api/admin/appointments/order-1/pause');
+    expect(request.request.body).toMatchObject({ start: '2026-12-21', expectedReturn: '2026-12-25', remainingWorkDays: 5, workplaceReleased: false });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', repairPlan: plan });
+  });
+
   it('proposes remaining work and preserves the pause draft on conflict', () => {
     const fixture = create({ ...base, status: 'InProgress', repairPlan: { ...plan, forecastFinishUtc: '2026-12-19T22:00:00Z', forecastCalendarDatesOnly: true }, suggestedRemainingWorkDays: 2 });
     const component = fixture.componentInstance; vi.spyOn(component, 'today', 'get').mockReturnValue('2026-12-18');
@@ -60,7 +72,7 @@ describe('administrative appointment details', () => {
     component.pauseForm.controls.remainingWorkDays.setValue(2);
     component.pauseRepair(); token();
     const request = http.expectOne('/api/admin/appointments/order-1/pause');
-    expect(request.request.body).toEqual({ version: 41, reason: 'Запчастина', expectedReturn: '2026-12-20', remainingWorkDays: 2, workplaceReleased: true });
+    expect(request.request.body).toEqual({ version: 41, reason: 'Запчастина', start: '2026-12-18', expectedReturn: '2026-12-20', remainingWorkDays: 2, workplaceReleased: true });
     request.flush(null, { status: 409, statusText: 'Conflict' });
     http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'InProgress', repairPlan: plan, version: 42 }); fixture.detectChanges();
     expect(component.editingPause()).toBe(true);
@@ -289,37 +301,26 @@ describe('administrative appointment details', () => {
     http.expectNone('/api/auth/antiforgery');
   });
 
-  it('validates Kyiv times before saving a plan correction with the version', () => {
-    const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan }); const component = fixture.componentInstance; component.editPlan(); fixture.detectChanges();
-    component.planForm.setValue({ price: '0', start: '2026-03-29T03:30', startOffset: '+02:00', finish: '2026-03-29T05:00', finishOffset: '+03:00', inspectionPerformed: true });
-    component.savePlan(); expect(component.planError()).toContain('час за Києвом'); http.expectNone('/api/auth/antiforgery');
-    component.planForm.patchValue({ start: '2026-10-25T03:30', startOffset: '+03:00', finish: '2026-10-25T03:30', finishOffset: '+02:00', inspectionPerformed: true });
-    component.priceReason.setValue('Змінився обсяг робіт'); component.savePlan(); token();
+  it('saves changed calendar dates at Kyiv midnight without a time field', () => {
+    const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan }); const component = fixture.componentInstance;
+    component.editPlan(); fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#plan-start') as HTMLInputElement).type).toBe('date');
+    component.planForm.patchValue({ start: '2026-07-01', finish: '2026-07-03' });
+    component.customerAgreed.setValue(true); component.savePlan(); token();
     const request = http.expectOne('/api/admin/appointments/order-1/repair-plan');
-    expect(request.request.method).toBe('PUT');
-    expect(JSON.parse(request.request.body)).toEqual({ version: 41, price: 0, priceReason: 'Змінився обсяг робіт', plannedStartUtc: plan.plannedStartUtc, estimatedFinishUtc: plan.estimatedFinishUtc, inspectionPerformed: true });
-    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'Scheduled', repairPlan: plan, version: 42 }); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Узгоджені дані збережено');
+    expect(JSON.parse(request.request.body)).toMatchObject({ version: 41, plannedStartUtc: '2026-06-30T21:00:00.000Z', estimatedFinishUtc: '2026-07-02T21:00:00.000Z', calendarDatesOnly: true, customerAgreed: true });
+    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'Scheduled', repairPlan: plan });
   });
 
-  it('derives ordinary Kyiv offsets automatically and asks about repeated times only', () => {
-    const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan }); const component = fixture.componentInstance; component.editPlan();
-    component.planForm.patchValue({ price: '100', start: '2026-07-01T12:00', finish: '2026-07-01T13:00', inspectionPerformed: true }); fixture.detectChanges();
-    component.customerAgreed.setValue(true);
-    component.priceReason.setValue('Змінився обсяг робіт');
-    expect(fixture.nativeElement.querySelector('#plan-start-offset')).toBeNull();
-    component.savePlan(); token();
-    const request = http.expectOne('/api/admin/appointments/order-1/repair-plan');
-    expect(JSON.parse(request.request.body)).toMatchObject({ plannedStartUtc: '2026-07-01T09:00:00.000Z', estimatedFinishUtc: '2026-07-01T10:00:00.000Z' });
-    request.flush(null); http.expectOne('/api/appointments/order-1').flush({ ...base, status: 'Scheduled', repairPlan: plan }); fixture.detectChanges();
-    component.editPlan(); component.planForm.patchValue({ price: '100', start: '2026-10-25T03:30', finish: '2026-10-25T05:00', inspectionPerformed: true }); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#plan-start-offset')).not.toBeNull();
-    component.savePlan(); expect(component.planError()).toContain('повторного часу'); http.expectNone('/api/auth/antiforgery');
+  it('rejects a finish date before the start date', () => {
+    const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan }); const component = fixture.componentInstance;
+    component.editPlan(); component.planForm.patchValue({ start: '2026-07-03', finish: '2026-07-01' });
+    component.savePlan(); expect(component.planError()).toContain('завершення не може бути раніше'); http.expectNone('/api/auth/antiforgery');
   });
 
   it('requires the administrator to confirm agreement before changing scheduled dates', () => {
     const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan }); const component = fixture.componentInstance;
-    component.editPlan(); component.planForm.patchValue({ price: '100', start: '2026-07-01T12:00', finish: '2026-07-01T13:00' }); component.priceReason.setValue('Причина');
+    component.editPlan(); component.planForm.patchValue({ price: '100', start: '2026-07-01', finish: '2026-07-02' }); component.priceReason.setValue('Причина');
     component.savePlan(); expect(component.planError()).toContain('погоджено з клієнтом');
     http.expectNone('/api/auth/antiforgery');
   });
@@ -391,7 +392,7 @@ describe('administrative appointment details', () => {
     expect(fixture.nativeElement.querySelector('#restore-date')).toBeNull();
     component.editPlan(); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#plan-start')).not.toBeNull();
-    component.planForm.patchValue({ start: '2027-01-25T09:00', finish: '2027-01-27T09:00' });
+    component.planForm.patchValue({ start: '2027-01-25', finish: '2027-01-27' });
     component.savePlan(); expect(component.planError()).toContain('погоджено з клієнтом');
     component.customerAgreed.setValue(true); component.savePlan(); token();
     const request = http.expectOne('/api/admin/appointments/order-1/repair-plan');
@@ -404,12 +405,12 @@ describe('administrative appointment details', () => {
       { fromStatus: 'Scheduled', toStatus: 'Cancelled', changedAtUtc: '2026-01-02T10:00:00Z', actorName: 'Адміністратор', reason: 'Помилка' },
     ] };
     const fixture = create(cancelled), component = fixture.componentInstance;
-    component.editPlan(); component.planForm.patchValue({ start: '2027-01-25T09:00', finish: '2027-01-27T09:00' });
+    component.editPlan(); component.planForm.patchValue({ start: '2027-01-25', finish: '2027-01-27' });
     component.customerAgreed.setValue(true); component.savePlan(); token();
     http.expectOne('/api/admin/appointments/order-1/repair-plan').flush(null, { status: 409, statusText: 'Conflict' });
     http.expectOne('/api/appointments/order-1').flush({ ...cancelled, version: 42 }); fixture.detectChanges();
     expect(component.editingPlan()).toBe(true);
-    expect(component.planForm.controls.start.value).toBe('2027-01-25T09:00');
+    expect(component.planForm.controls.start.value).toBe('2027-01-25');
     expect(fixture.nativeElement.querySelector('#plan-start')).not.toBeNull();
   });
 
@@ -539,7 +540,7 @@ describe('administrative appointment details', () => {
   it('sends the exact decimal literal and rejects values outside decimal precision', () => {
     const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan }); const component = fixture.componentInstance;
     component.editPlan();
-    component.planForm.setValue({ price: '9007199254740993,01', start: '2026-10-25T03:30', startOffset: '+03:00', finish: '2026-10-25T03:30', finishOffset: '+02:00', inspectionPerformed: true });
+    component.planForm.setValue({ price: '9007199254740993,01', start: '2026-10-25', startOffset: '+03:00', finish: '2026-10-25', finishOffset: '+02:00', inspectionPerformed: true });
     component.priceReason.setValue('Додаткові роботи');
     component.savePlan(); token();
     const request = http.expectOne('/api/admin/appointments/order-1/repair-plan');

@@ -93,7 +93,7 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
                                      db.Users.Where(u => u.Id == a.ReleasedById).Select(u => u.Name).SingleOrDefault())).ToListAsync(cancellationToken);
         var participants = await ParticipantsAsync(id, cancellationToken);
         var pause = await db.RepairPauses.AsNoTracking().Where(p => p.AppointmentId == id && p.EndedAtUtc == null)
-            .Select(p => new AdminPauseDetails(p.Id, p.Reason, p.DurationDays, p.WorkplaceReleased, p.StartedOn, p.ExpectedReturn, p.RemainingWorkDays))
+            .Select(p => new AdminPauseDetails(p.Id, p.Reason, p.DurationDays, p.WorkplaceReleased, p.StartedOn, p.ExpectedReturn, p.RemainingWorkDays, p.IsScheduled))
             .SingleOrDefaultAsync(cancellationToken);
         var conflict = (await planning.OverviewAsync(cancellationToken)).Conflicts.SingleOrDefault(c => c.Id == id);
         var pauseHistory = await db.RepairPauses.AsNoTracking().Where(p => p.AppointmentId == id).OrderByDescending(p => p.StartedAtUtc)

@@ -109,6 +109,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationHistory, NotificationHistory>();
         services.AddScoped<ReminderProcessor>();
         services.AddHostedService<ReminderBackgroundService>();
+        services.AddHostedService<ScheduledPauseBackgroundService>();
         services.AddScoped<IInspectionScheduleService, InspectionScheduleService>();
         services.AddScoped<IInspectionCalendarService, InspectionCalendarService>();
         services.AddScoped<IInspectionExceptionsService, InspectionExceptionsService>();

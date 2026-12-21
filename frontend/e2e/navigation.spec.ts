@@ -319,3 +319,19 @@ test('an anchor opened from another page remains below the sticky header', async
   await page.getByRole('button', { name: 'Відкрити меню' }).click();
   await expect(page.getByRole('dialog', { name: 'Меню' }).getByRole('link', { name: 'Ціни' })).toHaveAttribute('aria-current', 'location');
 });
+
+test('contacts opened after booking remain visible when prices load later', async ({ page }) => {
+  await setup(page, 'User');
+  await page.route('**/api/prices', async route => {
+    await new Promise(resolve => setTimeout(resolve, 350));
+    await route.fulfill({ json: Array.from({ length: 12 }, (_, i) => ({ id: `${i}`, name: `Послуга ${i}`, description: '', priceExact: '100', currency: 'UAH', isFrom: false })) });
+  });
+  await page.setViewportSize({ width: 900, height: 740 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/account/book/success');
+  await page.getByRole('link', { name: 'Контакти', exact: true }).click();
+  await expect(page).toHaveURL(/#contacts$/);
+  await expect(page.getByText('Послуга 11', { exact: true })).toBeAttached();
+  await expect(page.locator('#contacts h2')).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => document.querySelector('#contacts')!.getBoundingClientRect().top < innerHeight)).toBe(true);
+});

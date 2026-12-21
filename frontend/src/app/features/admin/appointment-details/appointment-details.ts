@@ -41,6 +41,7 @@ export class AppointmentDetailsAdmin {
   private readonly cancelDialog = viewChild<ElementRef<HTMLDialogElement>>('cancelDialog');
   private readonly transitionDialog = viewChild<ConfirmDialog>('transitionDialog');
   private readonly correctionDialog = viewChild<ConfirmDialog>('correctionDialog');
+  private readonly inspectionDialog = viewChild<ConfirmDialog>('inspectionDialog');
   private readonly contactDialog = viewChild.required(ManualContactDialog);
   private id = '';
   private boardActionHandled = false;
@@ -52,6 +53,7 @@ export class AppointmentDetailsAdmin {
   readonly notice = signal('');
   readonly conflict = signal(false);
   readonly pendingTransition = signal<{ id: string; version: number; target: AppointmentStatus } | null>(null);
+  readonly pendingInspection = signal<{ id: string; version: number; performed: boolean } | null>(null);
   readonly editingPlan = signal(false);
   readonly activeTab = signal<'actions' | 'contact' | 'history'>('actions');
   readonly editingDetails = signal(false);
@@ -81,7 +83,8 @@ export class AppointmentDetailsAdmin {
   readonly registrationConflict = signal(false);
   readonly registrationError = signal('');
   readonly cancelForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], outcome: this.fb.control<'' | 'cancel' | 'terminate'>(''), amount: [''], workplaceReleased: [false] });
-  readonly pauseForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], expectedReturn: ['', Validators.required], remainingWorkDays: new FormControl<number | null>(null, [Validators.required, Validators.min(1)]), workplaceReleased: [false] });
+  readonly pauseForm = this.fb.group({ reason: ['', [Validators.required, Validators.maxLength(500)]], start: ['', Validators.required], expectedReturn: ['', Validators.required], remainingWorkDays: new FormControl<number | null>(null, [Validators.required, Validators.min(1)]), workplaceReleased: [false] });
+  private suggestedPauseDays: number | null = null;
   readonly pauseReturn = this.fb.control('', Validators.required);
   readonly editingPauseReturn = signal(false);
   readonly resumeFinish = this.fb.control('');
@@ -136,6 +139,19 @@ export class AppointmentDetailsAdmin {
     }
   });
   readonly format = (value: string) => kyivNumeric(value, true);
+  openInspection() {
+    const item = this.item();
+    if (!item || item.status !== 'AwaitingInspection' || this.saving()) return;
+    this.pendingInspection.set({ id: item.id, version: item.version, performed: !!item.inspectionPerformed });
+    this.inspectionDialog()?.open();
+  }
+  confirmInspection() {
+    const pending = this.pendingInspection();
+    if (!pending || pending.id !== this.id || this.saving()) return;
+    const request = pending.performed ? this.api.clearInspection(pending.id, pending.version) : this.api.recordInspection(pending.id, pending.version);
+    this.run(request, pending.performed ? 'Позначку скасовано.' : 'Огляд проведено. Очікує погодження.');
+    this.pendingInspection.set(null);
+  }
   readonly kyivDate = kyivNumeric;
   readonly showActualRepairStart = showActualRepairStart;
   readonly showActualRepairFinish = showActualRepairFinish;
@@ -311,10 +327,19 @@ export class AppointmentDetailsAdmin {
     this.run(this.api.schedule(this.id, { ...rest, version: item.version, price: amount, ...(!item.inspectionPerformed ? { inspectionPerformedOn } : {}), ...(changed ? { priceReason: this.priceReason.value.trim() } : {}) }), 'Ремонт заплановано.');
   }
   openPause() {
-    const item = this.item(); if (!item || item.status !== 'InProgress' || this.saving()) return;
+    const item = this.item(); if (!item || item.status !== 'InProgress' || item.activePause || this.saving()) return;
     this.actionError.set('');
-    this.pauseForm.reset({ reason: '', expectedReturn: addCalendarDays(this.today, 1) ?? '', remainingWorkDays: item.suggestedRemainingWorkDays ?? null, workplaceReleased: false });
+    this.pauseForm.reset({ reason: '', start: this.today, expectedReturn: addCalendarDays(this.today, 1) ?? '', remainingWorkDays: item.suggestedRemainingWorkDays ?? null, workplaceReleased: false });
+    this.suggestedPauseDays = item.suggestedRemainingWorkDays ?? null;
     this.editingPause.set(true);
+  }
+  pauseStartChanged() {
+    const item = this.item(), start = this.pauseForm.controls.start.value;
+    if (!item?.repairPlan || !start || this.pauseForm.controls.remainingWorkDays.value !== this.suggestedPauseDays) return;
+    const finish = kyivDateKey(forecastFinish(item.repairPlan));
+    const days = Math.floor((Date.parse(`${finish}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1;
+    this.suggestedPauseDays = Number.isFinite(days) && days > 0 ? days : null;
+    this.pauseForm.controls.remainingWorkDays.setValue(this.suggestedPauseDays);
   }
   pauseFinish(): string | null {
     const { expectedReturn, remainingWorkDays } = this.pauseForm.getRawValue();
@@ -323,11 +348,13 @@ export class AppointmentDetailsAdmin {
   pauseRepair() {
     const item = this.item(); if (!item || item.status !== 'InProgress' || this.saving()) return;
     const value = this.pauseForm.getRawValue(); this.pauseForm.markAllAsTouched();
-    if (this.pauseForm.invalid || !value.reason.trim() || value.expectedReturn <= this.today || value.remainingWorkDays === null || !this.pauseFinish()) {
+    if (this.pauseForm.invalid || !value.reason.trim() || value.start < this.today || value.expectedReturn <= value.start || value.remainingWorkDays === null || !this.pauseFinish()) {
       this.actionError.set('Вкажіть причину, майбутню дату відновлення та додатний цілий залишок роботи.'); return;
     }
-    this.run(this.api.pause(this.id, { ...value, remainingWorkDays: value.remainingWorkDays, reason: value.reason.trim(), version: item.version }), 'Ремонт призупинено.', () => this.editingPause.set(false));
+    this.run(this.api.pause(this.id, { ...value, workplaceReleased: value.start === this.today && value.workplaceReleased, remainingWorkDays: value.remainingWorkDays, reason: value.reason.trim(), version: item.version }), value.start > this.today ? 'Паузу заплановано.' : 'Ремонт призупинено.', () => this.editingPause.set(false));
   }
+  cancelScheduledPause() { const item = this.item(); if (item?.activePause?.isScheduled && !this.saving()) this.run(this.api.cancelScheduledPause(this.id, item.version), 'Заплановану паузу скасовано.'); }
+  releasePauseWorkplace() { const item = this.item(); if (item?.status === 'Paused' && item.activePause && !item.activePause.workplaceReleased && !this.saving()) this.run(this.api.releasePauseWorkplace(this.id, item.version), 'Робоче місце звільнено.'); }
   openPauseReturn() {
     const pause = this.item()?.activePause; if (!pause || this.saving()) return;
     this.actionError.set(''); this.pauseReturn.setValue(pause.expectedReturn < this.today ? this.today : pause.expectedReturn);
@@ -412,31 +439,24 @@ export class AppointmentDetailsAdmin {
     const item = this.item(); if (!item || item.status === 'AwaitingInspection' || (this.terminal() && !this.canReviseCancelledPlan()) || this.saving()) return;
     this.planForm.markAllAsTouched(); this.planError.set('');
     const data = this.planForm.getRawValue();
-    const startOffsets = kyivOffsets(data.start), finishOffsets = kyivOffsets(data.finish);
-    const startOffset = startOffsets.length === 1 ? startOffsets[0] : data.startOffset;
-    const finishOffset = finishOffsets.length === 1 ? finishOffsets[0] : data.finishOffset;
-    const start = kyivLocalToUtc(data.start, startOffset), finish = kyivLocalToUtc(data.finish, finishOffset);
+    const startLocal = `${data.start}T00:00`, finishLocal = `${data.finish}T00:00`;
+    const start = kyivLocalToUtc(startLocal, kyivOffsets(startLocal)[0] ?? ''), finish = kyivLocalToUtc(finishLocal, kyivOffsets(finishLocal)[0] ?? '');
     const amount = decimalLiteral(data.price);
     if (amount === null) { this.planError.set('Вкажіть невід’ємну вартість, яку можна точно зберегти. Перевірте кількість цифр.'); return; }
     if (this.planForm.invalid || !start || !finish || Date.parse(finish) < Date.parse(start)) {
-      this.planError.set('Перевірте дату й час за Києвом. Для повторного часу оберіть варіант; завершення не може бути раніше початку.'); return;
+      this.planError.set('Перевірте дати за Києвом; завершення не може бути раніше початку.'); return;
     }
     const old = item.repairPlan;
-    const unchanged = (value: string, offset: string, original: string | undefined, converted: string) => {
-      if (!original) return converted;
-      const existing = kyivInput(original);
-      const normalized = value.length === 16 ? `${value}:00` : value;
-      return existing.local === normalized && existing.offset === offset ? original : converted;
-    };
-    const plannedStartUtc = unchanged(data.start, startOffset, old?.plannedStartUtc, start);
-    const estimatedFinishUtc = unchanged(data.finish, finishOffset, old?.estimatedFinishUtc, finish);
+    const calendarChanged = !!old && (data.start !== kyivDateKey(old.plannedStartUtc) || data.finish !== kyivDateKey(old.estimatedFinishUtc));
+    const plannedStartUtc = old && !calendarChanged ? old.plannedStartUtc : start;
+    const estimatedFinishUtc = old && !calendarChanged ? old.estimatedFinishUtc : finish;
     const datesChanged = !!old && (Date.parse(plannedStartUtc) !== Date.parse(old.plannedStartUtc) || Date.parse(estimatedFinishUtc) !== Date.parse(old.estimatedFinishUtc));
     const priceChanged = !!old && decimalLiteral(old.agreedPriceExact) !== amount;
     if (priceChanged && (!this.priceReason.value.trim() || this.priceReason.invalid)) { this.planError.set('Вкажіть причину зміни вартості.'); return; }
     if ((item.status === 'Scheduled' || item.status === 'Cancelled') && datesChanged && !this.customerAgreed.value) { this.planError.set('Підтвердіть, що нові дати погоджено з клієнтом.'); return; }
     this.run(this.api.plan(this.id, { version: item.version, price: amount,
       plannedStartUtc, estimatedFinishUtc,
-      inspectionPerformed: data.inspectionPerformed, ...(priceChanged ? { priceReason: this.priceReason.value.trim() } : {}), ...((item.status === 'Scheduled' || item.status === 'Cancelled') && datesChanged ? { customerAgreed: true } : {}) }), 'Узгоджені дані збережено.');
+      inspectionPerformed: data.inspectionPerformed, ...(calendarChanged ? { calendarDatesOnly: true } : {}), ...(priceChanged ? { priceReason: this.priceReason.value.trim() } : {}), ...((item.status === 'Scheduled' || item.status === 'Cancelled') && datesChanged ? { customerAgreed: true } : {}) }), 'Узгоджені дані збережено.');
   }
   openCorrection() {
     const item = this.item(); if (!item || !this.correctionTargets().length) return;
@@ -600,6 +620,6 @@ export class AppointmentDetailsAdmin {
   private fillPlan(item: AdminAppointment) {
     const start = item.repairPlan ? kyivInput(item.repairPlan.plannedStartUtc) : { local: '', offset: '' };
     const finish = item.repairPlan ? kyivInput(item.repairPlan.estimatedFinishUtc) : { local: '', offset: '' };
-    this.planForm.reset({ price: item.repairPlan?.agreedPriceExact ?? '', start: start.local, startOffset: start.offset, finish: finish.local, finishOffset: finish.offset, inspectionPerformed: false });
+    this.planForm.reset({ price: item.repairPlan?.agreedPriceExact ?? '', start: start.local.slice(0, 10), startOffset: start.offset, finish: finish.local.slice(0, 10), finishOffset: finish.offset, inspectionPerformed: false });
   }
 }

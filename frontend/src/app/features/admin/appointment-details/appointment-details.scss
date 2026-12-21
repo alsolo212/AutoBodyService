@@ -14,6 +14,9 @@
 dt { color: var(--muted); font-size: .8rem; font-weight: 600; }
 dd { margin: .35rem 0 0; line-height: 1.55; overflow-wrap: anywhere; }
 .problem { white-space: pre-wrap; overflow-wrap: anywhere; }
+.problem-summary { padding: 1rem; border: 1px solid #dce7d4; border-left: .25rem solid #8aaa57; border-radius: .4rem; background: #f5f8f1; }
+.problem-summary dt { color: #405c3a; font-weight: 700; }
+.problem-summary dd { color: var(--ink); }
 .phone { text-decoration: underline; text-underline-offset: .15em; }
 .inline-button { padding: .4rem; border: 0; color: #3d6247; background: transparent; text-decoration: underline; font-size: .8rem; }
 .time-fields { display: grid; gap: .75rem; }
@@ -31,7 +34,10 @@ legend { padding: 0 .25rem; font-weight: 700; font-size: .86rem; }
 .actions { position: relative; flex: none; }
 .actions summary { display: grid; place-items: center; width: 3rem; height: 3rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; cursor: pointer; list-style: none; font-size: 1.4rem; }
 .actions summary::-webkit-details-marker { display: none; }
-.actions button { position: absolute; z-index: 2; right: 0; top: 3.3rem; min-width: 10rem; padding: .8rem; border: 1px solid var(--line); border-radius: var(--radius); background: white; color: var(--danger); box-shadow: 0 .5rem 1.5rem #17221f1f; text-align: left; }
+.actions-menu { position: absolute; z-index: 2; right: 0; top: 3.3rem; min-width: 15rem; padding: .3rem; border: 1px solid var(--line); border-radius: var(--radius); background: white; box-shadow: 0 .5rem 1.5rem #17221f1f; }
+.actions-menu button { display: block; width: 100%; padding: .7rem; border: 0; border-radius: .25rem; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.actions-menu button:hover:not(:disabled) { background: #f1f5ed; }
+.actions-menu button:disabled { opacity: .5; cursor: default; }
 .payment { margin-top: 1.5rem; border-top: 1px solid var(--line); }
 @media (max-width: 600px) { .detail-grid, .time-fields { grid-template-columns: 1fr; }.detail-grid .full { grid-column: auto; }.section-heading { flex-direction: column; }.section-heading .button, .form-actions .button, .copy-text .button { width: 100%; }.form-actions { flex-direction: column; } }
 

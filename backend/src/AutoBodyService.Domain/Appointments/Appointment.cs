@@ -113,6 +113,18 @@ public sealed class Appointment
         InspectedBookingStartUtc = InspectionStartUtc;
     }
 
+    /// <summary>Corrects an inspection fact recorded in error; its audit remains intact.</summary>
+    public void ClearInspection()
+    {
+        if (Status != AppointmentStatus.AwaitingInspection || !InspectionPerformed)
+            throw new InvalidOperationException("This inspection cannot be cleared.");
+        InspectionPerformed = false;
+        InspectionPerformedOn = null;
+        InspectionRecordedAtUtc = null;
+        InspectionRecordedById = null;
+        InspectedBookingStartUtc = null;
+    }
+
     public string? Vin { get; private set; }
     public const int MaxRegistrationNumberLength = 32;
     public string? RegistrationNumber { get; private set; }

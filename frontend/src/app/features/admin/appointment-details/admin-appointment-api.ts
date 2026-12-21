@@ -16,13 +16,13 @@ export interface AdminAppointment extends Omit<AppointmentDetails, 'history' | '
   paymentConfirmation: PaymentConfirmation | null; manualContacts: ManualContact[];
   paymentHistory?: PaymentConfirmation[];
   assignments: { id: string; employeeId: string; name: string; specialization: string; assignedById: string; assignedByName: string; assignedAtUtc: string; releasedAtUtc: string | null; releasedById: string | null; releasedByName: string | null }[] | null;
-  activePause?: { id: string; reason: string; durationDays: number; workplaceReleased: boolean; startedOn: string; expectedReturn: string; remainingWorkDays?: number | null } | null;
+  activePause?: { id: string; reason: string; durationDays: number; workplaceReleased: boolean; startedOn: string; expectedReturn: string; remainingWorkDays?: number | null; isScheduled?: boolean } | null;
   dateConflict?: boolean; alternativeStart?: string | null; isOverdue?: boolean; suggestedRemainingWorkDays?: number | null;
   forecastHistory?: { previousFinishUtc: string; newFinishUtc: string; previousReturn: string | null; newReturn: string | null; actorName: string; changedAtUtc: string }[];
   repairReschedules?: { previousStartUtc: string; previousFinishUtc: string; previousCalendarDatesOnly: boolean; newStartUtc: string; newFinishUtc: string; newCalendarDatesOnly: boolean; actorName: string; changedAtUtc: string }[];
   pauseHistory?: { reason: string; durationDays: number; workplaceReleased: boolean; startedOn: string; expectedReturn: string; startedAtUtc: string; endedAtUtc: string | null; startedByName?: string | null; endedByName?: string | null; remainingWorkDays?: number | null }[];
 }
-export interface RepairPlanChange { version: number; price: string; plannedStartUtc: string; estimatedFinishUtc: string; inspectionPerformed: boolean; customerAgreed?: boolean; priceReason?: string; }
+export interface RepairPlanChange { version: number; price: string; plannedStartUtc: string; estimatedFinishUtc: string; inspectionPerformed: boolean; customerAgreed?: boolean; priceReason?: string; calendarDatesOnly?: boolean; }
 export interface TransitionChange { version: number; target: AppointmentStatus; inspectionPerformed?: boolean; paymentReceived?: boolean; vehicleHandedOver?: boolean; registrationNumber?: string; }
 export interface AdminBoardCard { actualRepairStartedOn?: string | null; actualRepairFinishedOn?: string | null; repairTerminated?: boolean; id: string; customerName: string; vin: string | null; registrationNumber?: string | null; make: string; model: string; inspectionStartUtc: string; inspectionStartLocal: string; status: AppointmentStatus; repairPlan: RepairPlan | null; version: number; dateConflict?: boolean; inspectionPerformed?: boolean; inspectionPerformedOn?: string | null; needsReschedule?: boolean; pauseExpectedReturn?: string | null; isOverdue?: boolean; alternativeStart?: string | null; }
 export interface AdminBoardPage { items: AdminBoardCard[]; page: number; pageSize: number; total: number; }
@@ -66,7 +66,8 @@ export class AdminAppointmentApi {
     const json = JSON.stringify(fields).slice(0, -1) + ',"price":' + price + '}';
     return this.token().pipe(switchMap(() => this.http.put<void>(`${this.path(id)}/repair-plan`, json, { headers: new HttpHeaders({ 'Content-Type': 'application/json' }) })));
   }
-  recordInspection(id: string, version: number, date: string) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/inspection-performed`, { version, date }))); }
+  recordInspection(id: string, version: number) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/inspection-performed`, { version }))); }
+  clearInspection(id: string, version: number) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/inspection-performed/clear`, { version }))); }
   rescheduleInspection(id: string, version: number, inspectionStartUtc: string) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/reschedule-inspection`, { version, inspectionStartUtc }))); }
   schedule(id: string, body: { version: number; price: string; start: string; durationDays: number; inspectionPerformed: boolean; inspectionPerformedOn?: string; priceReason?: string; registrationNumber?: string }) {
     const { price, ...fields } = body;
@@ -78,7 +79,9 @@ export class AdminAppointmentApi {
   correctDetails(id: string, body: { version: number; make: string; model: string; vin: string | null; registrationNumber: string | null; problemDescription: string; customerName?: string; customerPhone?: string }) {
     return this.token().pipe(switchMap(() => this.http.put<void>(`${this.path(id)}/details`, body)));
   }
-  pause(id: string, body: { version: number; reason: string; expectedReturn: string; remainingWorkDays: number; workplaceReleased: boolean }) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/pause`, body))); }
+  pause(id: string, body: { version: number; reason: string; start: string; expectedReturn: string; remainingWorkDays: number; workplaceReleased: boolean }) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/pause`, body))); }
+  cancelScheduledPause(id: string, version: number) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/pause/scheduled/cancel`, { version }))); }
+  releasePauseWorkplace(id: string, version: number) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/pause/release-workplace`, { version }))); }
   changePauseReturn(id: string, version: number, expectedReturn: string) { return this.token().pipe(switchMap(() => this.http.put<void>(`${this.path(id)}/pause/expected-return`, { version, expectedReturn }))); }
   resume(id: string, version: number, forecastFinish?: string) { return this.token().pipe(switchMap(() => this.http.post<void>(`${this.path(id)}/resume`, { version, ...(forecastFinish ? { forecastFinish } : {}) }))); }
   terminate(id: string, version: number, price: string, reason: string) {

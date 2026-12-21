@@ -28,11 +28,11 @@ export function showActualRepairFinish(item: RepairFactsView): boolean {
   return item.status === 'AwaitingPayment' || item.status === 'Completed' || item.status === 'Cancelled' && showActualRepairStart(item);
 }
 
-/** Format the server forecast consistently; old plans retain their known date and time. */
+/** Repair deadlines are presented as Kyiv calendar dates. */
 export function forecastFinish(plan: RepairPlan): string { return plan.forecastFinishUtc ?? plan.estimatedFinishUtc; }
 export function formatForecast(plan: RepairPlan): string {
   const value = forecastFinish(plan);
-  return kyivNumeric(value, !(plan.forecastFinishUtc ? plan.forecastCalendarDatesOnly : plan.calendarDatesOnly));
+  return kyivNumeric(value);
 }
 
 export function repairPeriod(item: { status: AppointmentStatus; repairPlan: RepairPlan | null; actualRepairStartedOn?: string | null; actualRepairFinishedOn?: string | null }): { start: string; finish: string } | null {
@@ -41,7 +41,7 @@ export function repairPeriod(item: { status: AppointmentStatus; repairPlan: Repa
   const actualStart = item.actualRepairStartedOn ? calendarDate(item.actualRepairStartedOn) : 'Дата невідома';
   if (item.status === 'AwaitingPayment' || item.status === 'Completed')
     return { start: actualStart, finish: item.actualRepairFinishedOn ? calendarDate(item.actualRepairFinishedOn) : 'Дата невідома' };
-  return { start: item.status === 'InProgress' || item.status === 'Paused' ? actualStart : kyivNumeric(plan.plannedStartUtc, !plan.calendarDatesOnly), finish: formatForecast(plan) };
+  return { start: item.status === 'InProgress' || item.status === 'Paused' ? actualStart : kyivNumeric(plan.plannedStartUtc), finish: formatForecast(plan) };
 }
 
 const labels: Record<AppointmentStatus, string> = { AwaitingInspection: 'Очікує огляду', Scheduled: 'Заплановано', InProgress: 'У роботі', Paused: 'Призупинено', AwaitingPayment: 'Очікує оплати', Completed: 'Завершено', Cancelled: 'Скасовано' };

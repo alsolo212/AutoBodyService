@@ -29,7 +29,7 @@ public sealed record AdminPaymentConfirmation(string ActorName, DateTimeOffset P
 /// <summary>Assignment history with the actor and worker snapshot.</summary>
 public sealed record AdminAssignmentDetails(Guid Id, Guid EmployeeId, string Name, string Specialization, string AssignedById,
     string AssignedByName, DateTimeOffset AssignedAtUtc, DateTimeOffset? ReleasedAtUtc, string? ReleasedById, string? ReleasedByName);
-public sealed record AdminPauseDetails(Guid Id, string Reason, int DurationDays, bool WorkplaceReleased, DateOnly StartedOn, DateOnly ExpectedReturn, int? RemainingWorkDays = null);
+public sealed record AdminPauseDetails(Guid Id, string Reason, int DurationDays, bool WorkplaceReleased, DateOnly StartedOn, DateOnly ExpectedReturn, int? RemainingWorkDays = null, bool IsScheduled = false);
 public sealed record AdminPauseHistory(string Reason, int DurationDays, bool WorkplaceReleased, DateOnly StartedOn, DateOnly ExpectedReturn, DateTimeOffset StartedAtUtc, DateTimeOffset? EndedAtUtc, string? StartedByName = null, string? EndedByName = null, int? RemainingWorkDays = null);
 public sealed record ForecastChangeDetails(DateTimeOffset PreviousFinishUtc, DateTimeOffset NewFinishUtc, DateOnly? PreviousReturn, DateOnly? NewReturn, string ActorName, DateTimeOffset ChangedAtUtc);
 public sealed record RepairRescheduleDetails(DateTimeOffset PreviousStartUtc, DateTimeOffset PreviousFinishUtc, bool PreviousCalendarDatesOnly,

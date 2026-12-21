@@ -2,7 +2,7 @@ import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular
 import { NgTemplateOutlet, ViewportScroller } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService, destination } from '../../core/auth';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PublicContacts } from '../../shared/public-contacts/public-contacts';
 import { PublicPrices } from '../../shared/public-prices/public-prices';
 import { NotificationBell } from '../../shared/notification-bell/notification-bell';
@@ -51,7 +51,7 @@ import { SkipLink } from '../../shared/skip-link/skip-link';
         <div class="principles"><article><span>01</span><h3>Первинний огляд</h3><p>Знайомимося з автомобілем та описом проблеми.</p></article><article><span>02</span><h3>Узгодження</h3><p>Обговорюємо вартість і терміни після огляду.</p></article><article><span>03</span><h3>Прозорий процес</h3><p>Інформація про етапи ремонту — у вашому кабінеті.</p></article></div>
       </section>
       <section class="process-section" id="process"><div class="container process-grid"><div><p class="eyebrow"><span class="eyebrow__line"></span> ПРОСТО ТА ПОСЛІДОВНО</p><h2>Від огляду<br>до видачі авто.</h2></div><ol class="process-list"><li><span>01</span><div><strong>Запис на огляд</strong><p>Оберіть зручний час і опишіть проблему.</p></div></li><li><span>02</span><div><strong>Огляд</strong><p>Оглядаємо автомобіль і визначаємо необхідні роботи.</p></div></li><li><span>03</span><div><strong>Погодження</strong><p>Особисто погоджуємо вартість і терміни ремонту.</p></div></li><li><span>04</span><div><strong>Ремонт</strong><p>Стежте за перебігом у своєму кабінеті.</p></div></li><li><span>05</span><div><strong>Оплата та видача автомобіля</strong><p>Оплата відбувається особисто під час отримання авто.</p></div></li></ol></div></section>
-      <section class="section container" id="prices"><p class="eyebrow"><span class="eyebrow__line"></span> ПОСЛУГИ ТА ЦІНИ</p><h2>Орієнтовні ціни</h2><app-public-prices /></section>
+      <section class="section container" id="prices"><p class="eyebrow"><span class="eyebrow__line"></span> ПОСЛУГИ ТА ЦІНИ</p><h2>Орієнтовні ціни</h2><app-public-prices (loaded)="pricesLoaded()" /></section>
       <section class="section container" id="contacts"><p class="eyebrow"><span class="eyebrow__line"></span> ЗВ’ЯЗОК З НАМИ</p><h2>Контакти</h2><app-public-contacts /></section>
     </main>
     <footer class="site-footer"><div class="container footer-inner"><a class="footer-brand" routerLink="/">AutoBody<span>Service</span></a><p>Кузовний ремонт. Увага до кожної деталі.</p><a href="#main">На початок ↑</a></div></footer>
@@ -61,6 +61,7 @@ export class PublicShell {
   readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly viewportScroller = inject(ViewportScroller);
+  private pendingFragment = inject(ActivatedRoute).snapshot.fragment;
   readonly isStaff = () => this.auth.session()?.roles.some(role => role === 'Admin' || role === 'SuperAdmin') ?? false;
   readonly sections = [{ id: 'services', label: 'Послуги' }, { id: 'process', label: 'Як це працює' }, { id: 'prices', label: 'Ціни' }, { id: 'contacts', label: 'Контакти' }];
   readonly activeSection = signal<string | null>(null);
@@ -71,6 +72,9 @@ export class PublicShell {
     this.viewportScroller.setOffset(() => [0, document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0]);
     this.destroyRef.onDestroy(() => this.viewportScroller.setOffset([0, 0]));
     afterNextRender(() => {
+      const cancelPendingScroll = () => { this.pendingFragment = null; };
+      for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.addEventListener(event, cancelPendingScroll, { passive: true });
+      this.destroyRef.onDestroy(() => { for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.removeEventListener(event, cancelPendingScroll); });
       const updateSection = () => {
         const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
         const current = this.sections.filter(section => {
@@ -97,5 +101,10 @@ export class PublicShell {
       },
       error: () => { this.sessionTarget.set('/login'); this.sessionLabel.set('Перевірити вхід'); this.sessionLoading.set(false); },
     });
+  }
+  pricesLoaded() {
+    const fragment = this.pendingFragment;
+    this.pendingFragment = null;
+    if (fragment === 'prices' || fragment === 'contacts') this.viewportScroller.scrollToAnchor(fragment);
   }
 }

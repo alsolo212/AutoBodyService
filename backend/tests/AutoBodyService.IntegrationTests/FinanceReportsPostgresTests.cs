@@ -469,6 +469,8 @@ public sealed class FinanceReportsPostgresTests : IDisposable
         public void RecordRegistrationNumberChange(string actorId, Guid appointmentId) => throw new NotSupportedException();
         public void RecordInspectionRescheduled(string actorId, Guid appointmentId, DateTimeOffset previous, DateTimeOffset next) => throw new InvalidOperationException("Audit unavailable");
         public void RecordInspection(string actorId, Guid appointmentId, DateOnly date) => throw new InvalidOperationException("Audit unavailable");
+        public void RecordInspectionCleared(string actorId, Guid appointmentId, DateOnly? previousDate, string? previousActorId, DateTimeOffset? previousRecordedAt) => throw new InvalidOperationException("Audit unavailable");
+        public void RecordPauseWorkplaceReleased(string actorId, Guid appointmentId, Guid pauseId) => throw new InvalidOperationException("Audit unavailable");
         public void RecordAppointmentDetailsChange(string actorId, Guid appointmentId) => throw new NotSupportedException();
         public void RecordAssignmentChange(string actorId, Guid assignmentId, Guid appointmentId, Guid employeeId, bool released, bool automatic) => throw new NotSupportedException();
         public Task<AuditPage> ReadAsync(AuditQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();

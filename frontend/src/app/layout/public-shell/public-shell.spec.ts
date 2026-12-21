@@ -2,8 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { ViewportScroller } from '@angular/common';
 import { NotificationRealtime } from '../../core/notification-realtime';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { PublicShell } from './public-shell';
 
 describe('public shell', () => {
@@ -28,5 +29,16 @@ describe('public shell', () => {
     const fixture = start(); http.expectOne('/api/auth/session').flush({ name: 'Admin', phone: '', roles: ['Admin'], mustChangePassword: false }); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.header-action')?.getAttribute('href')).toBe('/admin');
     expect(fixture.nativeElement.querySelector('.header-action')?.textContent).toContain('Панель керування');
+  });
+  it('restores the requested contacts anchor after prices finish loading', () => {
+    Object.defineProperty(TestBed.inject(ActivatedRoute).snapshot, 'fragment', { configurable: true, value: 'contacts' });
+    const scroller = TestBed.inject(ViewportScroller);
+    const scroll = vi.spyOn(scroller, 'scrollToAnchor').mockImplementation(() => {});
+    const fixture = start();
+    http.expectOne('/api/auth/session').flush(null, { status: 401, statusText: 'Unauthorized' });
+    fixture.detectChanges();
+    fixture.componentInstance.pricesLoaded();
+    expect(scroll).toHaveBeenCalledWith('contacts');
+    scroll.mockRestore();
   });
 });

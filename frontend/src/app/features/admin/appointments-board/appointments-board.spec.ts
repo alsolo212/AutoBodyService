@@ -50,7 +50,8 @@ describe('administrative board', () => {
     const fixture = create([ready, card('Completed'), card('Cancelled')]);
     expect(fixture.componentInstance.columns().map(c => c.status)).toEqual(statuses);
     const text = fixture.nativeElement.textContent as string;
-    for (const s of ['Очікує огляду', 'Заплановано', 'У роботі', 'Очікує оплати', 'Завершено', 'Скасовано', 'Клієнт', 'TEST-42', '₴', '12:00']) expect(text).toContain(s);
+    for (const s of ['Очікує огляду', 'Заплановано', 'У роботі', 'Очікує оплати', 'Завершено', 'Скасовано', 'Клієнт', 'TEST-42', '₴', '01.01.2026']) expect(text).toContain(s);
+    expect(text).not.toContain('12:00');
     for (const status of ['Completed', 'Cancelled']) {
       const article = fixture.nativeElement.querySelector(`[data-card-id="${status}"]`) as HTMLElement;
       expect(article.querySelector('button')).toBeNull();
@@ -124,14 +125,23 @@ describe('administrative board', () => {
     fixture.componentInstance.confirmInspection();
     http.expectOne('/api/auth/antiforgery').flush(null);
     const request = http.expectOne('/api/admin/appointments/waiting/inspection-performed');
-    expect(request.request.body).toEqual({ version: 42, date: fixture.componentInstance.today });
+    expect(request.request.body).toEqual({ version: 42 });
     request.flush(null);
     const inspected = { ...waiting, inspectionPerformed: true };
     const pages = flushPages([inspected]); fixture.detectChanges();
     expect(pages.find(p => p.request.params.get('status') === 'AwaitingInspection')?.request.params.get('sort')).toBe('inspection');
     const article = fixture.nativeElement.querySelector('[data-card-id="waiting"]') as HTMLElement;
     expect(article.textContent).toContain('Очікує погодження');
-    expect(article.querySelector('.card-menu')?.textContent).not.toContain('Очікує погодження');
+    const move = Array.from(article.querySelectorAll<HTMLButtonElement>('.card-menu button')).find(button => button.textContent?.includes('Перенести огляд'));
+    expect(move?.disabled).toBe(true);
+    expect(article.querySelector('.card-menu')?.textContent).toContain('Скасувати очікування погодження');
+    fixture.componentInstance.openInspection(inspected); fixture.componentInstance.confirmInspection();
+    http.expectOne('/api/auth/antiforgery').flush(null);
+    const cleared = http.expectOne('/api/admin/appointments/waiting/inspection-performed/clear');
+    expect(cleared.request.body).toEqual({ version: 42 });
+    cleared.flush(null); flushPages([waiting]); fixture.detectChanges();
+    const restoredMove = Array.from(fixture.nativeElement.querySelectorAll('[data-card-id="waiting"] .card-menu button') as NodeListOf<HTMLButtonElement>).find(button => button.textContent?.includes('Перенести огляд'));
+    expect(restoredMove?.disabled).toBe(false);
   });
 
   it('shows a reschedule marker and opens the same order with its current version', () => {

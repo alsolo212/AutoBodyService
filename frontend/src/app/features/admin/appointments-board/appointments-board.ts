@@ -9,9 +9,8 @@ import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/ro
 import { Subject, catchError, filter, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 import { AppointmentStatus, price, repairPeriod, statusLabel } from '../../appointments/appointments-api';
 import { AdminAppointmentApi, AdminBoardCard, AdminBoardFilter, AdminBoardPage } from '../appointment-details/admin-appointment-api';
-import { kyivWithOffset } from '../appointment-details/kyiv-date';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
-import { calendarDate } from '../../../shared/time/kyiv-time';
+import { calendarDate, kyivNumeric } from '../../../shared/time/kyiv-time';
 import { BoardSnapshot, BoardState, StatusFilter } from './board-state';
 
 interface Column { status: AppointmentStatus; page: number; total: number; items: AdminBoardCard[]; filtered: boolean; }
@@ -55,15 +54,13 @@ export class AppointmentsBoard {
   readonly pendingTransition = signal<{ card: AdminBoardCard; target: AppointmentStatus } | null>(null);
   readonly pendingRollback = signal<{ card: AdminBoardCard; target: AppointmentStatus } | null>(null);
   readonly pendingInspection = signal<AdminBoardCard | null>(null);
-  readonly inspectionDate = this.fb.control('', Validators.required);
-  readonly today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   readonly rollbackError = signal('');
   readonly rollbackReason = this.fb.control('', [Validators.required, Validators.maxLength(500)]);
   readonly statusLabel = statusLabel;
   readonly price = price;
   readonly repairPeriod = repairPeriod;
   readonly calendarDate = calendarDate;
-  readonly format = kyivWithOffset;
+  readonly format = (value: string) => kyivNumeric(value, true);
   readonly statuses = statuses;
   readonly filterStatuses = filterStatuses;
   readonly filterForm = this.fb.group({ search: ['', Validators.maxLength(100)], status: this.fb.control<StatusFilter>(''),
@@ -124,16 +121,17 @@ export class AppointmentsBoard {
   }
   next(status: AppointmentStatus): AppointmentStatus | null { return successor[status] ?? null; }
   openInspection(card: AdminBoardCard) {
-    if (this.saving() || this.loading() || card.inspectionPerformed) return;
-    this.actionMessage.set(''); this.inspectionDate.setValue(this.today); this.pendingInspection.set(card);
+    if (this.saving() || this.loading()) return;
+    this.actionMessage.set(''); this.pendingInspection.set(card);
     this.inspectionDialog().nativeElement.showModal();
   }
   confirmInspection() {
-    const card = this.pendingInspection(); const date = this.inspectionDate.value;
-    if (!card || !date || date > this.today || this.saving()) return;
+    const card = this.pendingInspection();
+    if (!card || this.saving()) return;
     this.saving.set(true);
-    this.api.recordInspection(card.id, card.version, date).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.inspectionDialog().nativeElement.close(); this.success.set('Огляд проведено. Очікує погодження.'); this.reload(); },
+    const request = card.inspectionPerformed ? this.api.clearInspection(card.id, card.version) : this.api.recordInspection(card.id, card.version);
+    request.pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => { this.inspectionDialog().nativeElement.close(); this.success.set(card.inspectionPerformed ? 'Позначку скасовано.' : 'Огляд проведено. Очікує погодження.'); this.reload(); },
       error: () => { this.inspectionDialog().nativeElement.close(); this.actionMessage.set('Не вдалося зберегти огляд. Оновіть дошку та перевірте стан замовлення.'); this.reload(); },
     });
   }

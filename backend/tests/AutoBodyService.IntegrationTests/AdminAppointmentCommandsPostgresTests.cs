@@ -82,6 +82,45 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         client.PostAsJsonAsync(Url(id) + "/schedule", new { version, price = 100m, start = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(PlanStart, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime), durationDays = 1, inspectionPerformed = true });
 
     [PostgresFact]
+    public async Task FuturePauseApiKeepsWorkActiveAndAllowsCancellation()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id, AppointmentStatus.InProgress);
+        using var actor = await Login(admin.Phone); using var customer = await Login(owner.Phone);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        var version = await Version(actor, id);
+        var request = new { version, reason = "Parts", start = today.AddDays(2), expectedReturn = today.AddDays(4), remainingWorkDays = 3, workplaceReleased = false };
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync(Url(id) + "/pause", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause", request)).StatusCode);
+        var scheduled = await Details(actor, id);
+        Assert.Equal("InProgress", scheduled.GetProperty("status").GetString());
+        Assert.True(scheduled.GetProperty("activePause").GetProperty("isScheduled").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/pause/scheduled/cancel", new { version = scheduled.GetProperty("version").GetUInt32() })).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await Details(actor, id)).GetProperty("activePause").ValueKind);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        (await db.Appointments.SingleAsync(a => a.Id == id)).FinishRepair(); await db.SaveChangesAsync();
+    }
+
+    [PostgresFact]
+    public async Task MistakenInspectionCanBeClearedByStaffWithAuditAndVersionCheck()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id);
+        using var actor = await Login(admin.Phone); using var customer = await Login(owner.Phone);
+        var version = await Version(actor, id);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/inspection-performed", new { version })).StatusCode);
+        Assert.Equal(today.ToString("yyyy-MM-dd"), (await Details(actor, id)).GetProperty("inspectionPerformedOn").GetString());
+        var performedVersion = await Version(actor, id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync(Url(id) + "/inspection-performed/clear", new { version = performedVersion })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await actor.PostAsJsonAsync(Url(id) + "/inspection-performed/clear", new { version })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await actor.PostAsJsonAsync(Url(id) + "/inspection-performed/clear", new { version = performedVersion })).StatusCode);
+        Assert.False((await Details(actor, id)).GetProperty("inspectionPerformed").GetBoolean());
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Single(await db.AdminAuditEvents.Where(e => e.ObjectId == id.ToString() && e.Action == "InspectionCleared").ToListAsync());
+    }
+
+    [PostgresFact]
     public async Task PerformedInspectionWaitsForAgreementWithoutPlanOrOwnerCancellation()
     {
         var owner = await User("User"); var admin = await User("Admin"); var id = await Add(owner.Id);

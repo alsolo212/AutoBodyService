@@ -373,6 +373,15 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("ExpectedReturn")
                         .HasColumnType("date");
 
+                    b.Property<DateTimeOffset?>("ForecastAfterSchedulingUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ForecastBeforeSchedulingUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsScheduled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(500)

@@ -15,11 +15,18 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
             return new(AdminAppointmentResult.Success, Reschedule: new InspectionRescheduleEvent(id, actorId, previous, startUtc, now));
         }), cancellationToken);
 
-    public Task<AdminAppointmentResult> RecordInspectionAsync(Guid id, uint version, string actorId, DateOnly date, CancellationToken cancellationToken) =>
+    public Task<AdminAppointmentResult> RecordInspectionAsync(Guid id, uint version, string actorId, DateOnly? date, CancellationToken cancellationToken) =>
         store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
         {
-            appointment.RecordInspection(date, actorId, now);
+            appointment.RecordInspection(date ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Kyiv).DateTime), actorId, now);
             return new(AdminAppointmentResult.Success, InspectionRecorded: true);
+        }), cancellationToken);
+
+    public Task<AdminAppointmentResult> ClearInspectionAsync(Guid id, uint version, string actorId, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
+        {
+            appointment.ClearInspection();
+            return new(AdminAppointmentResult.Success, InspectionCleared: true);
         }), cancellationToken);
 
     public Task<AdminAppointmentResult> CorrectStatusAsync(Guid id, uint version, string actorId, AppointmentStatus target,
@@ -41,11 +48,33 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
         {
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Kyiv).DateTime);
             if (command.ExpectedReturn is not { } expected) return new(AdminAppointmentResult.Invalid);
-            var duration = expected.DayNumber - today.DayNumber;
-            var pause = new RepairPause(id, command.Reason, duration, command.WorkplaceReleased, today, actorId, now);
+            var start = command.Start ?? today;
+            if (start < today || expected <= start || (start > today && command.WorkplaceReleased)) return new(AdminAppointmentResult.Invalid);
+            var duration = expected.DayNumber - start.DayNumber;
+            var pause = new RepairPause(id, command.Reason, duration, command.WorkplaceReleased, start, actorId, now);
+            if (start > today)
+            {
+                if (appointment.Status != AppointmentStatus.InProgress || appointment.RepairPlan is null) return new(AdminAppointmentResult.Conflict);
+                return new(AdminAppointmentResult.Success, Pause: pause, RemainingWorkDays: command.RemainingWorkDays);
+            }
             var from = appointment.Status; appointment.PauseRepair();
             return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now), Pause: pause, RemainingWorkDays: command.RemainingWorkDays);
         }), cancellationToken);
+
+    public Task<AdminAppointmentResult> ActivateScheduledPauseAsync(Guid id, uint version, string actorId, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) => Guard(() =>
+        {
+            var from = appointment.Status; appointment.PauseRepair();
+            return new(AdminAppointmentResult.Success, AppointmentStatusEvent.ForTransition(id, from, appointment.Status, actorId, now), ActivateScheduledPause: true);
+        }), cancellationToken);
+
+    public Task<AdminAppointmentResult> CancelScheduledPauseAsync(Guid id, uint version, string actorId, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) => appointment.Status == AppointmentStatus.InProgress
+            ? new(AdminAppointmentResult.Success, CancelScheduledPause: true) : new(AdminAppointmentResult.Conflict), cancellationToken);
+
+    public Task<AdminAppointmentResult> ReleasePauseWorkplaceAsync(Guid id, uint version, string actorId, CancellationToken cancellationToken) =>
+        store.ExecuteAsync(id, version, actorId, (appointment, now) => appointment.Status == AppointmentStatus.Paused
+            ? new(AdminAppointmentResult.Success, ReleasePauseWorkplace: true) : new(AdminAppointmentResult.Conflict), cancellationToken);
 
     public Task<AdminAppointmentResult> ResumeAsync(Guid id, uint version, string actorId, CancellationToken cancellationToken) =>
         ResumeWithForecastAsync(id, version, actorId, null, cancellationToken);
@@ -125,7 +154,10 @@ public sealed class AdminAppointmentCommands(IAdminAppointmentStore store) : IAd
                     return new(AdminAppointmentResult.Conflict);
                 return new(AdminAppointmentResult.Success);
             }
+            if (command.CalendarDatesOnly && (TimeZoneInfo.ConvertTime(plan.PlannedStartUtc, Kyiv).TimeOfDay != TimeSpan.Zero || TimeZoneInfo.ConvertTime(plan.EstimatedFinishUtc, Kyiv).TimeOfDay != TimeSpan.Zero))
+                return new(AdminAppointmentResult.Invalid);
             if (appointment.Status == AppointmentStatus.AwaitingInspection) appointment.AgreeRepairPlan(plan, command.InspectionPerformed);
+            else if (command.CalendarDatesOnly) appointment.ReviseCalendarRepairPlan(plan.AgreedPrice, plan.PlannedStartUtc, plan.EstimatedFinishUtc, now);
             else appointment.ReviseRepairPlan(plan.AgreedPrice, plan.PlannedStartUtc, plan.EstimatedFinishUtc, now);
             return new(AdminAppointmentResult.Success, PriceChanged: priceChanged, DatesChanged: datesChanged, PriceChange: priceChange);
         }), cancellationToken);

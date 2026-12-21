@@ -21,7 +21,37 @@ public sealed class RepairPause
     public string Reason { get; private set; }
     public int DurationDays { get; private set; }
     public bool WorkplaceReleased { get; private set; }
+    public bool IsScheduled { get; private set; }
+    public DateTimeOffset? ForecastBeforeSchedulingUtc { get; private set; }
+    public DateTimeOffset? ForecastAfterSchedulingUtc { get; private set; }
     public int? RemainingWorkDays { get; private set; }
+
+    public void Schedule(DateTimeOffset previousForecast, DateTimeOffset proposedForecast)
+    {
+        if (WorkplaceReleased || EndedAtUtc is not null) throw new InvalidOperationException("A scheduled pause cannot release a workplace.");
+        IsScheduled = true;
+        ForecastBeforeSchedulingUtc = previousForecast;
+        ForecastAfterSchedulingUtc = proposedForecast;
+    }
+
+    public void Activate()
+    {
+        if (!IsScheduled || EndedAtUtc is not null) throw new InvalidOperationException("The pause is not scheduled.");
+        IsScheduled = false;
+    }
+
+    public void UpdateScheduledForecast(DateTimeOffset previousForecast, DateTimeOffset proposedForecast)
+    {
+        if (!IsScheduled || EndedAtUtc is not null) throw new InvalidOperationException("The pause is not scheduled.");
+        ForecastBeforeSchedulingUtc = previousForecast;
+        ForecastAfterSchedulingUtc = proposedForecast;
+    }
+
+    public void ReleaseWorkplace()
+    {
+        if (IsScheduled || EndedAtUtc is not null || WorkplaceReleased) throw new InvalidOperationException("The workplace cannot be released.");
+        WorkplaceReleased = true;
+    }
 
     public void SetRemainingWorkDays(int days)
     {
