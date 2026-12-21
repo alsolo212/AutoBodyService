@@ -63,7 +63,28 @@ describe('administrative board', () => {
   it('shows the server forecast and expected return for a paused order', () => {
     const paused = { ...card('Paused'), pauseExpectedReturn: '2026-12-20', repairPlan: { agreedPriceExact: '200', currency: 'UAH', plannedStartUtc: '2026-12-10T22:00:00Z', estimatedFinishUtc: '2026-12-15T22:00:00Z', calendarDatesOnly: true, forecastFinishUtc: '2026-12-21T22:00:00Z', forecastCalendarDatesOnly: true } };
     const fixture = create([paused]); const text = (fixture.nativeElement.querySelector('[data-card-id="Paused"]') as HTMLElement).textContent!;
-    expect(text).toContain('22.12.2026'); expect(text).toContain('20.12.2026'); expect(text).not.toContain('16.12.2026');
+    expect(text).toContain('22.12.2026'); expect(text).toContain('Призупинено до 20.12'); expect(text).not.toContain('16.12.2026');
+    expect(fixture.nativeElement.querySelector('.paused-label').getAttribute('title')).toBe('Призупинено до 20.12.2026');
+  });
+
+  it('uses the appropriate interval for each status and hides cancelled terms', () => {
+    const plan = { agreedPriceExact: '200', currency: 'UAH', plannedStartUtc: '2026-12-20T22:00:00Z', estimatedFinishUtc: '2026-12-24T22:00:00Z', calendarDatesOnly: true, forecastFinishUtc: '2026-12-29T22:00:00Z', forecastCalendarDatesOnly: true };
+    const rows = [
+      { ...card('Scheduled'), repairPlan: plan },
+      { ...card('InProgress'), repairPlan: plan, actualRepairStartedOn: '2026-12-19', isOverdue: true },
+      { ...card('Paused'), repairPlan: plan, actualRepairStartedOn: null, pauseExpectedReturn: '2026-12-30' },
+      { ...card('AwaitingPayment'), repairPlan: plan, actualRepairStartedOn: '2026-12-19', actualRepairFinishedOn: '2026-12-23', repairTerminated: true },
+      { ...card('Completed'), repairPlan: plan, actualRepairStartedOn: null, actualRepairFinishedOn: null },
+      { ...card('Cancelled'), repairPlan: plan, repairTerminated: true, dateConflict: true, needsReschedule: true },
+    ];
+    const fixture = create(rows);
+    const text = (id: string) => (fixture.nativeElement.querySelector(`[data-card-id="${id}"]`) as HTMLElement).textContent!;
+    expect(text('Scheduled')).toContain('21.12.2026 — 30.12.2026');
+    expect(text('InProgress')).toContain('19.12.2026 — 30.12.2026'); expect(text('InProgress')).toContain('Прострочено');
+    expect(text('Paused')).toContain('Дата невідома — 30.12.2026'); expect(text('Paused')).toContain('Призупинено до 30.12');
+    expect(text('AwaitingPayment')).toContain('19.12.2026 — 23.12.2026'); expect(text('AwaitingPayment')).toContain('Ремонт припинено'); expect(text('AwaitingPayment')).not.toContain('30.12.2026');
+    expect(text('Completed')).toContain('Дата невідома — Дата невідома'); expect(text('Completed')).not.toContain('30.12.2026');
+    expect(text('Cancelled')).not.toContain('₴'); expect(text('Cancelled')).not.toContain('2026'); expect(text('Cancelled')).not.toContain('Ремонт припинено');
   });
 
   it('shows the agreed start and nearest option for every scheduled conflict', () => {
@@ -74,7 +95,7 @@ describe('administrative board', () => {
     const one = fixture.nativeElement.querySelector('[data-card-id="first"]') as HTMLElement;
     const two = fixture.nativeElement.querySelector('[data-card-id="second"]') as HTMLElement;
     expect(one.classList.contains('card--date-conflict')).toBe(true);
-    expect(one.textContent).toContain('Погоджено: 18.12.2026'); expect(one.textContent).toContain('22.12.2026');
+    expect(one.textContent).toContain('18.12.2026 — 20.12.2026'); expect(one.textContent).toContain('22.12.2026');
     expect(two.textContent).toContain('Вільного варіанта немає');
   });
 
@@ -255,7 +276,7 @@ describe('administrative board', () => {
     const planned = fixture.nativeElement.querySelector('[data-card-id="scheduled"]') as HTMLElement;
     const stopped = fixture.nativeElement.querySelector('[data-card-id="paused"]') as HTMLElement;
     expect(waiting.textContent).toContain('Огляд:'); expect(waiting.querySelector('.registration')).toBeNull();
-    expect(planned.textContent).not.toContain('Огляд:'); expect(planned.textContent).toContain('Початок: 01.01.2026'); expect(planned.textContent).toContain('Орієнтовна готовність: 02.01.2026');
+    expect(planned.textContent).not.toContain('Огляд:'); expect(planned.textContent).toContain('01.01.2026 — 02.01.2026'); expect(planned.textContent).not.toContain('Початок:');
     expect(stopped.querySelector('.registration')).toBeNull(); expect(stopped.textContent).not.toContain('Огляд:'); expect(stopped.querySelector('.plan')).toBeNull();
     expect(Array.from(planned.children).map(item => item.className)).toEqual(['card-top', 'card-heading', 'plan', 'button button--secondary card-action']);
   });

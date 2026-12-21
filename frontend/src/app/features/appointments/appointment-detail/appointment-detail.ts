@@ -5,8 +5,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, catchError, combineLatest, of, startWith, switchMap, tap } from 'rxjs';
 import { CancelAppointment } from '../cancel-appointment/cancel-appointment';
 import { AccountShell } from '../account-shell/account-shell';
-import { AppointmentDetails, AppointmentsApi, forecastFinish, formatForecast, kyivTime, price, showActualRepairFinish, showActualRepairStart, statusLabel } from '../appointments-api';
-import { calendarDate, kyivDate } from '../../../shared/time/kyiv-time';
+import { AppointmentDetails, AppointmentsApi, forecastFinish, formatForecast, price, showActualRepairFinish, showActualRepairStart, statusLabel } from '../appointments-api';
+import { calendarDate, kyivNumeric } from '../../../shared/time/kyiv-time';
 import { AuthService } from '../../../core/auth';
 
 @Component({ selector: 'app-appointment-detail', imports: [RouterLink, AccountShell, CancelAppointment], templateUrl: './appointment-detail.html', styleUrl: './appointment-detail.scss' })
@@ -22,8 +22,8 @@ export class AppointmentDetail {
   readonly message = signal('');
   readonly error = signal<'missing' | 'session' | 'failed' | null>(null);
   readonly showActualRepairStart = showActualRepairStart; readonly showActualRepairFinish = showActualRepairFinish;
-  readonly statusLabel = statusLabel; readonly kyivTime = kyivTime; readonly price = price;
-  readonly kyivDate = kyivDate; readonly forecastFinish = forecastFinish; readonly formatForecast = formatForecast; readonly calendarDate = calendarDate;
+  readonly statusLabel = statusLabel; readonly format = (value: string) => kyivNumeric(value, true); readonly price = price;
+  readonly kyivDate = kyivNumeric; readonly forecastFinish = forecastFinish; readonly formatForecast = formatForecast; readonly calendarDate = calendarDate;
   constructor() {
     this.api.mine('all').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: items => this.ownIds.set(new Set(items.map(item => item.id))), error: () => this.ownIds.set(new Set()) });
     combineLatest([this.route.paramMap, this.retry.pipe(startWith(undefined))]).pipe(

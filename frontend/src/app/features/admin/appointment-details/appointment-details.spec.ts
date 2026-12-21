@@ -267,7 +267,7 @@ describe('administrative appointment details', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Призначення працівників'); expect(text).toContain('Активне'); expect(text).toContain('Завершено');
     expect(text).toContain('Призначив(ла): Адміністратор'); expect(text).toContain('Завершив(ла): не зафіксовано');
-    expect(text).toContain('Історичний'); expect(text).toContain('1 січня 2026 р. о 12:00');
+    expect(text).toContain('Історичний'); expect(text).toContain('01.01.2026 12:00');
   });
   it('renders the administrative details, complete history and offset without inventing assignments', () => {
     const fixture = create({ ...base, status: 'Completed', repairPlan: plan,

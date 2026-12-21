@@ -4,8 +4,8 @@
   @if (notice()) { <p role="status">{{ notice() }}</p> }
   @if (candidate(); as offer) {
     <p><a [routerLink]="['/admin/appointments', offer.id]">{{ offer.make }} {{ offer.model }}</a> · {{ offer.customerName }}</p>
-    <p>Телефон: <a [href]="'tel:' + offer.customerPhone">{{ offer.customerPhone }}</a>. Раніше погоджено: {{ offer.start }} – {{ offer.finish }}. Можливий початок: {{ offer.alternativeStart }}.</p>
-    @if (expectedReturn()) { <p>Місце потрібне для повернення {{ expectedReturn() }}; враховано запас: {{ bufferDays() }} дн.</p> }
+    <p>Телефон: <a [href]="'tel:' + offer.customerPhone">{{ offer.customerPhone }}</a>. Раніше погоджено: {{ calendarDate(offer.start) }} – {{ calendarDate(offer.finish) }}. Можливий початок: {{ offer.alternativeStart ? calendarDate(offer.alternativeStart) : 'невідомо' }}.</p>
+    @if (expectedReturn(); as returning) { <p>Місце потрібне для повернення {{ calendarDate(returning) }}; враховано запас: {{ bufferDays() }} дн.</p> }
     <p>Спочатку зв’яжіться з клієнтом. Без підтвердження дати не змінюються.</p>
     <div class="form-actions"><button class="button button--secondary" type="button" (click)="call()">Зв’язатися з клієнтом</button><button class="button button--secondary" type="button" [disabled]="saving()" (click)="decline()">{{ pauseId ? 'Клієнт відмовився' : 'Залишити як є' }}</button><button class="button button--primary" type="button" [disabled]="saving()" (click)="requestAccept()">Клієнт погодився</button></div>
   } @else if (!loading() && !error()) { <p>{{ pauseId ? 'Підходящих ремонтів на час паузи немає.' : 'Зараз немає відповідних пропозицій.' }}</p> }

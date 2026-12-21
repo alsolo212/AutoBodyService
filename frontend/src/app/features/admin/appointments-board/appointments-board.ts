@@ -7,9 +7,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import { Subject, catchError, filter, finalize, forkJoin, map, of, switchMap } from 'rxjs';
-import { AppointmentStatus, forecastFinish, price, statusLabel } from '../../appointments/appointments-api';
+import { AppointmentStatus, price, repairPeriod, statusLabel } from '../../appointments/appointments-api';
 import { AdminAppointmentApi, AdminBoardCard, AdminBoardFilter, AdminBoardPage } from '../appointment-details/admin-appointment-api';
-import { kyivInput, kyivOffsets, kyivWithOffset } from '../appointment-details/kyiv-date';
+import { kyivWithOffset } from '../appointment-details/kyiv-date';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { calendarDate } from '../../../shared/time/kyiv-time';
 import { BoardSnapshot, BoardState, StatusFilter } from './board-state';
@@ -61,18 +61,11 @@ export class AppointmentsBoard {
   readonly rollbackReason = this.fb.control('', [Validators.required, Validators.maxLength(500)]);
   readonly statusLabel = statusLabel;
   readonly price = price;
-  readonly forecastFinish = forecastFinish;
+  readonly repairPeriod = repairPeriod;
   readonly calendarDate = calendarDate;
   readonly format = kyivWithOffset;
   readonly statuses = statuses;
   readonly filterStatuses = filterStatuses;
-  repairDate(value: string, calendarDatesOnly: boolean) {
-    const { local, offset } = kyivInput(value);
-    const [year, month, day] = local.slice(0, 10).split('-');
-    if (calendarDatesOnly) return `${day}.${month}.${year}`;
-    const time = local.slice(11, 16);
-    return `${day}.${month}.${year} ${time}${kyivOffsets(local.slice(0, 16)).length === 2 ? ` (UTC${offset})` : ''}`;
-  }
   readonly filterForm = this.fb.group({ search: ['', Validators.maxLength(100)], status: this.fb.control<StatusFilter>(''),
     from: [''], to: [''], sort: ['inspection'], direction: ['asc'], pageSize: [10] });
 

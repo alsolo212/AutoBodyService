@@ -14,7 +14,7 @@ for (const width of [320, 1440]) {
       if (url.pathname === '/api/health') return route.fulfill({ json: { status: 'Healthy' } });
       if (url.pathname === '/api/admin/repair-planning/order-1/reschedule-preview') {
         const selected = url.searchParams.get('start');
-        return route.fulfill({ json: { appointmentId: 'order-1', version, agreedStart: '2099-12-18', agreedFinish: '2099-12-20', durationDays: 2, alternativeStart: '2099-12-22', selectedStart: selected, selectedFinish: selected ? '2099-12-26' : null, fits: !!selected } });
+        return route.fulfill({ json: { appointmentId: 'order-1', version, agreedStart: '2099-12-18', agreedFinish: '2099-12-20', durationDays: 3, alternativeStart: '2099-12-22', selectedStart: selected, selectedFinish: selected ? '2099-12-26' : null, fits: !!selected } });
       }
       if (url.pathname === '/api/admin/repair-planning/order-1/reschedule' && req.method() === 'POST') {
         expect(req.postDataJSON()).toEqual({ version: 1, start: '2099-12-24', customerAgreed: true });
@@ -30,16 +30,16 @@ for (const width of [320, 1440]) {
       return route.fulfill({ json: [] });
     });
     await page.goto('/account/appointments/order-1');
-    await expect(page.locator('[aria-labelledby="customer-plan-heading"]')).toContainText('18 грудня 2099');
+    await expect(page.locator('[aria-labelledby="customer-plan-heading"]')).toContainText('18.12.2099');
     await page.goto('/admin/appointments');
     const card = page.locator('[data-card-id="order-1"]');
-    await expect(card).toContainText('Погоджено: 18.12.2099'); await expect(card).toContainText('22.12.2099');
+    await expect(card).toContainText('18.12.2099 — 20.12.2099'); await expect(card).toContainText('22.12.2099');
     await card.getByRole('link', { name: 'Тест Авто' }).click();
     await page.getByRole('tab', { name: 'Ручний зв’язок' }).click();
     await page.locator('#contact-reason').selectOption('RepairDateConflict');
     await page.getByRole('button', { name: 'Зв’язатися з клієнтом', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Зв’язатися з клієнтом' });
-    await expect(dialog).toContainText('Тривалість: 2'); await expect(dialog).toContainText('22.12.2099');
+    await expect(dialog).toContainText('Тривалість: 3'); await expect(dialog).toContainText('22.12.2099');
     await dialog.getByRole('link', { name: 'Обрати дату ремонту' }).click();
     await expect(page.locator('#repair-move-start')).toBeVisible();
     await page.getByRole('button', { name: 'Закрити', exact: true }).click();
@@ -57,7 +57,7 @@ for (const width of [320, 1440]) {
     expect(confirmations).toBe(1);
     await expect(page.locator('.date-conflict')).toHaveCount(0);
     await page.goto('/account/appointments/order-1');
-    await expect(page.locator('[aria-labelledby="customer-plan-heading"]')).toContainText('24 грудня 2099');
+    await expect(page.locator('[aria-labelledby="customer-plan-heading"]')).toContainText('24.12.2099');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

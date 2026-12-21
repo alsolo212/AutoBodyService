@@ -6,6 +6,7 @@ import { Observable, finalize } from 'rxjs';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
 import { PauseOffer, PlanningOrder, PlanningOverview, RepairPlanningApi } from '../repair-planning-api';
+import { calendarDate } from '../../../shared/time/kyiv-time';
 
 @Component({ selector: 'app-repair-offer', imports: [RouterLink, ConfirmDialog, ManualContactDialog], templateUrl: './repair-offer.html', styleUrl: './repair-offer.scss' })
 export class RepairOffer implements OnChanges {
@@ -14,6 +15,7 @@ export class RepairOffer implements OnChanges {
   private readonly destroyRef = inject(DestroyRef);
   private readonly confirmation = viewChild.required(ConfirmDialog);
   private readonly contact = viewChild.required(ManualContactDialog);
+  readonly calendarDate = calendarDate;
   readonly candidate = signal<PlanningOrder | null>(null);
   readonly loading = signal(false); readonly saving = signal(false); readonly error = signal(''); readonly notice = signal('');
   readonly expectedReturn = signal<string | null>(null);

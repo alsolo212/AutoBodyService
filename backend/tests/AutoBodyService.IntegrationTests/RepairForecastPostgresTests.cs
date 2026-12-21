@@ -248,6 +248,12 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
         var history = await db.RepairForecastChanges.AsNoTracking().SingleAsync(x => x.AppointmentId == id);
         Assert.Equal(Date(20), RepairCapacityStore.LocalDate(history.PreviousFinishUtc));
         Assert.Equal(Date(23), RepairCapacityStore.LocalDate(history.NewFinishUtc));
+        var queries = new AppointmentQueries(db, planning, scope.ServiceProvider.GetRequiredService<IInspectionCalendarService>(), clock);
+        var own = await queries.GetOwnAsync(id, actor, default);
+        var customerChange = Assert.Single(own!.ForecastHistory!);
+        Assert.Equal(Date(20), RepairCapacityStore.LocalDate(customerChange.PreviousFinishUtc));
+        Assert.Equal(Date(23), RepairCapacityStore.LocalDate(customerChange.NewFinishUtc));
+        Assert.Null(await queries.GetOwnAsync(id, "another-user", default));
     }
 
     [PostgresFact]

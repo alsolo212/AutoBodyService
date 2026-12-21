@@ -40,3 +40,9 @@ export function calendarDate(value: string): string {
   const [year, month, day] = value.split('-');
   return `${day}.${month}.${year}`;
 }
+
+/** Numeric Kyiv date, retaining time and ambiguous offset for recorded instants. */
+export function kyivNumeric(value: string, withTime = false): string {
+  const date = calendarDate(kyivDateKey(value));
+  return withTime ? `${date} ${kyivTime(value)}` : date;
+}

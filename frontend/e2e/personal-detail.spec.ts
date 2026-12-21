@@ -25,8 +25,8 @@ for (const width of [320, 1440]) {
     await expect(info).toContainText('1HGCM82633A123456');
     await expect(info).not.toContainText('Редагувати');
     const plan = page.locator('section[aria-labelledby="customer-plan-heading"]');
-    await expect(plan.locator('dt')).toHaveText(['Плановий початок', 'Орієнтовне завершення', 'Узгоджена вартість']);
-    await expect(plan).toContainText('3 січня 2099');
+    await expect(plan.locator('dt')).toHaveText(['Плановий початок', 'Орієнтовне завершення', 'Фактичний початок', 'Узгоджена вартість']);
+    await expect(plan).toContainText('03.01.2099');
     await expect(page.locator('section[aria-labelledby="customer-workers-heading"]')).toContainText('Маляр');
     const history = page.locator('section[aria-labelledby="customer-history-heading"]');
     await expect(history).toContainText('Очікує огляду → Заплановано');

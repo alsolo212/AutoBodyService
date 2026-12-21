@@ -3,8 +3,7 @@ import { Component, DestroyRef, ElementRef, Input, inject, output, signal, viewC
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { AdminAppointment, AdminAppointmentApi, ContactReason } from '../appointment-details/admin-appointment-api';
-import { calendarDate, kyivDate, kyivDateKey } from '../../../shared/time/kyiv-time';
-import { kyivWithOffset } from '../appointment-details/kyiv-date';
+import { calendarDate, kyivDateKey, kyivNumeric } from '../../../shared/time/kyiv-time';
 import { RouterLink } from '@angular/router';
 
 const labels: Record<ContactReason, string> = {
@@ -31,7 +30,7 @@ export class ManualContactDialog {
   readonly item = signal<AdminAppointment | null>(null); readonly error = signal(''); readonly copied = signal('');
   readonly reason = signal<ContactReason>('NewAppointment');
   readonly labels = labels;
-  readonly kyivDate = kyivDate;
+  readonly kyivDate = kyivNumeric;
   readonly calendarDate = calendarDate;
   duration(item: AdminAppointment) {
     if (!item.repairPlan) return null;
@@ -39,7 +38,7 @@ export class ManualContactDialog {
     return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1;
   }
   lastConflictContact(item: AdminAppointment) { return item.manualContacts.find(contact => contact.reason === 'RepairDateConflict'); }
-  readonly kyivWithOffset = kyivWithOffset;
+  readonly kyivWithOffset = (value: string) => kyivNumeric(value, true);
 
   open(id: string, reason: ContactReason, expected?: { customerName: string; make: string; model: string }, checkTaskStatus = false) {
     if (this.saving()) return;

@@ -35,7 +35,7 @@ describe('personal appointments pages', () => {
     c.select('cancelled'); http.expectOne('/api/appointments/my?category=cancelled').flush(null, { status: 500, statusText: 'Error' }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Не вдалося завантажити записи');
     c.select('cancelled'); http.expectOne('/api/appointments/my?category=cancelled').flush([{ ...summary, status: 'Cancelled', repairPlan: plan }]); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Скасовано'); expect(fixture.nativeElement.textContent).toContain('₴'); expect(fixture.nativeElement.textContent).toContain('Орієнтовна готовність');
+    expect(fixture.nativeElement.textContent).toContain('Скасовано'); expect(fixture.nativeElement.textContent).not.toContain('Орієнтовна готовність');
   });
   it('shows the information relevant to each order stage, without VIN', () => {
     const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
@@ -62,14 +62,14 @@ describe('personal appointments pages', () => {
     expect(cards[1].textContent).not.toContain('11:00');
     expect(cards[2].textContent).toContain('Орієнтовне відновлення');
     expect(cards[2].textContent).toContain('20.12.2026');
-    expect(cards[2].textContent).toContain('11:00');
-    expect(cards[3].textContent).toContain('Запланований огляд');
+    expect(cards[2].textContent).toContain('Дата невідома');
+    expect(cards[3].textContent).not.toContain('Запланований огляд');
     expect(cards[3].querySelector('.vehicle-plate')).toBeNull();
     expect(cards[4].textContent).not.toContain('Скасувати запис');
     expect(cards[5].textContent).toContain('У роботі');
     expect(cards[6].textContent).toContain('Очікує оплати');
     expect(cards[6].textContent).toContain('0,00 ₴');
-    expect(cards[7].textContent).toContain('Орієнтовна готовність');
+    expect(cards[7].textContent).not.toContain('Орієнтовна готовність');
     expect(cards[7].textContent).not.toContain('Запланований огляд');
     expect(cards[8].textContent).toContain('Час огляду');
     expect(cards[8].textContent).toContain('Дата огляду');
@@ -79,9 +79,37 @@ describe('personal appointments pages', () => {
     expect(cards[2].querySelector('.card-badges .pause-return')?.textContent).toContain('20.12.2026');
     for (const card of cards) {
       expect(card.querySelector('summary')).not.toBeNull();
-      expect(card.querySelector('a')?.textContent).toContain('Переглянути');
+      expect(card.querySelector('.actions__menu a')?.textContent).toContain('Переглянути');
+      expect(card.querySelector('.card-vehicle h2 a')?.getAttribute('href')).toBe(card.querySelector('.actions__menu a')?.getAttribute('href'));
       expect(card.textContent).not.toContain('*************4352');
     }
+  });
+  it('uses actual dates for work and readiness and never invents legacy facts', () => {
+    const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
+    http.expectOne('/api/health').flush({ status: 'Healthy' });
+    const changed = { ...plan, calendarDatesOnly: true, forecastFinishUtc: '2026-12-29T22:00:00Z', forecastCalendarDatesOnly: true };
+    http.expectOne('/api/appointments/my?category=active').flush([
+      { ...summary, id: 'working', status: 'InProgress', repairPlan: changed, actualRepairStartedOn: '2026-12-19' },
+      { ...summary, id: 'ready', status: 'AwaitingPayment', repairPlan: changed, actualRepairStartedOn: '2026-12-19', actualRepairFinishedOn: '2026-12-24', repairTerminated: true },
+      { ...summary, id: 'legacy', status: 'Completed', repairPlan: changed },
+      { ...summary, id: 'cancelled', status: 'Cancelled', repairPlan: changed },
+    ]); fixture.detectChanges();
+    const cards = Array.from(fixture.nativeElement.querySelectorAll('article.card')) as HTMLElement[];
+    expect(cards[0].textContent).toContain('19.12.2026'); expect(cards[0].textContent).toContain('30.12.2026');
+    expect(cards[1].textContent).toContain('24.12.2026'); expect(cards[1].textContent).not.toContain('30.12.2026'); expect(cards[1].textContent).toContain('Ремонт припинено');
+    expect(cards[2].textContent?.match(/Дата невідома/g)).toHaveLength(2); expect(cards[2].textContent).not.toContain('30.12.2026');
+    expect(cards[3].textContent).not.toContain('2026'); expect(cards[3].textContent).toContain('Узгоджена вартість');
+  });
+  it('shows customer-safe forecast and agreement history with numeric dates', () => {
+    const fixture = TestBed.createComponent(AppointmentDetail); fixture.detectChanges();
+    http.expectOne('/api/appointments/my').flush([]);
+    http.expectOne('/api/appointments/my/one').flush({ ...detail, status: 'InProgress', repairPlan: { ...plan, forecastFinishUtc: '2026-12-29T22:00:00Z', forecastCalendarDatesOnly: true },
+      forecastHistory: [{ previousFinishUtc: '2026-12-24T22:00:00Z', newFinishUtc: '2026-12-29T22:00:00Z', changedAtUtc: '2026-12-20T10:00:00Z', actorName: 'INTERNAL' }],
+      repairReschedules: [{ previousStartUtc: '2026-12-20T22:00:00Z', previousFinishUtc: '2026-12-24T22:00:00Z', previousCalendarDatesOnly: true, newStartUtc: '2026-12-21T22:00:00Z', newFinishUtc: '2026-12-25T22:00:00Z', newCalendarDatesOnly: true, changedAtUtc: '2026-12-20T10:00:00Z', actorName: 'INTERNAL' }] }); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[aria-labelledby="customer-plan-heading"]')?.textContent).toContain('30.12.2026');
+    expect(root.textContent).toContain('25.12.2026 → 30.12.2026'); expect(root.textContent).toContain('21.12.2026');
+    expect(root.textContent).not.toContain('INTERNAL'); expect(root.textContent).not.toContain('2026-12-');
   });
   it('shows agreement waiting without repair terms or self-cancellation', () => {
     const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
@@ -99,13 +127,13 @@ describe('personal appointments pages', () => {
     http.expectOne('/api/health').flush({ status: 'Healthy' });
     http.expectOne('/api/appointments/my?category=active').flush([{ ...summary, status: 'Paused', repairPlan: forecast, pauseExpectedReturn: '2026-12-20' }]); list.detectChanges();
     const listText = list.nativeElement.textContent as string;
-    expect(listText).toContain('22 грудня 2026'); expect(listText).toContain('20.12.2026'); expect(listText).not.toContain('16 грудня 2026');
+    expect(listText).toContain('22.12.2026'); expect(listText).toContain('20.12.2026'); expect(listText).not.toContain('16.12.2026');
     list.destroy();
     const details = TestBed.createComponent(AppointmentDetail); details.detectChanges();
     http.expectOne('/api/appointments/my').flush([]);
     http.expectOne('/api/appointments/my/one').flush({ ...detail, status: 'Paused', repairPlan: forecast, pauseExpectedReturn: '2026-12-20' }); details.detectChanges();
     const section = details.nativeElement.querySelector('[aria-labelledby="customer-plan-heading"]') as HTMLElement;
-    expect(section.textContent).toContain('22 грудня 2026'); expect(section.textContent).toContain('20.12.2026'); expect(section.textContent).not.toContain('16 грудня 2026');
+    expect(section.textContent).toContain('22.12.2026'); expect(section.textContent).toContain('20.12.2026'); expect(section.textContent).not.toContain('16.12.2026');
   });
   it('loads the current service phone on request and supports retry', () => {
     const fixture = TestBed.createComponent(AppointmentList); fixture.detectChanges();
@@ -217,8 +245,8 @@ describe('personal appointments pages', () => {
     http.expectOne('/api/appointments/my').flush([]);
     http.expectOne('/api/appointments/my/one').flush({ ...detail, repairPlan: { ...plan, calendarDatesOnly: true, plannedStartUtc: '2026-11-19T22:00:00Z', estimatedFinishUtc: '2026-11-29T22:00:00Z' } }); fixture.detectChanges();
     const section = fixture.nativeElement.querySelector('section:nth-of-type(2)');
-    expect(section.textContent).toContain('20 листопада 2026');
-    expect(section.textContent).toContain('30 листопада 2026');
+    expect(section.textContent).toContain('20.11.2026');
+    expect(section.textContent).toContain('30.11.2026');
     expect(section.textContent).not.toContain('00:00');
   });
   it('distinguishes missing, session and retriable errors and handles absent optional data', () => {

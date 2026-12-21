@@ -2,16 +2,18 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { switchMap } from 'rxjs';
 import { formatUah } from '../../shared/money/money';
-import { kyivDate, kyivTime } from '../../shared/time/kyiv-time';
+import { calendarDate, kyivNumeric } from '../../shared/time/kyiv-time';
 
 export type AppointmentStatus = 'AwaitingInspection' | 'Scheduled' | 'InProgress' | 'Paused' | 'AwaitingPayment' | 'Completed' | 'Cancelled';
 export type AppointmentCategory = 'all' | 'active' | 'completed' | 'cancelled';
 export interface RepairPlan { agreedPriceExact: string; currency: string; plannedStartUtc: string; estimatedFinishUtc: string; calendarDatesOnly?: boolean; forecastFinishUtc?: string | null; forecastCalendarDatesOnly?: boolean; }
-export interface AppointmentSummary { repairTerminated?: boolean; id: string; make: string; model: string; maskedVin: string | null; registrationNumber: string | null; inspectionStartUtc: string; status: AppointmentStatus; repairPlan: RepairPlan | null; pauseExpectedReturn: string | null; inspectionPerformed?: boolean; inspectionPerformedOn?: string | null; }
+export interface AppointmentSummary { actualRepairStartedOn?: string | null; actualRepairFinishedOn?: string | null; repairTerminated?: boolean; id: string; make: string; model: string; maskedVin: string | null; registrationNumber: string | null; inspectionStartUtc: string; status: AppointmentStatus; repairPlan: RepairPlan | null; pauseExpectedReturn: string | null; inspectionPerformed?: boolean; inspectionPerformedOn?: string | null; }
 export interface StatusHistory { fromStatus: AppointmentStatus | null; toStatus: AppointmentStatus; changedAtUtc: string; }
 export interface Participant { name: string; specialization: string; }
 export interface PriceChange { oldPriceExact: string; newPriceExact: string; reason: string; changedAtUtc: string; }
-export interface AppointmentDetails { actualRepairStartedOn?: string | null; actualRepairFinishedOn?: string | null; repairTerminated?: boolean; id: string; vin: string | null; registrationNumber: string | null; make: string; model: string; problemDescription: string; inspectionStartUtc: string; status: AppointmentStatus; history: StatusHistory[]; repairPlan: RepairPlan | null; participants: Participant[] | null; priceChanges?: PriceChange[]; inspectionPerformed?: boolean; inspectionPerformedOn?: string | null; pauseExpectedReturn?: string | null; }
+export interface CustomerForecastChange { previousFinishUtc: string; newFinishUtc: string; previousReturn: string | null; newReturn: string | null; changedAtUtc: string; }
+export interface CustomerRepairReschedule { previousStartUtc: string; previousFinishUtc: string; previousCalendarDatesOnly: boolean; newStartUtc: string; newFinishUtc: string; newCalendarDatesOnly: boolean; changedAtUtc: string; }
+export interface AppointmentDetails { forecastHistory?: CustomerForecastChange[]; repairReschedules?: CustomerRepairReschedule[]; actualRepairStartedOn?: string | null; actualRepairFinishedOn?: string | null; repairTerminated?: boolean; id: string; vin: string | null; registrationNumber: string | null; make: string; model: string; problemDescription: string; inspectionStartUtc: string; status: AppointmentStatus; history: StatusHistory[]; repairPlan: RepairPlan | null; participants: Participant[] | null; priceChanges?: PriceChange[]; inspectionPerformed?: boolean; inspectionPerformedOn?: string | null; pauseExpectedReturn?: string | null; }
 
 /** Facts are shown for repairs that started, including legacy dates that were never recorded. */
 type RepairFactsView = Pick<AppointmentDetails, 'status' | 'history' | 'actualRepairStartedOn' | 'actualRepairFinishedOn'>;
@@ -30,7 +32,16 @@ export function showActualRepairFinish(item: RepairFactsView): boolean {
 export function forecastFinish(plan: RepairPlan): string { return plan.forecastFinishUtc ?? plan.estimatedFinishUtc; }
 export function formatForecast(plan: RepairPlan): string {
   const value = forecastFinish(plan);
-  return (plan.forecastFinishUtc ? plan.forecastCalendarDatesOnly : plan.calendarDatesOnly) ? kyivDate(value) : kyivTime(value, true);
+  return kyivNumeric(value, !(plan.forecastFinishUtc ? plan.forecastCalendarDatesOnly : plan.calendarDatesOnly));
+}
+
+export function repairPeriod(item: { status: AppointmentStatus; repairPlan: RepairPlan | null; actualRepairStartedOn?: string | null; actualRepairFinishedOn?: string | null }): { start: string; finish: string } | null {
+  const plan = item.repairPlan;
+  if (!plan || item.status === 'Cancelled') return null;
+  const actualStart = item.actualRepairStartedOn ? calendarDate(item.actualRepairStartedOn) : 'Дата невідома';
+  if (item.status === 'AwaitingPayment' || item.status === 'Completed')
+    return { start: actualStart, finish: item.actualRepairFinishedOn ? calendarDate(item.actualRepairFinishedOn) : 'Дата невідома' };
+  return { start: item.status === 'InProgress' || item.status === 'Paused' ? actualStart : kyivNumeric(plan.plannedStartUtc, !plan.calendarDatesOnly), finish: formatForecast(plan) };
 }
 
 const labels: Record<AppointmentStatus, string> = { AwaitingInspection: 'Очікує огляду', Scheduled: 'Заплановано', InProgress: 'У роботі', Paused: 'Призупинено', AwaitingPayment: 'Очікує оплати', Completed: 'Завершено', Cancelled: 'Скасовано' };

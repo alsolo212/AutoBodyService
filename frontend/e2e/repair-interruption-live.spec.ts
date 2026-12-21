@@ -38,6 +38,23 @@ test('pause offers, refusal, concurrent acceptance and overdue return remain vis
   await page.locator('section[aria-labelledby="pause-heading"]').getByLabel('Автомобіль прибрано з робочого місця').check();
   await page.getByRole('button', { name: 'Підтвердити паузу' }).click();
   await expect(page.getByText('Призупинено', { exact: true }).first()).toBeVisible();
+  const consistency = await page.evaluate(async id => {
+    const admin = await (await fetch(`/api/appointments/${id}`)).json();
+    const owner = await (await fetch(`/api/appointments/my/${id}`)).json();
+    return { adminForecast: admin.repairPlan.forecastFinishUtc, ownerForecast: owner.repairPlan.forecastFinishUtc,
+      adminStart: admin.actualRepairStartedOn, ownerStart: owner.actualRepairStartedOn,
+      history: owner.forecastHistory, adminHistory: admin.forecastHistory };
+  }, setup.ids[0]);
+  expect(consistency.ownerForecast).toBe(consistency.adminForecast); expect(consistency.ownerStart).toBe(consistency.adminStart);
+  expect(consistency.history.length).toBeGreaterThan(0);
+  expect(consistency.history[0].newFinishUtc).toBe(consistency.adminHistory[0].newFinishUtc);
+  expect(consistency.history[0]).not.toHaveProperty('actorName');
+  const expectedForecast = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(consistency.ownerForecast));
+  await page.goto(`/account/appointments/${setup.ids[0]}`);
+  await expect(page.locator('[aria-labelledby="customer-plan-heading"]')).toContainText(expectedForecast);
+  await expect(page.getByText('Історія прогнозу готовності')).toBeVisible();
+  await page.goto(`/admin/appointments/${setup.ids[0]}`);
+  await expect(page.locator('[aria-labelledby="plan-heading"]')).toContainText(expectedForecast);
   const offer = page.locator('app-repair-offer');
   await expect(offer).toContainText('Перший');
   await expect(offer).not.toContainText('Довгий');

@@ -3,6 +3,7 @@
 .list-heading h2, .card h2 { margin: 0; font-size: 1.2rem; }
 .card-heading { align-items: flex-start; }
 .card-vehicle { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; min-width: 0; padding-top: .4rem; }
+.card-heading h2 a { text-decoration: underline; text-underline-offset: .15em; }
 .card-heading h2 { min-width: 0; overflow-wrap: anywhere; }
 .card-heading app-cancel-appointment { flex: 0 1 auto; min-width: 2.75rem; max-width: min(15rem, 60%); text-align: right; }
 .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }

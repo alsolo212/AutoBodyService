@@ -9,10 +9,10 @@ import { Observable, Subject, catchError, debounceTime, finalize, of, switchMap,
 import { AppointmentStatus, forecastFinish, formatForecast, price, showActualRepairFinish, showActualRepairStart, statusLabel } from '../../appointments/appointments-api';
 import { AdminAppointment, AdminAppointmentApi, ContactReason, TransitionChange } from './admin-appointment-api';
 import { decimalLiteral } from '../../../shared/money/money';
-import { kyivInput, kyivLocalToUtc, kyivOffsets, kyivWithOffset } from './kyiv-date';
+import { kyivInput, kyivLocalToUtc, kyivOffsets } from './kyiv-date';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { RepairCapacityApi, RepairPreview } from '../repair-capacity-api';
-import { addCalendarDays, calendarDate, kyivDate, kyivDateKey } from '../../../shared/time/kyiv-time';
+import { addCalendarDays, calendarDate, kyivDateKey, kyivNumeric } from '../../../shared/time/kyiv-time';
 import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
 import { RepairOffer } from '../repair-offer/repair-offer';
 import { DelayPreview, RepairPlanningApi, ReschedulePreview } from '../repair-planning-api';
@@ -135,8 +135,8 @@ export class AppointmentDetailsAdmin {
       default: return null;
     }
   });
-  readonly format = kyivWithOffset;
-  readonly kyivDate = kyivDate;
+  readonly format = (value: string) => kyivNumeric(value, true);
+  readonly kyivDate = kyivNumeric;
   readonly showActualRepairStart = showActualRepairStart;
   readonly showActualRepairFinish = showActualRepairFinish;
   readonly forecastFinish = forecastFinish;

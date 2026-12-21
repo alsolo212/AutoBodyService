@@ -117,6 +117,10 @@ public sealed class RepairConflictPostgresTests(PostgresIdentityFixture fixture)
             var winnerAfter = await queries.GetOwnAsync(winner.Id, winner.Owner, default);
             var loserAfter = await queries.GetOwnAsync(loser.Id, loser.Owner, default);
             Assert.Equal(Day(9), RepairCapacityStore.LocalDate(winnerAfter!.RepairPlan!.PlannedStartUtc));
+            var customerChange = Assert.Single(winnerAfter.RepairReschedules!);
+            Assert.Equal(winner.Id == first.Id ? Day(5) : Day(7), RepairCapacityStore.LocalDate(customerChange.PreviousStartUtc));
+            Assert.Equal(Day(9), RepairCapacityStore.LocalDate(customerChange.NewStartUtc));
+            Assert.Null(await queries.GetOwnAsync(winner.Id, loser.Owner, default));
             Assert.Equal(loser.Id == first.Id ? Day(5) : Day(7), RepairCapacityStore.LocalDate(loserAfter!.RepairPlan!.PlannedStartUtc));
             var history = await db.RepairRescheduleEvents.AsNoTracking().SingleAsync(e => e.AppointmentId == winner.Id);
             Assert.Equal(winner.Id == first.Id ? Day(5) : Day(7), RepairCapacityStore.LocalDate(history.PreviousStartUtc));

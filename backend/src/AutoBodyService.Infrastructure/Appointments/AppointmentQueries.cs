@@ -39,8 +39,15 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
         if (row is null) return null;
         var participants = await ParticipantsAsync(id, cancellationToken);
         var prices = await PricesAsync(id, cancellationToken);
+        var forecasts = await db.RepairForecastChanges.AsNoTracking().Where(c => c.AppointmentId == id)
+            .OrderByDescending(c => c.ChangedAtUtc).ThenByDescending(c => c.Id)
+            .Select(c => new CustomerForecastChange(c.PreviousFinishUtc, c.NewFinishUtc, c.PreviousReturn, c.NewReturn, c.ChangedAtUtc)).ToListAsync(cancellationToken);
+        var reschedules = await db.RepairRescheduleEvents.AsNoTracking().Where(c => c.AppointmentId == id)
+            .OrderByDescending(c => c.ChangedAtUtc).ThenByDescending(c => c.Id)
+            .Select(c => new CustomerRepairReschedule(c.PreviousStartUtc, c.PreviousFinishUtc, c.PreviousCalendarDatesOnly,
+                c.NewStartUtc, c.NewFinishUtc, c.NewCalendarDatesOnly, c.ChangedAtUtc)).ToListAsync(cancellationToken);
         return new CustomerAppointmentDetails(row.Id, row.Vin, row.Make, row.Model, row.ProblemDescription,
-            row.InspectionStartUtc, row.Status, row.History, row.Plan, participants, prices, row.RegistrationNumber, row.InspectionPerformed, row.InspectionPerformedOn, row.PauseExpectedReturn, row.RepairTerminated, row.ActualRepairStartedOn, row.ActualRepairFinishedOn);
+            row.InspectionStartUtc, row.Status, row.History, row.Plan, participants, prices, row.RegistrationNumber, row.InspectionPerformed, row.InspectionPerformedOn, row.PauseExpectedReturn, row.RepairTerminated, row.ActualRepairStartedOn, row.ActualRepairFinishedOn, forecasts, reschedules);
     }
 
     public async Task<AdminAppointmentDetails?> GetForAdminAsync(Guid id, CancellationToken cancellationToken)

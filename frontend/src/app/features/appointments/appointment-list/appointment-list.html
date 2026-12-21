@@ -19,7 +19,7 @@
         <article class="profile-panel card">
           <div class="card-heading">
             <div class="card-vehicle">
-              <h2>{{ item.make }} {{ item.model }}</h2>
+              <h2><a [routerLink]="['/account/appointments', item.id]">{{ item.make }} {{ item.model }}</a></h2>
               @if (item.registrationNumber) { <span class="vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + item.registrationNumber"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span> }
             </div>
             <app-cancel-appointment [id]="item.id" [status]="item.status" [inspectionStartUtc]="item.inspectionStartUtc" [inspectionPerformed]="!!item.inspectionPerformed" [isOwn]="true" [vehicle]="item.make + ' ' + item.model" [showView]="true" (cancelled)="onCancelled()" (contactRequested)="openContact($event)" />
@@ -34,12 +34,13 @@
             @if (item.status === 'AwaitingInspection' && !item.inspectionPerformed) {
               <div><dt>Час огляду</dt><dd>{{ kyivTime(item.inspectionStartUtc) }}</dd></div>
               <div><dt>Дата огляду</dt><dd>{{ date(item.inspectionStartUtc) }}</dd></div>
-            } @else if (item.status === 'Cancelled' && !item.repairPlan) {
-              <div><dt>Запланований огляд</dt><dd>{{ date(item.inspectionStartUtc, true) }}</dd></div>
             }
             @if (!(item.status === 'AwaitingInspection' && item.inspectionPerformed) && item.repairPlan; as plan) {
               <div><dt>Узгоджена вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
-              <div><dt>Початок ремонту</dt><dd>{{ date(plan.plannedStartUtc, !plan.calendarDatesOnly) }}</dd></div><div><dt>Орієнтовна готовність</dt><dd>{{ formatForecast(plan) }}</dd></div>
+              @if (repairPeriod(item); as period) {
+                <div><dt>{{ item.status === 'Scheduled' || item.status === 'AwaitingInspection' ? 'Погоджений початок' : 'Фактичний початок' }}</dt><dd>{{ period.start }}</dd></div>
+                <div><dt>{{ item.status === 'AwaitingPayment' || item.status === 'Completed' ? 'Фактичне завершення' : 'Орієнтовна готовність' }}</dt><dd>{{ period.finish }}</dd></div>
+              }
             }
           </dl>
         </article>

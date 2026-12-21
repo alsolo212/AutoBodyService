@@ -39,11 +39,14 @@ public sealed record PriceChangeDetails(decimal OldPrice, decimal NewPrice, stri
     public string OldPriceExact => OldPrice.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public string NewPriceExact => NewPrice.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
+public sealed record CustomerForecastChange(DateTimeOffset PreviousFinishUtc, DateTimeOffset NewFinishUtc, DateOnly? PreviousReturn, DateOnly? NewReturn, DateTimeOffset ChangedAtUtc);
+public sealed record CustomerRepairReschedule(DateTimeOffset PreviousStartUtc, DateTimeOffset PreviousFinishUtc, bool PreviousCalendarDatesOnly,
+    DateTimeOffset NewStartUtc, DateTimeOffset NewFinishUtc, bool NewCalendarDatesOnly, DateTimeOffset ChangedAtUtc);
 /// <summary>Owner-visible details, including the workers who participated.</summary>
 public sealed record CustomerAppointmentDetails(Guid Id, string? Vin, string Make, string Model, string ProblemDescription,
     DateTimeOffset InspectionStartUtc, AppointmentStatus Status, IReadOnlyList<CustomerStatusHistory> History,
     AgreedRepairDetails? RepairPlan, IReadOnlyList<AppointmentParticipant> Participants, IReadOnlyList<PriceChangeDetails>? PriceChanges = null,
-    string? RegistrationNumber = null, bool InspectionPerformed = false, DateOnly? InspectionPerformedOn = null, DateOnly? PauseExpectedReturn = null, bool RepairTerminated = false, DateOnly? ActualRepairStartedOn = null, DateOnly? ActualRepairFinishedOn = null);
+    string? RegistrationNumber = null, bool InspectionPerformed = false, DateOnly? InspectionPerformedOn = null, DateOnly? PauseExpectedReturn = null, bool RepairTerminated = false, DateOnly? ActualRepairStartedOn = null, DateOnly? ActualRepairFinishedOn = null, IReadOnlyList<CustomerForecastChange>? ForecastHistory = null, IReadOnlyList<CustomerRepairReschedule>? RepairReschedules = null);
 /// <summary>Administrative details of an appointment and its customer.</summary>
 public sealed record AdminAppointmentDetails(Guid Id, string? Vin, string Make, string Model, string ProblemDescription,
     DateTimeOffset InspectionStartUtc, AppointmentStatus Status, string CustomerName, string CustomerPhone,

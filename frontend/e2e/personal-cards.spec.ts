@@ -32,7 +32,8 @@ for (const width of [320, 1440]) {
     await expect(cards.nth(0).locator('dt')).toHaveText(['Час огляду', 'Дата огляду']);
     await expect(cards.nth(1)).not.toContainText('Час огляду');
     await expect(cards.nth(2)).toContainText('15.01.2099');
-    await expect(cards.nth(3)).toContainText('Запланований огляд');
+    await expect(cards.nth(3)).not.toContainText('Запланований огляд');
+    await expect(cards.first().getByRole('heading').getByRole('link')).toHaveAttribute('href', '/account/appointments/one');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     for (const card of await cards.all()) {
       expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
