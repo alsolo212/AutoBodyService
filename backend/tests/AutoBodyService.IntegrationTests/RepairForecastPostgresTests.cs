@@ -52,6 +52,42 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
     }
 
     [PostgresFact]
+    public async Task HeldPauseIsNotDisplacedButReleasedPauseReportsItsConflictingDate()
+    {
+        var clock = new FakeTimeProvider(December18);
+        var held = await CreateAsync(Date(22));
+        var released = await CreateAsync(Date(22));
+        var active = await CreateAsync(Date(22));
+        var heldVersion = await VersionAsync(held.Id);
+        var releasedVersion = await VersionAsync(released.Id);
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(held.Id, heldVersion, held.Actor, new("Parts", 2, false, ExpectedReturn: Date(20)), default), clock));
+        Assert.Equal(AdminAppointmentResult.Success, await RunAsync(c => c.PauseAsync(released.Id, releasedVersion, released.Actor, new("Parts", 2, true, ExpectedReturn: Date(20)), default), clock));
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var settings = await db.RepairCapacity.SingleAsync(); var previous = settings.Workplaces;
+        settings.Workplaces = 1; await db.SaveChangesAsync();
+        try
+        {
+            var planning = new RepairPlanning(db, scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>(), clock);
+            var overview = await planning.OverviewAsync(default);
+            Assert.DoesNotContain(overview.Conflicts, order => order.Id == held.Id);
+            Assert.Equal(Date(20), Assert.Single(overview.Conflicts, order => order.Id == released.Id).ConflictDate);
+            var queries = new AppointmentQueries(db, planning, scope.ServiceProvider.GetRequiredService<IInspectionCalendarService>(), clock);
+            var detail = await queries.GetForAdminAsync(released.Id, default);
+            Assert.True(detail!.DateConflict);
+            Assert.Equal(Date(20), detail.ConflictDate);
+        }
+        finally
+        {
+            var testIds = new[] { held.Id, released.Id, active.Id };
+            var pauses = await db.RepairPauses.Where(p => testIds.Contains(p.AppointmentId) && p.EndedAtUtc == null).ToListAsync();
+            foreach (var pause in pauses) pause.End(pause.ActorId, December18);
+            settings.Workplaces = previous; await db.SaveChangesAsync();
+            await db.Appointments.Where(a => testIds.Contains(a.Id)).ExecuteUpdateAsync(update => update.SetProperty(a => a.Status, AppointmentStatus.AwaitingPayment));
+        }
+    }
+
+    [PostgresFact]
     public async Task ConcurrentScheduledPausesAllowOnlyOneVersionToWin()
     {
         var clock = new FakeTimeProvider(December18);

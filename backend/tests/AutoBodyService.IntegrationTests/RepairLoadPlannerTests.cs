@@ -54,4 +54,26 @@ public sealed class RepairLoadPlannerTests
         Assert.Contains(returning.Id, conflicts); Assert.DoesNotContain(temporary.Id, conflicts);
         Assert.Empty(RepairLoadPlanner.Conflicts([temporary, returning], 2));
     }
+
+    [Fact]
+    public void PausedRepairHoldingAPlaceIsNotDisplacedByAdditionalActualOrders()
+    {
+        var held = Load(1, AppointmentStatus.Paused, 0, 8) with { WorkplaceHeld = true };
+        var active = Enumerable.Range(2, 3).Select(id => Load(id, AppointmentStatus.InProgress, 0, 8)).ToArray();
+        var scheduled = Load(5, AppointmentStatus.Scheduled, 2, 4);
+        var conflicts = RepairLoadPlanner.ConflictDates([held, .. active, scheduled], 3);
+        Assert.DoesNotContain(held.Id, conflicts.Keys);
+        Assert.Equal(Start.AddDays(2), conflicts[scheduled.Id]);
+    }
+
+    [Fact]
+    public void ReleasedPauseReportsFirstDateThatCannotFit()
+    {
+        var first = Load(1, AppointmentStatus.InProgress, 0, 12);
+        var second = Load(2, AppointmentStatus.InProgress, 12, 15);
+        var returning = Load(3, AppointmentStatus.Paused, 10, 15);
+        var conflicts = RepairLoadPlanner.ConflictDates([first, second, returning], 2);
+        Assert.Equal(Start.AddDays(12), conflicts[returning.Id]);
+        Assert.Empty(RepairLoadPlanner.Conflicts([first, returning], 2));
+    }
 }

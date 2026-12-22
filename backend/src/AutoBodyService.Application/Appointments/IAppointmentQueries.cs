@@ -55,7 +55,7 @@ public sealed record AdminAppointmentDetails(Guid Id, string? Vin, string Make, 
     AdminPauseDetails? ActivePause = null, bool DateConflict = false, DateOnly? AlternativeStart = null, IReadOnlyList<AdminPauseHistory>? PauseHistory = null,
     IReadOnlyList<AdminPaymentConfirmation>? PaymentHistory = null, IReadOnlyList<PriceChangeDetails>? PriceChanges = null, string? RegistrationNumber = null, bool IsGuest = false,
     bool InspectionPerformed = false, DateOnly? InspectionPerformedOn = null, DateTimeOffset? InspectionRecordedAtUtc = null, string? InspectionRecordedByName = null,
-    bool NeedsReschedule = false, IReadOnlyList<AdminInspectionReschedule>? InspectionReschedules = null, bool IsOverdue = false, int? SuggestedRemainingWorkDays = null, IReadOnlyList<ForecastChangeDetails>? ForecastHistory = null, IReadOnlyList<RepairRescheduleDetails>? RepairReschedules = null, bool RepairTerminated = false, DateOnly? ActualRepairStartedOn = null, DateOnly? ActualRepairFinishedOn = null);
+    bool NeedsReschedule = false, IReadOnlyList<AdminInspectionReschedule>? InspectionReschedules = null, bool IsOverdue = false, int? SuggestedRemainingWorkDays = null, IReadOnlyList<ForecastChangeDetails>? ForecastHistory = null, IReadOnlyList<RepairRescheduleDetails>? RepairReschedules = null, bool RepairTerminated = false, DateOnly? ActualRepairStartedOn = null, DateOnly? ActualRepairFinishedOn = null, DateOnly? ConflictDate = null);
 
 public interface IAppointmentQueries
 {

@@ -16,8 +16,9 @@ const card = (status: AppointmentStatus, id: string = status): AdminBoardCard =>
 describe('administrative board', () => {
   let http: HttpTestingController;
   beforeEach(() => { TestBed.configureTestingModule({ imports: [AppointmentsBoard], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] }); http = TestBed.inject(HttpTestingController); });
-  afterEach(() => { http.verify(); vi.restoreAllMocks(); });
+  afterEach(() => { for (const request of http.match(r => r.url === '/api/admin/repair-capacity')) request.flush({ workplaces: 3, inProgress: 0, days: [] }); http.verify(); vi.restoreAllMocks(); });
   function flushPages(cards: AdminBoardCard[] = [], total = 0) {
+    for (const request of http.match(r => r.url === '/api/admin/repair-capacity')) request.flush({ workplaces: 3, inProgress: 0, days: [] });
     const requests = http.match(r => r.url === '/api/admin/appointments');
     expect(requests.length).toBeGreaterThan(0);
     for (const request of requests) {
@@ -81,6 +82,55 @@ describe('administrative board', () => {
     expect(menu('AwaitingPayment')).toContain('Виправити етап');
     expect(menu('Completed').trim()).toBe('Перегляд');
     expect(fixture.nativeElement.querySelector('[data-card-id="InProgress"]').textContent).toContain('Понад ліміт місць');
+  });
+
+  it('shows the column count including paused orders over physical capacity', () => {
+    const fixture = create([card('InProgress'), card('Paused')]);
+    const badge = fixture.nativeElement.querySelector('#column-InProgress + span') as HTMLElement;
+    expect(badge.textContent).toContain('2 / 3');
+    expect(badge.getAttribute('aria-label')).toContain('Замовлень у колонці: 2');
+  });
+
+  it('does not invent capacity when it is unset or unavailable', () => {
+    const fixture = create([card('Paused')]);
+    const badge = () => fixture.nativeElement.querySelector('#column-InProgress + span') as HTMLElement;
+    fixture.componentInstance.reload();
+    http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: null, inProgress: 0, days: [] });
+    flushPages([card('Paused')]); fixture.detectChanges();
+    expect(badge().textContent).toContain('1 / —');
+    expect(badge().getAttribute('aria-label')).toContain('не налаштовано');
+    fixture.componentInstance.reload();
+    http.expectOne(r => r.url === '/api/admin/repair-capacity').flush(null, { status: 500, statusText: 'Error' });
+    flushPages([card('Paused')]); fixture.detectChanges();
+    expect(badge().textContent).toContain('1 / —');
+    expect(badge().getAttribute('aria-label')).toContain('Не вдалося завантажити');
+  });
+
+  it('keeps the current cards visible and disables actions while reloading', () => {
+    const fixture = create([card('InProgress')]);
+    fixture.componentInstance.reload(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-card-id="InProgress"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-status="InProgress"]').hasAttribute('inert')).toBe(true);
+    flushPages([card('InProgress')]); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-status="InProgress"]').hasAttribute('inert')).toBe(false);
+  });
+
+  it('keeps stale cards disabled after refresh failure until a successful retry', () => {
+    const fixture = create([card('InProgress')]);
+    fixture.componentInstance.reload();
+    const requests = http.match(r => r.url === '/api/admin/appointments');
+    requests[0].flush(null, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-card-id="InProgress"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-status="InProgress"]').hasAttribute('inert')).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('дані можуть бути неактуальними');
+    fixture.componentInstance.reload(); flushPages([card('InProgress')]); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-status="InProgress"]').hasAttribute('inert')).toBe(false);
+  });
+
+  it('explains a paused order conflict on the actual date with a shortage', () => {
+    const fixture = create([{ ...card('Paused'), dateConflict: true, conflictDate: '2026-12-27' }]);
+    expect(fixture.nativeElement.querySelector('[data-card-id="Paused"]').textContent).toContain('Нестача місць: 27.12.2026');
   });
 
   it('uses the appropriate interval for each status and hides cancelled terms', () => {

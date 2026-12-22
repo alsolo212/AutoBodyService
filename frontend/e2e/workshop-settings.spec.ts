@@ -28,6 +28,25 @@ async function setup(page: Page) {
   });
 }
 
+test('workplace fields align with balanced hints and stack on a phone', async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/admin/prices?tab=workplaces');
+  const first = page.locator('#workplaces'); const second = page.locator('#additional-orders');
+  await expect(first).toBeVisible();
+  const a = (await first.boundingBox())!; const b = (await second.boundingBox())!;
+  expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+  expect(Math.abs(a.height - b.height)).toBeLessThan(1);
+  await expect(page.locator('#workplaces-hint')).toContainText('звичайного завантаження');
+  await expect(page.locator('#additional-orders-hint')).toContainText('понад звичайну');
+  const save = (await page.getByRole('button', { name: 'Зберегти налаштування' }).boundingBox())!;
+  expect(save.y).toBeGreaterThan(b.y + b.height);
+  await page.setViewportSize({ width: 320, height: 800 });
+  const mobileA = (await first.boundingBox())!; const mobileB = (await second.boundingBox())!;
+  expect(mobileB.y).toBeGreaterThan(mobileA.y + mobileA.height);
+  expect(mobileB.x + mobileB.width).toBeLessThanOrEqual(320);
+});
+
 test('desktop menu follows page order and select supports keyboard selection', async ({ page }) => {
   await setup(page); await page.goto('/');
   const links = page.getByRole('navigation', { name: 'Основна навігація' }).getByRole('link');

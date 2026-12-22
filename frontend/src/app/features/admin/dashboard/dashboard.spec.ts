@@ -191,11 +191,9 @@ describe('Dashboard', () => {
   it('shows unconfigured capacity and reports overcapacity without negative free places', () => {
     const fixture = create(); const component = fixture.componentInstance;
     component.loadCapacity(); http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: null, inProgress: 2, days: [] }); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.capacity-card').textContent).toContain('Кількість місць не налаштовано');
-    expect(fixture.nativeElement.querySelector('.capacity-card').textContent).toContain('Фактично зайнято: 2');
+    expect(fixture.nativeElement.querySelector('.capacity-card').textContent).toContain('2 / — · Не налаштовано');
     component.loadCapacity(); http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: 1, inProgress: 3, days: [] }); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.capacity-card [role="alert"]').textContent).toContain('зайнято 3 із 1');
-    expect(fixture.nativeElement.querySelector('.capacity-card').textContent).toContain('Вільних місць: 0');
+    expect(fixture.nativeElement.querySelector('.capacity-card [role="alert"]').textContent).toContain('3 / 1 · Перевищено');
   });
   it('reports capacity errors independently of the overview and retries', () => {
     const fixture = create(); const component = fixture.componentInstance;

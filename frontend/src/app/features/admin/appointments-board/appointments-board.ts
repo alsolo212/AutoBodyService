@@ -12,6 +12,7 @@ import { AdminAppointmentApi, AdminBoardCard, AdminBoardFilter, AdminBoardPage }
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { calendarDate, kyivNumeric } from '../../../shared/time/kyiv-time';
 import { BoardSnapshot, BoardState, StatusFilter } from './board-state';
+import { RepairCapacityApi } from '../repair-capacity-api';
 
 interface Column { status: AppointmentStatus; page: number; total: number; items: AdminBoardCard[]; filtered: boolean; }
 const statuses: AppointmentStatus[] = ['AwaitingInspection', 'Scheduled', 'InProgress', 'AwaitingPayment', 'Completed', 'Cancelled'];
@@ -29,6 +30,7 @@ const emptyColumns = (): Column[] => statuses.map(status => ({ status, page: 1, 
   templateUrl: './appointments-board.html', styleUrl: './appointments-board.scss' })
 export class AppointmentsBoard {
   private readonly api = inject(AdminAppointmentApi);
+  private readonly capacityApi = inject(RepairCapacityApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly boardState = inject(BoardState);
@@ -40,12 +42,16 @@ export class AppointmentsBoard {
   private readonly inspectionDialog = viewChild.required<ElementRef<HTMLDialogElement>>('inspectionDialog');
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly reloads = new Subject<void>();
+  private capacityRequest = 0;
   private filter: AdminBoardFilter = { search: '', from: '', to: '', sort: 'inspection', direction: 'asc', pageSize: 10 };
   private selectedStatus: StatusFilter = '';
   private pendingScroll: Pick<BoardSnapshot, 'scrollY' | 'scrollLeft'> | null = null;
   private pendingStatus: AppointmentStatus | null = null;
   readonly columns = signal<Column[]>(emptyColumns());
   readonly loading = signal(true);
+  readonly hasLoaded = signal(false);
+  readonly workplaces = signal<number | null>(null);
+  readonly capacityState = signal<'loading' | 'ready' | 'error'>('loading');
   readonly saving = signal(false);
   readonly filtersExpanded = signal(false);
   readonly error = signal('');
@@ -103,17 +109,21 @@ export class AppointmentsBoard {
         }), finalize(() => this.loading.set(false)),
       );
     }), takeUntilDestroyed(this.destroyRef)).subscribe(result => {
-      if (!result) { this.columns.set(emptyColumns()); return; }
+      if (!result) return;
+      const outOfRange = result.some(({ page }) => page && page.page > Math.max(1, Math.ceil(page.total / this.filter.pageSize)));
+      if (outOfRange) {
+        this.columns.update(columns => columns.map(column => {
+          const page = result.find(x => x.status === column.status)!.page;
+          return page ? { ...column, page: Math.min(page.page, Math.max(1, Math.ceil(page.total / this.filter.pageSize))) } : column;
+        }));
+        this.reload(); return;
+      }
       this.columns.update(columns => columns.map(column => {
         const page = result.find(x => x.status === column.status)!.page;
         return page ? { ...column, page: page.page, total: page.total, items: page.items, filtered: false }
           : { ...column, page: 1, total: 0, items: [], filtered: true };
       }));
-      const outOfRange = this.columns().some(column => !column.filtered && column.page > this.maxPage(column));
-      if (outOfRange) {
-        this.columns.update(columns => columns.map(column => ({ ...column, page: Math.min(column.page, this.maxPage(column)) })));
-        this.reload(); return;
-      }
+      this.hasLoaded.set(true);
       this.restoreScroll();
       this.showRequestedStatus();
     });
@@ -149,7 +159,7 @@ export class AppointmentsBoard {
   previous(status: AppointmentStatus): AppointmentStatus | null { return predecessor[status] ?? null; }
   canCancel(status: AppointmentStatus) { return status === 'AwaitingInspection' || status === 'Scheduled' || status === 'InProgress' || status === 'Paused'; }
   readonly canEnter = (drag: CdkDrag<AdminBoardCard>, drop: CdkDropList<Column>) =>
-    !this.loading() && !this.saving() && (this.next(drag.data.status) === drop.data.status || this.previous(drag.data.status) === drop.data.status);
+    !this.loading() && !this.saving() && !this.error() && (this.next(drag.data.status) === drop.data.status || this.previous(drag.data.status) === drop.data.status);
   dropped(event: CdkDragDrop<Column, Column, AdminBoardCard>) {
     if (!event.isPointerOverContainer || !this.canEnter(event.item, event.container)) return;
     if (event.previousContainer === event.container && event.item.data.status !== 'Paused') return;
@@ -184,7 +194,7 @@ export class AppointmentsBoard {
     ).subscribe({
       next: () => {
         this.saving.set(false); this.rollbackDialog().nativeElement.close(); this.pendingRollback.set(null);
-        this.success.set('Етап замовлення повернуто.'); this.resetPages(); this.reload();
+        this.success.set('Етап замовлення повернуто.'); this.reload();
       },
       error: (error: unknown) => {
         this.rollbackError.set(error instanceof HttpErrorResponse && error.status === 409
@@ -247,7 +257,7 @@ export class AppointmentsBoard {
     this.api.transition(card.id, { version: card.version, target }).pipe(
       finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
-      next: () => { this.success.set('Статус оновлено.'); this.resetPages(); this.reload(); },
+      next: () => { this.success.set('Статус оновлено.'); this.reload(); },
       error: (error: unknown) => {
         this.actionMessage.set(error instanceof HttpErrorResponse && error.status === 409
           ? 'Замовлення або зайнятість місць змінилися, або досягнуто дозволеного ліміту. Дошку оновлено; перевірте стан перед наступною дією.'
@@ -255,7 +265,7 @@ export class AppointmentsBoard {
           : error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.'
           : error instanceof HttpErrorResponse && error.status === 404 ? 'Замовлення не знайдено. Дошку оновлено.'
           : 'Не вдалося змінити статус. Перевірте стан замовлення та спробуйте ще раз.');
-        this.resetPages(); this.reload();
+        this.reload();
       },
     });
   }
@@ -267,7 +277,22 @@ export class AppointmentsBoard {
     if (card.status !== 'AwaitingInspection' || card.inspectionPerformed || this.loading() || this.saving()) return;
     void this.router.navigate(['/admin/appointments', card.id], { queryParams: { action: 'reschedule', version: card.version } });
   }
-  reload() { this.reloads.next(); }
+  reload() {
+    const request = ++this.capacityRequest;
+    this.capacityState.set('loading');
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    this.capacityApi.overview(today).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: result => { if (request === this.capacityRequest) { this.workplaces.set(result.workplaces); this.capacityState.set('ready'); } },
+      error: () => { if (request === this.capacityRequest) { this.workplaces.set(null); this.capacityState.set('error'); } },
+    });
+    this.reloads.next();
+  }
+  capacityLabel(total: number): string {
+    const count = `Замовлень у колонці: ${total}. `;
+    if (this.capacityState() === 'loading') return count + 'Кількість робочих місць завантажується.';
+    if (this.capacityState() === 'error') return count + 'Не вдалося завантажити кількість робочих місць.';
+    return count + (this.workplaces() === null ? 'Кількість робочих місць не налаштовано.' : `Робочих місць: ${this.workplaces()}.`);
+  }
   private rememberBoard(detailsPath: string): void {
     const viewport = this.document.defaultView;
     this.boardState.save({ filter: { ...this.filter }, status: this.selectedStatus, draft: this.filterForm.getRawValue(),

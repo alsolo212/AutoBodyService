@@ -64,6 +64,41 @@ test('order card has compact customer spacing and a dismissible view menu', asyn
   await expect(page).toHaveURL(new RegExp(`/admin/appointments/${id}$`));
 });
 
+test('updating an order keeps the board and scroll position during a delayed refresh', async ({ page }) => {
+  await setup(page);
+  let moved = false;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/admin/appointments**', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/transition')) { moved = true; return route.fulfill({ status: 204 }); }
+    if (moved) await gate;
+    const status = url.searchParams.get('status');
+    const cards = Array.from({ length: 8 }, (_, i) => ({ id: `order-${i}`, customerName: 'Клієнт', vin: null,
+      registrationNumber: 'TEST-42', make: 'Тест', model: `Авто ${i}`, inspectionStartUtc: '2026-12-01T10:00:00Z',
+      inspectionStartLocal: '2026-12-01T12:00:00+02:00', status: moved && i === 2 ? 'AwaitingPayment' : 'InProgress', repairPlan: null, version: 4 }));
+    const items = cards.filter(card => card.status === status);
+    return route.fulfill({ json: { items, total: items.length, page: 1, pageSize: 10 } });
+  });
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.goto('/admin/appointments');
+  const button = page.locator('[data-card-id="order-2"] .card-action');
+  await button.scrollIntoViewIfNeeded(); await button.click();
+  const dialog = page.getByRole('dialog', { name: 'Змінити етап замовлення?' });
+  await expect(dialog).toBeVisible();
+  const before = await page.evaluate(() => ({ y: scrollY, x: document.querySelector('.board-scroll')!.scrollLeft }));
+  expect(before.y).toBeGreaterThan(0);
+  await dialog.getByRole('button', { name: 'Змінити етап' }).click();
+  await expect(page.getByText('Оновлюємо замовлення…')).toBeVisible();
+  await expect(page.locator('[data-card-id="order-2"]')).toBeVisible();
+  const during = await page.evaluate(() => ({ y: scrollY, x: document.querySelector('.board-scroll')!.scrollLeft }));
+  expect(Math.abs(during.y - before.y)).toBeLessThan(2);
+  expect(during.x).toBe(before.x);
+  release();
+  await expect(page.locator('[data-status="AwaitingPayment"] [data-card-id="order-2"]')).toBeVisible();
+  expect(Math.abs(await page.evaluate(() => scrollY) - before.y)).toBeLessThan(2);
+});
+
 test('dragging a working order back confirms the reason before changing its status', async ({ page }) => {
   await setup(page);
   let status = 'InProgress'; let correction: unknown = null;

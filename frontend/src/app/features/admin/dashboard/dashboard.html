@@ -6,13 +6,13 @@
         <span>Робочі місця:</span>
         @if (capacityLoading()) { <span role="status">Завантажуємо зайнятість…</span> }
         @else if (capacity(); as load) {
-          @if (load.workplaces === null) { <span>Кількість місць не налаштовано. Фактично зайнято: {{ load.inProgress }}.</span> }
-          @else if (load.inProgress > load.workplaces) { <span role="alert">Перевищено місткість: зайнято {{ load.inProgress }} із {{ load.workplaces }}. Вільних місць: 0.</span> }
+          @if (load.workplaces === null) { <span><span class="visually-hidden">Фактично зайнято </span>{{ load.inProgress }} / — · Не налаштовано</span> }
+          @else if (load.inProgress > load.workplaces) { <span role="alert"><span class="visually-hidden">Фактично зайнято </span>{{ load.inProgress }} / {{ load.workplaces }} · Перевищено</span> }
           @else { <span><span class="visually-hidden">Зайнято </span>{{ load.inProgress }} / {{ load.workplaces }} · Вільно {{ load.workplaces - load.inProgress }}</span> }
         }
         <span aria-hidden="true">↗</span>
       </a>
-      @if (capacityError()) { <p role="alert">{{ capacityError() }} <button type="button" class="retry" (click)="loadCapacity()">Спробувати ще раз</button></p> }
+      @if (capacityError()) { <p role="alert">{{ capacityError() }} <button type="button" class="retry" (click)="loadCapacity()">Повторити</button></p> }
       <span class="visually-hidden">Фактична зайнятість включає паузи без звільнення місця. Планова зайнятість за датами показана в налаштуваннях.</span>
     </section>
     <a class="button button--primary booking-link" routerLink="/admin/appointments/new">Записати клієнта</a>

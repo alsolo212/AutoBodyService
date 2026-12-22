@@ -95,7 +95,7 @@ export class Dashboard {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     this.capacityApi.overview(today).pipe(finalize(() => this.capacityLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: result => this.capacity.set(result),
-      error: () => { this.capacity.set(null); this.capacityError.set('Не вдалося завантажити зайнятість робочих місць.'); },
+      error: () => { this.capacity.set(null); this.capacityError.set('Не вдалося завантажити.'); },
     });
   }
   reload() {

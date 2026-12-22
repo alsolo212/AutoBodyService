@@ -3,7 +3,7 @@ using AutoBodyService.Domain.Appointments;
 namespace AutoBodyService.Application.Appointments;
 
 public sealed record RepairPlanningOrder(Guid Id, string CustomerName, string CustomerPhone, string Make, string Model,
-    DateOnly Start, DateOnly Finish, DateOnly? AlternativeStart, uint Version, AppointmentStatus Status = AppointmentStatus.Scheduled)
+    DateOnly Start, DateOnly Finish, DateOnly? AlternativeStart, uint Version, AppointmentStatus Status = AppointmentStatus.Scheduled, DateOnly? ConflictDate = null)
 {
     public DateOnly? AlternativeFinish => AlternativeStart?.AddDays(Finish.DayNumber - Start.DayNumber);
 }

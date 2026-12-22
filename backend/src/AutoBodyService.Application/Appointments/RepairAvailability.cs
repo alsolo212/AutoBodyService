@@ -22,6 +22,12 @@ public static class RepairAvailability
     public static bool Fits(RepairPeriod candidate, IEnumerable<RepairPeriod> reservations, int capacity)
     {
         if (capacity <= 0 || candidate.Finish < candidate.Start) return false;
+        return FirstConflictDate(candidate, reservations, capacity) is null;
+    }
+
+    public static DateOnly? FirstConflictDate(RepairPeriod candidate, IEnumerable<RepairPeriod> reservations, int capacity)
+    {
+        if (capacity <= 0 || candidate.Finish < candidate.Start) throw new ArgumentException("Invalid capacity or repair period.");
         var changes = new SortedDictionary<int, int>();
         foreach (var period in reservations)
         {
@@ -33,12 +39,12 @@ public static class RepairAvailability
             changes[afterLast] = changes.GetValueOrDefault(afterLast) - 1;
         }
         var occupied = 0;
-        foreach (var change in changes.Values)
+        foreach (var change in changes)
         {
-            occupied += change;
-            if (occupied >= capacity) return false;
+            occupied += change.Value;
+            if (occupied >= capacity) return DateOnly.FromDayNumber(change.Key);
         }
-        return true;
+        return null;
     }
 
     /// <summary>Finds the first full period, allowing the finish beyond the latest start.</summary>

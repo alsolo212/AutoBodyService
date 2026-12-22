@@ -12,7 +12,7 @@ namespace AutoBodyService.Infrastructure.Appointments;
 public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter audit, TimeProvider clock) : IRepairPlanning
 {
     private sealed record Row(Guid Id, AppointmentStatus Status, uint Version, DateTimeOffset CreatedAt, string Name, string Phone,
-        string Make, string Model, DateOnly Start, DateOnly Finish, RepairPeriod Effective);
+        string Make, string Model, DateOnly Start, DateOnly Finish, RepairPeriod Effective, bool WorkplaceHeld);
     private sealed record State(DateOnly Today, int? Capacity, int BufferDays, IReadOnlyList<Row> Rows, IReadOnlyList<RepairPause> Pauses);
 
     private async Task<State> LoadAsync(CancellationToken ct)
@@ -36,14 +36,14 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
             var finish = r.Status == AppointmentStatus.Scheduled ? RepairCapacityStore.LocalDate(r.EstimatedFinishUtc) : forecast;
             pauseByOrder.TryGetValue(r.Id, out var pause);
             var effective = RepairLoadPlanner.EffectivePeriod(r.Status, new(start, finish), today, pause?.ExpectedReturn, pause?.WorkplaceReleased ?? false);
-            return new Row(r.Id, r.Status, r.Version, r.CreatedAtUtc, r.Name, r.Phone, r.Make, r.Model, start, finish, effective);
+            return new Row(r.Id, r.Status, r.Version, r.CreatedAtUtc, r.Name, r.Phone, r.Make, r.Model, start, finish, effective, pause is { WorkplaceReleased: false });
         }).ToArray();
         return new(today, capacity, settings.PauseBufferDays, rows, pauses);
     }
 
-    private static RepairLoad ToLoad(Row row) => new(row.Id, row.Status, row.Effective, row.CreatedAt);
-    private static RepairPlanningOrder Map(Row row, DateOnly? alternative = null) =>
-        new(row.Id, row.Name, row.Phone, row.Make, row.Model, row.Start, row.Finish, alternative, row.Version, row.Status);
+    private static RepairLoad ToLoad(Row row) => new(row.Id, row.Status, row.Effective, row.CreatedAt, row.WorkplaceHeld);
+    private static RepairPlanningOrder Map(Row row, DateOnly? alternative = null, DateOnly? conflictDate = null) =>
+        new(row.Id, row.Name, row.Phone, row.Make, row.Model, row.Start, row.Finish, alternative, row.Version, row.Status, conflictDate);
 
     private static RepairPeriod[] Reservations(State state, IEnumerable<Row> rows)
     {
@@ -59,14 +59,15 @@ public sealed class RepairPlanning(ApplicationDbContext db, IAdminAuditWriter au
     {
         if (state.Capacity is not int capacity) return [];
         var loads = state.Rows.Select(ToLoad).ToArray();
-        var conflictIds = RepairLoadPlanner.Conflicts(loads, capacity);
+        var conflictDates = RepairLoadPlanner.ConflictDates(loads, capacity);
+        var conflictIds = conflictDates.Keys.ToHashSet();
         return state.Rows.Where(r => conflictIds.Contains(r.Id)).Select(r =>
         {
             var duration = new RepairPeriod(r.Start, r.Finish).Days;
             var earliest = r.Start > state.Today ? r.Start : state.Today;
             var others = Reservations(state, state.Rows.Where(x => x.Id != r.Id && (x.Status != AppointmentStatus.Scheduled || !conflictIds.Contains(x.Id))));
             var alternative = RepairAvailability.Nearest(earliest, RepairPeriod.LatestStart(state.Today), duration, others, capacity, RepairPeriod.LastSupportedDate);
-            return Map(r, alternative);
+            return Map(r, alternative, conflictDates[r.Id]);
         }).ToArray();
     }
 

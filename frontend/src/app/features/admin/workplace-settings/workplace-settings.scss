@@ -3,8 +3,13 @@
 .actual-capacity .actual-capacity__label { margin: 0; font-size: .68rem; font-weight: 800; letter-spacing: .08em; }
 .hint { color: var(--muted); font-size: .8rem; line-height: 1.5; }
 .capacity-warning { color: #8b1d16; font-weight: 700; }
-.capacity-form, .month-picker { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; margin-top: 1.25rem; }
-.capacity-form .field, .month-picker .field { flex: 1 1 12rem; max-width: 17rem; }
+.capacity-form { display: grid; justify-items: start; gap: 1.25rem; margin-top: 1.25rem; }
+.capacity-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 17rem)); gap: 1rem; width: 100%; }
+.capacity-fields .field { display: grid; grid-template-rows: subgrid; grid-row: span 3; gap: .4rem; min-width: 0; }
+.capacity-fields .field__hint { margin: 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.month-picker { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; margin-top: 1.25rem; }
+.month-picker .field { flex: 1 1 12rem; max-width: 17rem; }
 .planned-capacity { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .planned-capacity summary { color: #28553a; font-weight: 700; cursor: pointer; line-height: 1.5; }
 .calendar-legend { color: var(--muted); font-size: .78rem; line-height: 1.5; margin: 1rem 0 .65rem; }
@@ -17,4 +22,4 @@
 .calendar-day--overloaded { border-color: #c57a4a; background: #fff1e9; color: #812d15; }
 .calendar-warning { position: absolute; top: .25rem; right: .35rem; color: #9a381c; font-weight: 800; }
 .text-link { border: 0; background: transparent; color: #3d674a; text-decoration: underline; }
-@media (max-width: 600px) { .capacity-form .field, .month-picker .field { flex-basis: 100%; max-width: none; }.capacity-form .button, .month-picker .button { width: 100%; }.calendar-weekdays, .capacity-calendar { gap: .2rem; }.calendar-day { padding: .25rem; font-size: .68rem; }.calendar-warning { top: .1rem; right: .2rem; } }
+@media (max-width: 600px) { .capacity-fields { grid-template-columns: minmax(0, 1fr); }.capacity-fields .field { grid-row: auto; grid-template-rows: auto; }.month-picker .field { flex-basis: 100%; max-width: none; }.capacity-form .button, .month-picker .button { width: 100%; }.calendar-weekdays, .capacity-calendar { gap: .2rem; }.calendar-day { padding: .25rem; font-size: .68rem; }.calendar-warning { top: .1rem; right: .2rem; } }

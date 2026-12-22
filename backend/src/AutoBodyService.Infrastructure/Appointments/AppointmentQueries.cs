@@ -119,7 +119,7 @@ public sealed class AppointmentQueries(ApplicationDbContext db, IRepairPlanning 
             row.Status, row.CustomerName, row.CustomerPhone, history, row.Plan, participants, row.Version,
             row.Status == AppointmentStatus.Completed ? payment.FirstOrDefault() : null, contacts, assignments, pause, conflict is not null, conflict?.AlternativeStart, pauseHistory,
             payment, await PricesAsync(id, cancellationToken), row.RegistrationNumber, row.IsGuest, row.InspectionPerformed, row.InspectionPerformedOn, row.InspectionRecordedAtUtc, row.InspectionRecordedByName,
-            (await calendar.GetConflictingIdsAsync([id], cancellationToken)).Contains(id), inspectionReschedules, overdue, remaining, forecastHistory, repairReschedules, row.RepairTerminated, row.ActualRepairStartedOn, row.ActualRepairFinishedOn);
+            (await calendar.GetConflictingIdsAsync([id], cancellationToken)).Contains(id), inspectionReschedules, overdue, remaining, forecastHistory, repairReschedules, row.RepairTerminated, row.ActualRepairStartedOn, row.ActualRepairFinishedOn, conflict?.ConflictDate);
     }
     private async Task<IReadOnlyList<PriceChangeDetails>> PricesAsync(Guid id, CancellationToken ct) =>
         await db.RepairPriceChanges.AsNoTracking().Where(p => p.AppointmentId == id).OrderByDescending(p => p.ChangedAtUtc).ThenByDescending(p => p.Id)

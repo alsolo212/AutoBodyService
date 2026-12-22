@@ -23,21 +23,25 @@
       </div>
     </form>
     @if (onlyUninspected()) { <p role="status">Показано лише записи, що очікують огляду. Застосуйте фільтри, щоб показати всю колонку.</p> }
-    @if (actionMessage()) { <div class="auth-alert" role="alert">{{ actionMessage() }}</div> }
-    @if (success()) { <p class="profile-success" role="status">{{ success() }}</p> }
-    @if (saving()) { <p role="status">Оновлюємо статус…</p> }
-    @if (error()) { <div class="auth-alert" role="alert">{{ error() }} <button class="inline-button" type="button" (click)="reload()">Спробувати ще раз</button></div> }
-    @if (loading()) { <p class="loading" role="status">Завантажуємо замовлення…</p> }
+    @if (actionMessage() || success() || saving() || error() || (loading() && hasLoaded())) {
+      <div class="board-feedback">
+        @if (actionMessage()) { <div class="auth-alert" role="alert">{{ actionMessage() }}</div> }
+        @if (error()) { <div class="auth-alert" role="alert">{{ error() }} @if (hasLoaded()) { Показані дані можуть бути неактуальними. } <button class="inline-button" type="button" (click)="reload()">Спробувати ще раз</button></div> }
+        @if (saving() || (loading() && hasLoaded())) { <p role="status">Оновлюємо замовлення…</p> }
+        @else if (success()) { <p class="profile-success" role="status">{{ success() }}</p> }
+      </div>
+    }
+    @if (loading() && !hasLoaded()) { <p class="loading" role="status">Завантажуємо замовлення…</p> }
     <nav class="mobile-statuses" aria-label="Перейти до статусу">@for (status of statuses; track status) { <button type="button" (click)="scrollToStatus(status)">{{ statusLabel(status) }}</button> }</nav>
     <div class="board-scroll" tabindex="0" aria-label="Дошка замовлень">
       <div class="board" cdkDropListGroup>
         @for (column of columns(); track column.status) {
           <section class="column" [attr.aria-labelledby]="'column-' + column.status">
-            <header class="column-header"><h2 [id]="'column-' + column.status" tabindex="-1">{{ statusLabel(column.status) }}</h2><span [attr.aria-label]="'Кількість: ' + column.total">{{ column.total }}</span></header>
-            <div class="column-items" cdkDropList [cdkDropListData]="column" [cdkDropListEnterPredicate]="canEnter" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="dropped($event)" [attr.data-status]="column.status">
-              @if (!loading() && !error()) {
+            <header class="column-header"><h2 [id]="'column-' + column.status" tabindex="-1">{{ statusLabel(column.status) }}</h2><span [attr.aria-label]="column.status === 'InProgress' ? capacityLabel(column.total) : 'Кількість: ' + column.total">{{ column.total }}@if (column.status === 'InProgress') { / {{ capacityState() === 'ready' ? (workplaces() ?? '—') : '—' }} }</span></header>
+            <div class="column-items" cdkDropList [cdkDropListData]="column" [cdkDropListEnterPredicate]="canEnter" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="dropped($event)" [attr.data-status]="column.status" [attr.inert]="error() || loading() || saving() ? '' : null">
+              @if (hasLoaded()) {
                 @for (card of column.items; track card.id) {
-                  <article class="card" [class.card--paused]="card.status === 'Paused'" [class.card--date-conflict]="card.status === 'Scheduled' && !!card.dateConflict" cdkDrag [cdkDragData]="card" [cdkDragDisabled]="(!next(card.status) && !previous(card.status)) || saving()" [attr.data-card-id]="card.id">
+                  <article class="card" [class.card--paused]="card.status === 'Paused'" [class.card--date-conflict]="card.status === 'Scheduled' && !!card.dateConflict" cdkDrag [cdkDragData]="card" [cdkDragDisabled]="(!next(card.status) && !previous(card.status)) || saving() || loading() || !!error()" [attr.data-card-id]="card.id">
                     @if (card.registrationNumber || next(card.status) || previous(card.status)) { <div class="card-top">@if (card.registrationNumber) { <span class="registration vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + card.registrationNumber"><span class="vehicle-plate__number">{{ card.registrationNumber }}</span></span> }@if (next(card.status) || previous(card.status)) { <span class="drag-handle" cdkDragHandle aria-hidden="true" [title]="card.status === 'Paused' ? 'Перетягніть для відновлення або повернення етапу' : 'Перетягніть до сусіднього етапу'">⠿</span> }</div> }
                     <div class="card-heading">
                       <h3><a [routerLink]="['/admin/appointments', card.id]">{{ card.make }} {{ card.model }}</a></h3>
@@ -64,7 +68,7 @@
                     @if (card.status === 'Paused') { <p class="paused-label" [attr.title]="card.pauseExpectedReturn ? 'Призупинено до ' + calendarDate(card.pauseExpectedReturn) : null">Призупинено@if (card.pauseExpectedReturn) { до <span aria-hidden="true">{{ calendarDate(card.pauseExpectedReturn).slice(0, 5) }}</span><span class="visually-hidden">{{ calendarDate(card.pauseExpectedReturn) }}</span> }</p> }
                     @if (card.status === 'AwaitingInspection' && card.inspectionPerformed) { <p class="inspection-label">Очікує погодження</p> }
                     @if (card.status !== 'Cancelled' && card.needsReschedule) { <p class="inspection-label"><span aria-hidden="true">↪</span> Потребує перенесення</p> }
-                    @if (card.status !== 'Cancelled' && card.dateConflict) { <p class="conflict-label">Конфлікт дати@if (card.status === 'Scheduled' && card.alternativeStart) { · Найближчий варіант: {{ calendarDate(card.alternativeStart) }} } @else if (card.status === 'Scheduled') { · Вільного варіанта немає }</p> }
+                    @if (card.status !== 'Cancelled' && card.dateConflict) { <p class="conflict-label">Конфлікт дати@if (card.status === 'Paused' && card.conflictDate) { · Нестача місць: {{ calendarDate(card.conflictDate) }} } @else if (card.status === 'Scheduled' && card.alternativeStart) { · Найближчий варіант: {{ calendarDate(card.alternativeStart) }} } @else if (card.status === 'Scheduled') { · Вільного варіанта немає }</p> }
                     @if (card.status === 'AwaitingInspection') { <p class="meta">Огляд: <time [attr.datetime]="card.inspectionStartUtc">{{ format(card.inspectionStartUtc) }}</time></p> }
                     @if (card.status !== 'Cancelled' && card.repairPlan; as plan) { <p class="plan">{{ price(plan.agreedPriceExact, plan.currency) }}@if (repairPeriod(card); as period) { <br /><span>{{ period.start }} — {{ period.finish }}</span> }</p> }
                     @if (card.status === 'InProgress' && card.isOverdue) { <p class="conflict-label">Прострочено</p> }
@@ -73,7 +77,7 @@
                 } @empty { @if (column.filtered) { <p class="empty">Статус відфільтровано.</p> } @else { <p class="empty">Замовлень немає.</p> } }
               }
             </div>
-            @if (!column.filtered && !loading() && !error() && maxPage(column) > 1) { <div class="pagination"><button type="button" [disabled]="column.page <= 1 || saving()" [attr.aria-label]="'Попередня сторінка: ' + statusLabel(column.status)" (click)="changePage(column.status, -1)">←</button><span>Стор. {{ column.page }} / {{ maxPage(column) }}</span><button type="button" [disabled]="column.page >= maxPage(column) || saving()" [attr.aria-label]="'Наступна сторінка: ' + statusLabel(column.status)" (click)="changePage(column.status, 1)">→</button></div> }
+            @if (!column.filtered && hasLoaded() && maxPage(column) > 1) { <div class="pagination"><button type="button" [disabled]="column.page <= 1 || saving() || loading() || !!error()" [attr.aria-label]="'Попередня сторінка: ' + statusLabel(column.status)" (click)="changePage(column.status, -1)">←</button><span>Стор. {{ column.page }} / {{ maxPage(column) }}</span><button type="button" [disabled]="column.page >= maxPage(column) || saving() || loading() || !!error()" [attr.aria-label]="'Наступна сторінка: ' + statusLabel(column.status)" (click)="changePage(column.status, 1)">→</button></div> }
           </section>
         }
       </div>
