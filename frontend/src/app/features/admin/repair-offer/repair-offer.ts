@@ -33,7 +33,14 @@ export class RepairOffer implements OnChanges {
   call() { const item = this.candidate(); if (item) this.contact().open(item.id, 'Agreement', item); }
   decline() {
     const item = this.candidate(); if (!item || this.saving()) return;
-    if (!this.pauseId) { this.candidate.set(null); this.notice.set('План залишено без змін.'); return; }
+    if (!this.pauseId) {
+      this.saving.set(true);
+      this.api.dismiss(item, null).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => { this.notice.set('План залишено без змін.'); this.load(); },
+        error: () => { this.candidate.set(null); this.error.set('Пропозиція змінилася. Оновіть дані.'); },
+      });
+      return;
+    }
     this.saving.set(true); this.api.decline(this.pauseId, item.id).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => { this.notice.set('Відмову зафіксовано. Шукаємо наступний ремонт.'); this.load(); },
       error: () => { this.candidate.set(null); this.error.set('Пропозиція змінилася. Оновіть дані.'); },

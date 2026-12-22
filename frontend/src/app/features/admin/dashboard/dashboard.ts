@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal, viewChild, WritableSignal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal, viewChild, WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { finalize, Observable } from 'rxjs';
@@ -48,6 +48,20 @@ export class Dashboard {
   readonly inspectionsLoading = signal(false);
   readonly inspectionsError = signal('');
   readonly slots = signal<{ startUtc: string; endUtc: string }[] | null>(null);
+  readonly slotRanges = computed(() => {
+    const slots = [...(this.slots() ?? [])].sort((a, b) => Date.parse(a.startUtc) - Date.parse(b.startUtc));
+    const ranges: { start: string; last: string; end: string }[] = [];
+    for (const slot of slots) {
+      const previous = ranges.at(-1);
+      if (previous && Date.parse(previous.end) === Date.parse(slot.startUtc)) {
+        previous.last = slot.startUtc;
+        previous.end = slot.endUtc;
+      } else {
+        ranges.push({ start: slot.startUtc, last: slot.startUtc, end: slot.endUtc });
+      }
+    }
+    return ranges;
+  });
   readonly slotsLoading = signal(false);
   readonly slotsError = signal('');
   private revision = 0;

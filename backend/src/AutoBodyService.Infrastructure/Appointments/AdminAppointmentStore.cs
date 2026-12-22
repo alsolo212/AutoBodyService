@@ -37,6 +37,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
         var activePause = oldStatus is AppointmentStatus.Paused or AppointmentStatus.InProgress
             ? await db.RepairPauses.SingleOrDefaultAsync(p => p.AppointmentId == id && p.EndedAtUtc == null, cancellationToken) : null;
         if (oldStatus == AppointmentStatus.Paused && activePause is null) return AdminAppointmentResult.Conflict;
+        var previouslyHeld = oldStatus == AppointmentStatus.InProgress || oldStatus == AppointmentStatus.Paused && activePause is { WorkplaceReleased: false };
         var mutation = mutate(appointment, clock.GetUtcNow());
         if (mutation.Result != AdminAppointmentResult.Success) return mutation.Result;
         if (mutation.Pause is not null && activePause is not null) return AdminAppointmentResult.Conflict;
@@ -128,14 +129,15 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
                 var period = RepairLoadPlanner.EffectivePeriod(appointment.Status,
                     new(RepairCapacityStore.LocalDate(plan.PlannedStartUtc), RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc)),
                     today, restoredPause?.ExpectedReturn, restoredPause?.WorkplaceReleased ?? false);
-                var places = (await db.RepairCapacity.SingleAsync(cancellationToken)).Workplaces;
+                var capacity = await db.RepairCapacity.SingleAsync(cancellationToken);
+                var places = capacity.Workplaces;
                 var reservations = await RepairCapacityStore.ReservationsAsync(db, id, today, cancellationToken);
                 if (places is null || !RepairAvailability.Fits(period, reservations, places.Value)) return AdminAppointmentResult.Conflict;
                 if (appointment.Status == AppointmentStatus.Paused && restoredPause is { WorkplaceReleased: false })
                 {
                     var actual = await RepairCapacityStore.ActualCountAsync(db, cancellationToken);
                     if (oldStatus == AppointmentStatus.InProgress) actual--;
-                    if (actual >= places.Value) return AdminAppointmentResult.Conflict;
+                    if (actual >= (long)places.Value + capacity.AdditionalOrders) return AdminAppointmentResult.Conflict;
                 }
             }
         }
@@ -237,7 +239,7 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
                 if (pauseOffer is null || pauseOffer.BufferDays != mutation.OfferBufferDays || pauseOffer.ExpectedReturn != mutation.OfferPauseReturn) return AdminAppointmentResult.Conflict;
                 offer = pauseOffer.Candidate;
             }
-            else offer = planning is null ? null : (await planning.OverviewAsync(cancellationToken)).EarlyOpportunity;
+            else offer = planning is null ? null : (await planning.OverviewAsync(cancellationToken)).EarlyOpportunities.SingleOrDefault(o => o.Id == id);
             if (offer?.Id != id || offer.Version != version || offer.AlternativeStart != offerStart) return AdminAppointmentResult.Conflict;
             var plan = appointment.RepairPlan!;
             var duration = RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc).DayNumber - RepairCapacityStore.LocalDate(plan.PlannedStartUtc).DayNumber;
@@ -250,10 +252,11 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             return AdminAppointmentResult.Invalid;
         if (appointment.Status == AppointmentStatus.InProgress && oldStatus != AppointmentStatus.InProgress)
         {
-            var places = (await db.RepairCapacity.SingleAsync(cancellationToken)).Workplaces;
+            var capacity = await db.RepairCapacity.SingleAsync(cancellationToken);
+            var places = capacity.Workplaces;
             var actual = await RepairCapacityStore.ActualCountAsync(db, cancellationToken);
             if (oldStatus != AppointmentStatus.Paused || activePause is not { WorkplaceReleased: false })
-                if (places is null || actual >= places.Value) return AdminAppointmentResult.Conflict;
+                if (places is null || actual >= (long)places.Value + capacity.AdditionalOrders) return AdminAppointmentResult.Conflict;
         }
         if (appointment.Status == AppointmentStatus.Paused && mutation.DatesChanged && mutation.DelayToken is null)
             return AdminAppointmentResult.Conflict;
@@ -427,6 +430,10 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
                 await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", "Завдання зв’язатися з клієнтом",
                     "План ремонту змінено. За потреби зв’яжіться з клієнтом.", now, eventId, cancellationToken);
         }
+        var nextPause = restoredPause ?? mutation.Pause ?? activePause;
+        var nowHeld = appointment.Status == AppointmentStatus.InProgress ||
+            appointment.Status == AppointmentStatus.Paused && nextPause is { WorkplaceReleased: false };
+        if (nowHeld != previouslyHeld) appointment.SetWorkplaceOccupiedAt(nowHeld ? clock.GetUtcNow() : null);
         var recipients = NotificationDispatch.PendingRecipients(db);
         try
         {

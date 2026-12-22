@@ -24,8 +24,8 @@ public sealed class RepairCapacityController(IRepairCapacity capacity) : Control
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actor is null) return Unauthorized();
-        if (request.Workplaces is null or <= 0) return BadRequest();
-        return await capacity.SetWorkplacesAsync(request.Workplaces.Value, actor, cancellationToken)
+        if (request.Workplaces is null or <= 0 || request.AdditionalOrders is < 0 or > 10) return BadRequest();
+        return await capacity.SetWorkplacesAsync(request.Workplaces.Value, actor, cancellationToken, request.AdditionalOrders)
             ? NoContent() : BadRequest();
     }
 
@@ -39,4 +39,4 @@ public sealed class RepairCapacityController(IRepairCapacity capacity) : Control
 }
 
 /// <summary>Number of physical repair workplaces.</summary>
-public sealed record RepairCapacityRequest([Required] int? Workplaces);
+public sealed record RepairCapacityRequest([Required] int? Workplaces, [Range(0, 10)] int? AdditionalOrders = null);

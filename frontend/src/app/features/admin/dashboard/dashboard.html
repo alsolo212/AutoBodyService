@@ -44,7 +44,7 @@
         <div class="free-slots">
           @if (slotsLoading()) { <p role="status">Завантажуємо вільний час…</p> }
           @else if (slotsError()) { <p role="alert">{{ slotsError() }} <button type="button" class="retry" (click)="loadToday()" [disabled]="inspectionsLoading()">Спробувати ще раз</button></p> }
-          @else if (slots(); as available) { <p><strong>Вільний час:</strong> @for (slot of available; track slot.startUtc; let last = $last) { <time [attr.datetime]="slot.startUtc">{{ formatTime(slot.startUtc) }}</time>@if (!last) { <span aria-hidden="true"> · </span> } } @empty { на сьогодні немає. }</p> }
+          @else if (slots()) { <p><strong>Вільний час:</strong> @for (range of slotRanges(); track range.start; let last = $last) { <time [attr.datetime]="range.start">{{ formatTime(range.start) }}</time>@if (range.last !== range.start) { – <time [attr.datetime]="range.last">{{ formatTime(range.last) }}</time> }@if (!last) { <span aria-hidden="true"> · </span> } } @empty { на сьогодні немає. }</p> }
         </div>
       </section>
       <section class="dashboard-panel" aria-labelledby="contacts-title">

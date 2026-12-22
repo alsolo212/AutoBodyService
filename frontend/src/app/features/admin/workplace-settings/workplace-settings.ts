@@ -12,7 +12,7 @@ export class WorkplaceSettings {
   private readonly api = inject(RepairCapacityApi);
   private readonly destroyRef = inject(DestroyRef);
   readonly monthForm = this.fb.group({ month: [currentMonth(), [Validators.required, Validators.pattern(/^\d{4}-(0[1-9]|1[0-2])$/), control => control.value >= '0002-01' && control.value <= '9998-12' ? null : { monthRange: true }]] });
-  readonly capacityForm = this.fb.group({ workplaces: [1, [Validators.required, Validators.min(1)]] });
+  readonly capacityForm = this.fb.group({ workplaces: [1, [Validators.required, Validators.min(1)]], additionalOrders: [3, [Validators.required, Validators.min(0), Validators.max(10)]] });
   readonly capacity = signal<RepairCapacityOverview | null>(null);
   readonly displayedMonth = signal('');
   readonly loading = signal(false); readonly saving = signal(false);
@@ -40,18 +40,19 @@ export class WorkplaceSettings {
       next: result => {
         if (serial !== this.serial || this.monthForm.controls.month.value !== month) return;
         this.capacity.set(result); this.displayedMonth.set(month);
-        if (!this.capacityForm.dirty) this.capacityForm.controls.workplaces.setValue(result.workplaces ?? 1);
+        if (!this.capacityForm.dirty) this.capacityForm.setValue({ workplaces: result.workplaces ?? 1, additionalOrders: result.additionalOrders ?? 3 });
       },
       error: () => { if (serial === this.serial) { this.capacity.set(null); this.error.set('Не вдалося завантажити зайнятість робочих місць.'); } },
     });
   }
   save() {
     const workplaces = this.capacityForm.controls.workplaces.value;
-    if (this.saving() || this.loading() || this.capacityForm.invalid || !Number.isSafeInteger(workplaces)) return;
+    const additionalOrders = this.capacityForm.controls.additionalOrders.value;
+    if (this.saving() || this.loading() || this.capacityForm.invalid || !Number.isSafeInteger(workplaces) || !Number.isSafeInteger(additionalOrders)) return;
     this.saving.set(true); this.error.set(''); this.message.set('');
-    this.api.save(workplaces).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.capacityForm.markAsPristine(); this.message.set('Кількість робочих місць збережено.'); this.saving.set(false); this.load(); },
-      error: () => this.error.set('Не вдалося зберегти кількість місць.'),
+    this.api.save(workplaces, additionalOrders).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => { this.capacityForm.markAsPristine(); this.message.set('Налаштування робочих місць збережено.'); this.saving.set(false); this.load(); },
+      error: () => this.error.set('Не вдалося зберегти налаштування місць.'),
     });
   }
 }

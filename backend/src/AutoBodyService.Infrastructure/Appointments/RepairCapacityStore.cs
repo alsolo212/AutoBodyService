@@ -11,6 +11,7 @@ public sealed class RepairCapacityRecord
     public int Id { get; set; }
     public int? Workplaces { get; set; }
     public int PauseBufferDays { get; set; } = 2;
+    public int AdditionalOrders { get; set; } = 3;
 }
 
 public sealed class RepairCapacityStore(ApplicationDbContext db, IAdminAuditWriter audit, TimeProvider clock) : IRepairCapacity
@@ -59,18 +60,19 @@ public sealed class RepairCapacityStore(ApplicationDbContext db, IAdminAuditWrit
         var first = new DateOnly(firstDay.Year, firstDay.Month, 1);
         var days = Enumerable.Range(0, DateTime.DaysInMonth(first.Year, first.Month)).Select(i => first.AddDays(i))
             .Select(day => new RepairCapacityDay(day, plans.Count(p => p.Start <= day && day <= p.Finish))).ToArray();
-        return new(capacity.Workplaces, actual, days);
+        return new(capacity.Workplaces, actual, days, capacity.AdditionalOrders);
     }
 
-    public async Task<bool> SetWorkplacesAsync(int workplaces, string actorId, CancellationToken cancellationToken)
+    public async Task<bool> SetWorkplacesAsync(int workplaces, string actorId, CancellationToken cancellationToken, int? additionalOrders = null)
     {
-        if (workplaces <= 0) return false;
+        if (workplaces <= 0 || additionalOrders is < 0 or > 10) return false;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(db, cancellationToken);
         var item = await db.RepairCapacity.SingleAsync(cancellationToken);
-        if (item.Workplaces != workplaces)
+        if (item.Workplaces != workplaces || additionalOrders is not null && item.AdditionalOrders != additionalOrders)
         {
             item.Workplaces = workplaces;
+            if (additionalOrders is int extra) item.AdditionalOrders = extra;
             audit.RecordRepairCapacityChange(actorId);
             await db.SaveChangesAsync(cancellationToken);
         }

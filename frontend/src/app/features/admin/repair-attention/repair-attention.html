@@ -1,36 +1,49 @@
-<section class="attention" aria-labelledby="attention-title" [attr.aria-busy]="loading() || saving()">
-  <div class="attention-heading"><h2 id="attention-title">Потребує уваги</h2><button type="button" class="refresh" (click)="load()" [disabled]="loading() || saving()">Оновити</button></div>
-  @if (loading()) { <p class="state" role="status">Перевіряємо завантаження…</p> }
-  @if (saving()) { <p class="state" role="status">Зберігаємо зміни…</p> }
-  @if (notice()) { <p class="state success" role="status">{{ notice() }}</p> }
-  @if (error()) { <p class="state error" role="alert">{{ error() }} <button type="button" class="refresh" (click)="load()" [disabled]="saving() || loading()">Оновити</button></p> }
-  @if (overview(); as planning) {
-    @if (planning.overdue.length) {
-      <section class="group" aria-labelledby="overdue-title"><div class="group-heading"><h3 id="overdue-title">Прострочені ремонти</h3></div>
-        <ul class="rows">@for (item of planning.overdue; track item.id) {
-          <li class="row overdue"><div><a [routerLink]="['/admin/appointments', item.id]">{{ item.make }} {{ item.model }}</a><p>Прогноз готовності минув: <time [attr.datetime]="item.finish">{{ date(item.finish) }}</time>.</p></div><a class="details-link" [routerLink]="['/admin/appointments', item.id]">Деталі <span class="visually-hidden">{{ item.make }} {{ item.model }}</span> →</a></li>
-        }</ul>
-      </section>
+@if (notice() && !hasContent() && !loading() && !saving() && !error()) { <p class="state success" role="status">{{ notice() }}</p> }
+@if (hasContent() || loading() || saving() || error()) {
+  <section class="attention" aria-labelledby="attention-title" [attr.aria-busy]="loading() || saving()">
+    <div class="attention-heading"><h2 id="attention-title">Потребує уваги</h2><button type="button" class="refresh" (click)="load()" [disabled]="loading() || saving()">Оновити</button></div>
+    @if (loading()) { <p class="state" role="status">Перевіряємо завантаження…</p> }
+    @if (saving()) { <p class="state" role="status">Зберігаємо зміни…</p> }
+    @if (notice()) { <p class="state success" role="status">{{ notice() }}</p> }
+    @if (error()) { <p class="state error" role="alert">{{ error() }} <button type="button" class="refresh" (click)="load()" [disabled]="saving() || loading()">Оновити</button></p> }
+    @if (overview(); as planning) {
+      @if (overdue().length) {
+        @let group = page(overdue(), overdueOffset());
+        <section class="group" aria-labelledby="overdue-title"><div class="group-heading"><h3 id="overdue-title">Прострочені ремонти</h3></div>
+          <ul class="rows">@for (item of group.items; track item.id) {
+            <li class="row overdue"><div><a [routerLink]="['/admin/appointments', item.id]">{{ item.make }} {{ item.model }}</a><span class="customer"> · {{ item.customerName }}</span><p>Прогноз готовності минув: <time [attr.datetime]="item.finish">{{ date(item.finish) }}</time>.</p></div><a class="details-link" [routerLink]="['/admin/appointments', item.id]">Деталі <span class="visually-hidden">{{ item.make }} {{ item.model }}</span> →</a></li>
+          }</ul>
+          <app-dashboard-pager label="Сторінки прострочених ремонтів" [offset]="group.offset" [count]="group.items.length" [hasMore]="group.hasMore" [loading]="false" error="" [retryOffset]="group.offset" (requested)="overdueOffset.set($event)" />
+        </section>
+      }
+      @if (early().length) {
+        @let group = page(early(), earlyOffset());
+        <section class="group" aria-labelledby="early-title"><div class="group-heading"><h3 id="early-title">Можна почати раніше</h3></div>
+          <ul class="rows">@for (candidate of group.items; track candidate.id) {
+            <li class="row offer"><div class="offer-details"><a [routerLink]="['/admin/appointments', candidate.id]">{{ candidate.make }} {{ candidate.model }}</a><span class="customer"> · {{ candidate.customerName }}</span>
+              <p>Погоджено початок: <time [attr.datetime]="candidate.start">{{ date(candidate.start) }}</time>.</p>
+              <p>Доступне раніше вікно: <time [attr.datetime]="candidate.alternativeStart">{{ date(candidate.alternativeStart!) }}</time> – <time [attr.datetime]="candidate.alternativeFinish">{{ date(candidate.alternativeFinish!) }}</time>.</p></div>
+              <div class="actions"><button class="button button--secondary" type="button" (click)="call(candidate)" [disabled]="saving() || loading()">Зв’язатися</button><button class="button button--secondary" type="button" (click)="keep(candidate, null)" [disabled]="saving() || loading()">Залишити як є</button><button class="button button--primary" type="button" (click)="requestAccept(candidate, null)" [disabled]="saving() || loading()">Клієнт погодився</button></div>
+            </li>
+          }</ul>
+          <app-dashboard-pager label="Сторінки ранніх пропозицій" [offset]="group.offset" [count]="group.items.length" [hasMore]="group.hasMore" [loading]="false" error="" [retryOffset]="group.offset" (requested)="earlyOffset.set($event)" />
+        </section>
+      }
+      @if (pauses().length) {
+        @let group = page(pauses(), pauseOffset());
+        <section class="group" aria-labelledby="pause-title"><div class="group-heading pause-heading"><h3 id="pause-title">Можна виконати на час паузи</h3><label for="pause-buffer">Запас до повернення <select class="field__input" id="pause-buffer" [value]="planning.pauseBufferDays" [disabled]="saving() || loading()" (change)="changeBuffer($event)">@for (days of buffers; track days) { <option [value]="days" [selected]="days === planning.pauseBufferDays">{{ days }} дн.</option> }</select></label></div>
+          <ul class="rows">@for (offer of group.items; track offer.pauseId) { @if (offer.candidate; as candidate) {
+            <li class="row offer"><div class="offer-details"><a [routerLink]="['/admin/appointments', candidate.id]">{{ candidate.make }} {{ candidate.model }}</a><span class="customer"> · {{ candidate.customerName }}</span>
+              <p>Погоджено початок: <time [attr.datetime]="candidate.start">{{ date(candidate.start) }}</time>.</p>
+              <p>Пропозиція: <time [attr.datetime]="candidate.alternativeStart">{{ date(candidate.alternativeStart!) }}</time> – <time [attr.datetime]="candidate.alternativeFinish">{{ date(candidate.alternativeFinish!) }}</time>.</p></div>
+              <div class="actions"><button class="button button--secondary" type="button" (click)="call(candidate)" [disabled]="saving() || loading()">Зв’язатися</button><button class="button button--secondary" type="button" (click)="keep(candidate, offer)" [disabled]="saving() || loading()">Залишити як є</button><button class="button button--secondary" type="button" (click)="decline(candidate, offer)" [disabled]="saving() || loading()">Клієнт відмовився</button><button class="button button--primary" type="button" (click)="requestAccept(candidate, offer)" [disabled]="saving() || loading()">Клієнт погодився</button></div>
+            </li>
+          } }</ul>
+          <app-dashboard-pager label="Сторінки пропозицій на час паузи" [offset]="group.offset" [count]="group.items.length" [hasMore]="group.hasMore" [loading]="false" error="" [retryOffset]="group.offset" (requested)="pauseOffset.set($event)" />
+        </section>
+      }
     }
-    <section class="group" aria-labelledby="early-title"><div class="group-heading"><h3 id="early-title">Можна почати раніше</h3></div>
-      @if (early(); as candidate) {
-        <div class="row offer"><div class="offer-details"><a [routerLink]="['/admin/appointments', candidate.id]">{{ candidate.make }} {{ candidate.model }}</a><span class="customer"> · {{ candidate.customerName }}</span>
-          <p>Погоджено початок: <time [attr.datetime]="candidate.start">{{ date(candidate.start) }}</time>.</p>
-          <p>Доступне раніше вікно: <time [attr.datetime]="candidate.alternativeStart">{{ date(candidate.alternativeStart!) }}</time> – <time [attr.datetime]="candidate.alternativeFinish">{{ date(candidate.alternativeFinish!) }}</time>.</p></div>
-          <div class="actions"><button class="button button--secondary" type="button" (click)="call(candidate)" [disabled]="saving() || loading()">Зв’язатися</button><button class="button button--secondary" type="button" (click)="keep(candidate, null)" [disabled]="saving() || loading()">Залишити як є</button><button class="button button--primary" type="button" (click)="requestAccept(candidate, null)" [disabled]="saving() || loading()">Клієнт погодився</button></div>
-        </div>
-      } @else { <p class="empty">Зараз немає пропозицій почати раніше.</p> }
-    </section>
-    <section class="group" aria-labelledby="pause-title"><div class="group-heading pause-heading"><h3 id="pause-title">Можна виконати на час паузи</h3><label for="pause-buffer">Запас до повернення <select class="field__input" id="pause-buffer" [value]="planning.pauseBufferDays" [disabled]="saving() || loading()" (change)="changeBuffer($event)">@for (days of buffers; track days) { <option [value]="days" [selected]="days === planning.pauseBufferDays">{{ days }} дн.</option> }</select></label></div>
-      @for (offer of pauses(); track offer.pauseId) { @if (offer.candidate; as candidate) {
-        <div class="row offer"><div class="offer-details"><a [routerLink]="['/admin/appointments', candidate.id]">{{ candidate.make }} {{ candidate.model }}</a><span class="customer"> · {{ candidate.customerName }}</span>
-          <p>Місце звільнено на час паузи. Повернення: <time [attr.datetime]="offer.expectedReturn">{{ date(offer.expectedReturn) }}</time>; запас: {{ offer.bufferDays }} дн.</p>
-          <p>Погоджено початок: <time [attr.datetime]="candidate.start">{{ date(candidate.start) }}</time>. Пропозиція: <time [attr.datetime]="candidate.alternativeStart">{{ date(candidate.alternativeStart!) }}</time> – <time [attr.datetime]="candidate.alternativeFinish">{{ date(candidate.alternativeFinish!) }}</time>.</p></div>
-          <div class="actions"><button class="button button--secondary" type="button" (click)="call(candidate)" [disabled]="saving() || loading()">Зв’язатися</button><button class="button button--secondary" type="button" (click)="keep(candidate, offer)" [disabled]="saving() || loading()">Залишити як є</button><button class="button button--secondary" type="button" (click)="decline(candidate, offer)" [disabled]="saving() || loading()">Клієнт відмовився</button><button class="button button--primary" type="button" (click)="requestAccept(candidate, offer)" [disabled]="saving() || loading()">Клієнт погодився</button></div>
-        </div>
-      } } @empty { <p class="empty">Зараз немає відповідних ремонтів на час паузи.</p> }
-    </section>
-  }
-  <app-confirm-dialog dialogId="attention-accept" title="Підтвердити погоджену дату?" description="Дата зміниться лише після повторної перевірки вільного місця та актуальності пропозиції." confirmLabel="Підтвердити" confirmStyle="primary" (confirmed)="accept()" />
-  <app-manual-contact-dialog dialogId="attention-contact" (recorded)="contactRecorded.emit()" />
-</section>
+    <app-confirm-dialog dialogId="attention-accept" title="Підтвердити погоджену дату?" description="Дата зміниться лише після повторної перевірки вільного місця та актуальності пропозиції." confirmLabel="Підтвердити" confirmStyle="primary" (confirmed)="accept()" />
+    <app-manual-contact-dialog dialogId="attention-contact" (recorded)="contactRecorded.emit()" />
+  </section>
+}

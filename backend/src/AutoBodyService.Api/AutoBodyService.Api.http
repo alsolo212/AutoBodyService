@@ -18,7 +18,14 @@ PUT {{baseUrl}}/api/admin/repair-capacity
 Content-Type: application/json
 RequestVerificationToken: {{xsrfToken}}
 
-{ "workplaces": 2 }
+{ "workplaces": 2, "additionalOrders": 3 }
+
+### Leave an ordinary earlier offer unchanged (Admin cookie and antiforgery token)
+POST {{baseUrl}}/api/admin/repair-planning/{{appointmentId}}/dismiss
+Content-Type: application/json
+RequestVerificationToken: {{xsrfToken}}
+
+{ "version": {{appointmentVersion}}, "pauseId": null, "start": "{{repairStartDate}}", "pauseBufferDays": null, "pauseReturn": null }
 
 ### Preview a repair period, including a nearest available start
 GET {{baseUrl}}/api/admin/repair-capacity/preview?start={{repairStartDate}}&durationDays=10

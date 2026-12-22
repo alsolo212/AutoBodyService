@@ -103,6 +103,9 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(17)
                         .HasColumnType("character varying(17)");
 
+                    b.Property<DateTimeOffset?>("WorkplaceOccupiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAtUtc");
@@ -346,6 +349,54 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("RepairOfferDeclines");
+                });
+
+            modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairOfferDismissal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("AgreedFinish")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("AgreedStart")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("PauseBufferDays")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("PauseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("PauseReturn")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("ProposedFinish")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("ProposedStart")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("PauseId");
+
+                    b.HasIndex("AppointmentId", "PauseId");
+
+                    b.ToTable("RepairOfferDismissals");
                 });
 
             modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairPause", b =>
@@ -872,6 +923,11 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AdditionalOrders")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(3);
+
                     b.Property<int>("PauseBufferDays")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -884,6 +940,8 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
 
                     b.ToTable("RepairCapacity", null, t =>
                         {
+                            t.HasCheckConstraint("CK_RepairCapacity_AdditionalOrders", "\"AdditionalOrders\" BETWEEN 0 AND 10");
+
                             t.HasCheckConstraint("CK_RepairCapacity_PauseBuffer", "\"PauseBufferDays\" BETWEEN 1 AND 15");
 
                             t.HasCheckConstraint("CK_RepairCapacity_Positive", "\"Workplaces\" IS NULL OR \"Workplaces\" > 0");
@@ -895,6 +953,7 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = 1,
+                            AdditionalOrders = 3,
                             PauseBufferDays = 2
                         });
                 });
@@ -1471,6 +1530,26 @@ namespace AutoBodyService.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PauseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairOfferDismissal", b =>
+                {
+                    b.HasOne("AutoBodyService.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AutoBodyService.Domain.Appointments.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AutoBodyService.Domain.Appointments.RepairPause", null)
+                        .WithMany()
+                        .HasForeignKey("PauseId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("AutoBodyService.Domain.Appointments.RepairPause", b =>

@@ -23,9 +23,9 @@ describe('WorkplaceSettings', () => {
     expect(day.classList.contains('calendar-day--overloaded')).toBe(true);
     expect(fixture.nativeElement.querySelectorAll('.calendar-blank')).toHaveLength(6);
     component.save(); http.expectOne('/api/auth/antiforgery').flush(null);
-    const save = http.expectOne('/api/admin/repair-capacity'); expect(save.request.body).toEqual({ workplaces: 4 }); save.flush(null);
+    const save = http.expectOne('/api/admin/repair-capacity'); expect(save.request.body).toEqual({ workplaces: 4, additionalOrders: 3 }); save.flush(null);
     http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: 4, inProgress: 2, days: [] }); fixture.detectChanges();
-    expect(component.hasUnsavedChanges()).toBe(false); expect(fixture.nativeElement.textContent).toContain('Кількість робочих місць збережено');
+    expect(component.hasUnsavedChanges()).toBe(false); expect(fixture.nativeElement.textContent).toContain('Налаштування робочих місць збережено');
   });
   it('shows actual load and editable capacity before the collapsed calendar with all returned days', () => {
     const fixture = TestBed.createComponent(WorkplaceSettings); fixture.detectChanges();

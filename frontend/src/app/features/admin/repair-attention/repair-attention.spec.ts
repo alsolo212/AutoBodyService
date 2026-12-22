@@ -18,7 +18,7 @@ describe('RepairAttention', () => {
   let http: HttpTestingController;
   beforeEach(() => { TestBed.configureTestingModule({ imports: [RepairAttention], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] }); http = TestBed.inject(HttpTestingController); });
   afterEach(() => http.verify());
-  function create(data = overview) {
+  function create(data: object = overview) {
     const fixture = TestBed.createComponent(RepairAttention); fixture.detectChanges();
     http.expectOne('/api/admin/repair-planning').flush(data); fixture.detectChanges();
     for (const dialog of fixture.nativeElement.querySelectorAll('dialog') as NodeListOf<HTMLDialogElement>) { dialog.showModal = vi.fn(); dialog.close = vi.fn(); }
@@ -29,20 +29,23 @@ describe('RepairAttention', () => {
     expect([...root.querySelectorAll('.group h3')].map(e => e.textContent?.trim())).toEqual(['Прострочені ремонти', 'Можна почати раніше', 'Можна виконати на час паузи']);
     expect(root.querySelector('.overdue')?.textContent).toContain('31.12.2026');
     expect(root.querySelector('[aria-labelledby="early-title"]')?.textContent).toContain('01.01.2027 – 09.01.2027');
-    expect(root.querySelector('[aria-labelledby="pause-title"]')?.textContent).toContain('11.01.2027');
-    expect(root.querySelector('[aria-labelledby="pause-title"]')?.textContent).toContain('запас: 2');
+    expect(root.querySelector('[aria-labelledby="pause-title"]')?.textContent).not.toContain('11.01.2027');
+    expect(root.querySelector('[aria-labelledby="pause-title"]')?.textContent).toContain('Пропозиція:');
+    expect(root.querySelector('.overdue')?.textContent).toContain('Клієнт');
     expect([...root.querySelectorAll('#pause-buffer option')].map(option => (option as HTMLOptionElement).value)).toEqual(Array.from({ length: 15 }, (_, i) => String(i + 1)));
     expect((root.querySelector('#pause-buffer') as HTMLSelectElement).value).toBe('2');
     expect(root.querySelector('.overdue a')?.getAttribute('href')).toBe('/admin/appointments/late');
   });
-  it('shows empty states and leaves an agreed plan unchanged', () => {
-    const fixture = create(); fixture.componentInstance.keep(order, null); fixture.detectChanges();
+  it('persists dismissal and hides empty sections and the entire empty block', () => {
+    const fixture = create(); fixture.componentInstance.keep(order, null);
+    http.expectOne('/api/auth/antiforgery').flush(null);
+    const request = http.expectOne('/api/admin/repair-planning/early/dismiss');
+    expect(request.request.body).toMatchObject({ version: 7, pauseId: null, start: '2027-01-01' }); request.flush(null);
+    http.expectOne('/api/admin/repair-planning').flush({ ...overview, earlyOpportunity: null }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Погоджений план залишено без змін');
-    expect(fixture.nativeElement.textContent).toContain('Зараз немає пропозицій почати раніше');
-    http.expectNone('/api/auth/antiforgery');
+    expect(fixture.nativeElement.querySelector('#early-title')).toBeNull();
     fixture.componentInstance.load(); http.expectOne('/api/admin/repair-planning').flush(empty); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#overdue-title')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Зараз немає відповідних ремонтів на час паузи');
+    expect(fixture.nativeElement.querySelector('.attention')).toBeNull();
   });
   it('saves the buffer then reloads authoritative offers', () => {
     const fixture = create(); const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
@@ -50,7 +53,7 @@ describe('RepairAttention', () => {
     http.expectOne('/api/auth/antiforgery').flush(null);
     const put = http.expectOne('/api/admin/repair-planning/pause-buffer'); expect(put.request.body).toEqual({ days: 1 }); put.flush(null);
     http.expectOne('/api/admin/repair-planning').flush({ ...overview, pauseBufferDays: 1, pauseOffers: [{ ...pause, bufferDays: 1 }] }); fixture.detectChanges();
-    expect((fixture.nativeElement.querySelector('select') as HTMLSelectElement).value).toBe('1'); expect(fixture.nativeElement.textContent).toContain('запас: 1');
+    expect((fixture.nativeElement.querySelector('select') as HTMLSelectElement).value).toBe('1');
   });
   it('restores the buffer on save failure', () => {
     const fixture = create(); const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
@@ -76,7 +79,7 @@ describe('RepairAttention', () => {
     post.flush(null, { status: 409, statusText: 'Conflict' }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Зайнятість або замовлення змінилися'); expect(fixture.nativeElement.querySelector('#early-title')).toBeNull();
     fixture.componentInstance.load(); http.expectOne('/api/admin/repair-planning').flush(empty); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Зараз немає пропозицій почати раніше');
+    expect(fixture.nativeElement.querySelector('.attention')).toBeNull();
   });
   it('confirms an ordinary offer and reloads after successful saving', () => {
     const fixture = create(); fixture.componentInstance.requestAccept(order, null);
@@ -86,11 +89,22 @@ describe('RepairAttention', () => {
     expect(post.request.body).toEqual({ version: 7, pauseId: null, start: '2027-01-01', pauseBufferDays: null, pauseReturn: null, customerAgreed: true });
     post.flush(null); http.expectOne('/api/admin/repair-planning').flush(empty); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Погоджену дату збережено');
-    expect(fixture.nativeElement.textContent).toContain('Зараз немає пропозицій почати раніше');
+    expect(fixture.nativeElement.querySelector('.attention')).toBeNull();
   });
   it('records a pause refusal and reloads the queue', () => {
     const fixture = create(); fixture.componentInstance.decline(pausedCandidate, pause); http.expectOne('/api/auth/antiforgery').flush(null);
     const post = http.expectOne('/api/admin/repair-planning/pause/pause-1/decline'); expect(post.request.body).toEqual({ candidateId: 'pause-order' }); post.flush(null);
     http.expectOne('/api/admin/repair-planning').flush(empty); fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('Відмову зафіксовано');
+  });
+  it('shows independent pages of three early offers and retains the full list', () => {
+    const offers = Array.from({ length: 5 }, (_, i) => ({ ...order, id: `early-${i}`, model: `Авто ${i}` }));
+    const fixture = create({ ...overview, earlyOpportunities: offers });
+    const section = () => fixture.nativeElement.querySelector('[aria-labelledby="early-title"]') as HTMLElement;
+    expect(section().querySelectorAll('.offer')).toHaveLength(3);
+    expect(section().textContent).toContain('Авто 0');
+    const next = Array.from(section().querySelectorAll('button')).find(button => button.textContent?.includes('Наступні'))!;
+    next.click(); fixture.detectChanges();
+    expect(section().querySelectorAll('.offer')).toHaveLength(2);
+    expect(section().textContent).toContain('Авто 4');
   });
 });

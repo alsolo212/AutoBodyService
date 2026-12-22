@@ -54,12 +54,19 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
         var rows = await query.Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)
             .Select(x => new { x.Appointment.Id, x.Customer, x.Appointment.Vin, x.Appointment.RegistrationNumber, x.Appointment.Make, x.Appointment.Model, x.Appointment.InspectionStartUtc,
                 x.Appointment.Status, x.Appointment.RepairTerminated, x.Appointment.ActualRepairStartedOn, x.Appointment.ActualRepairFinishedOn, x.Appointment.InspectionPerformed, x.Appointment.InspectionPerformedOn,
+                HasActivePause = db.RepairPauses.Any(p => p.AppointmentId == x.Appointment.Id && p.EndedAtUtc == null),
                 PauseExpectedReturn = x.Appointment.Status == AppointmentStatus.Paused ? db.RepairPauses.Where(p => p.AppointmentId == x.Appointment.Id && p.EndedAtUtc == null).Select(p => (DateOnly?)p.ExpectedReturn).FirstOrDefault() : null, Version = EF.Property<uint>(x.Appointment, "Version"), Plan = x.Appointment.RepairPlan == null ? null : new AgreedRepairDetails(x.Appointment.RepairPlan.AgreedPrice,
                     x.Appointment.RepairPlan.Currency, x.Appointment.RepairPlan.PlannedStartUtc, x.Appointment.RepairPlan.EstimatedFinishUtc, x.Appointment.RepairPlan.CalendarDatesOnly, x.Appointment.RepairPlan.ForecastFinishUtc ?? x.Appointment.RepairPlan.EstimatedFinishUtc, x.Appointment.RepairPlan.ForecastFinishUtc != null || x.Appointment.RepairPlan.CalendarDatesOnly) }).ToListAsync(cancellationToken);
         var conflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts.ToDictionary(c => c.Id);
         var inspectionConflicts = await calendar.GetConflictingIdsAsync(rows.Select(x => x.Id).ToArray(), cancellationToken);
+        var workplaces = await db.RepairCapacity.AsNoTracking().Select(c => c.Workplaces).SingleAsync(cancellationToken);
+        var occupied = await db.Appointments.AsNoTracking().Where(a => a.Status == AppointmentStatus.InProgress ||
+                a.Status == AppointmentStatus.Paused && db.RepairPauses.Any(p => p.AppointmentId == a.Id && p.EndedAtUtc == null && !p.WorkplaceReleased))
+            .OrderBy(a => a.WorkplaceOccupiedAtUtc != null).ThenBy(a => a.WorkplaceOccupiedAtUtc).ThenBy(a => a.Id)
+            .Select(a => a.Id).ToListAsync(cancellationToken);
+        var excess = workplaces is int count ? occupied.Skip(count).ToHashSet() : [];
         return new(rows.Select(x => new AdminAppointmentListItem(x.Id, x.Customer, x.Vin, x.Make, x.Model, x.InspectionStartUtc,
-            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.ContainsKey(x.Id), x.RegistrationNumber, x.InspectionPerformed, x.InspectionPerformedOn, inspectionConflicts.Contains(x.Id), x.Status == AppointmentStatus.InProgress && x.Plan is not null && RepairCapacityStore.LocalDate(x.Plan.ForecastFinishUtc ?? x.Plan.EstimatedFinishUtc) < RepairCapacityStore.LocalDate(clock.GetUtcNow()), x.PauseExpectedReturn, conflicts.GetValueOrDefault(x.Id)?.AlternativeStart, x.RepairTerminated, x.ActualRepairStartedOn, x.ActualRepairFinishedOn)).ToArray(), filter.Page, filter.PageSize, total);
+            Local(x.InspectionStartUtc), x.Status, x.Plan, x.Version, conflicts.ContainsKey(x.Id), x.RegistrationNumber, x.InspectionPerformed, x.InspectionPerformedOn, inspectionConflicts.Contains(x.Id), x.Status == AppointmentStatus.InProgress && x.Plan is not null && RepairCapacityStore.LocalDate(x.Plan.ForecastFinishUtc ?? x.Plan.EstimatedFinishUtc) < RepairCapacityStore.LocalDate(clock.GetUtcNow()), x.PauseExpectedReturn, conflicts.GetValueOrDefault(x.Id)?.AlternativeStart, x.RepairTerminated, x.ActualRepairStartedOn, x.ActualRepairFinishedOn, excess.Contains(x.Id), x.HasActivePause)).ToArray(), filter.Page, filter.PageSize, total);
     }
 
     public async Task<AdminDashboard> GetDashboardAsync(CancellationToken cancellationToken)

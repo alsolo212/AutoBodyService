@@ -38,6 +38,17 @@ public sealed class RepairPlanningController(IRepairPlanning planning, IAdminApp
         return Result(await planning.DeclinePauseOfferAsync(pauseId, request.CandidateId!.Value, actor, cancellationToken));
     }
 
+    /// <summary>Keep the agreed plan and hide the currently displayed offer.</summary>
+    [HttpPost("{id:guid}/dismiss")]
+    public async Task<IActionResult> Dismiss(Guid id, DismissOfferRequest request, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier); if (actor is null) return Unauthorized();
+        if (request.PauseId is not null && (request.PauseBufferDays is null || request.PauseReturn is null) ||
+            request.PauseId is null && (request.PauseBufferDays is not null || request.PauseReturn is not null)) return BadRequest();
+        return Result(await planning.DismissOfferAsync(id, request.Version!.Value, request.PauseId, request.Start!.Value,
+            request.PauseReturn, request.PauseBufferDays, actor, cancellationToken));
+    }
+
     [HttpPost("{id:guid}/accept-earlier")]
     public async Task<IActionResult> AcceptEarlier(Guid id, AcceptEarlierRequest request, CancellationToken cancellationToken)
     {
@@ -91,6 +102,9 @@ public sealed class RepairPlanningController(IRepairPlanning planning, IAdminApp
 /// <summary>The candidate whose customer declined the current offer.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DeclineOfferRequest([Required] Guid? CandidateId);
+/// <summary>Identifies the offer whose agreed plan should remain unchanged.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DismissOfferRequest([Required] uint? Version, Guid? PauseId, [Required] DateOnly? Start, [Range(1, 15)] int? PauseBufferDays, DateOnly? PauseReturn);
 /// <summary>Explicit agreement to move a candidate earlier.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AcceptEarlierRequest([Required] uint? Version, Guid? PauseId, [Required] bool? CustomerAgreed, [Required] DateOnly? Start, [Range(1, 15)] int? PauseBufferDays, DateOnly? PauseReturn);

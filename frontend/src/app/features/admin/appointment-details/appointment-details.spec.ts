@@ -49,6 +49,19 @@ describe('administrative appointment details', () => {
   }
   function token() { http.expectOne('/api/auth/antiforgery').flush(null); }
 
+  it('warns before resuming a released pause when regular workplaces are full', () => {
+    const pause = { id: 'pause-1', reason: 'Деталі', durationDays: 2, workplaceReleased: true, startedOn: '2026-12-18', expectedReturn: '2026-12-22', remainingWorkDays: 1 };
+    const fixture = create({ ...base, status: 'Paused', repairPlan: { ...plan, forecastFinishUtc: '2026-12-24T22:00:00Z' }, activePause: pause });
+    http.expectOne('/api/admin/repair-planning/pause/pause-1/offer').flush({ pauseId: 'pause-1', candidate: null, expectedReturn: pause.expectedReturn, bufferDays: 2 });
+    const component = fixture.componentInstance; vi.spyOn(component, 'today', 'get').mockReturnValue('2026-12-20');
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="detail-transition-title"]') as HTMLDialogElement;
+    dialog.showModal = vi.fn(); component.requestAdvance();
+    http.expectOne(r => r.url === '/api/admin/repair-capacity').flush({ workplaces: 2, inProgress: 2, additionalOrders: 3, days: [] }); fixture.detectChanges();
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    expect(dialog.textContent).toContain('перевищить кількість робочих місць');
+    http.expectNone('/api/admin/appointments/order-1/resume');
+  });
+
   it('schedules a future pause without releasing the workplace in advance', () => {
     const fixture = create({ ...base, status: 'InProgress', repairPlan: { ...plan, forecastFinishUtc: '2026-12-24T22:00:00Z', forecastCalendarDatesOnly: true }, suggestedRemainingWorkDays: 8 });
     const component = fixture.componentInstance; vi.spyOn(component, 'today', 'get').mockReturnValue('2026-12-18');
@@ -269,6 +282,23 @@ describe('administrative appointment details', () => {
     expect(fixture.componentInstance.editingPlan()).toBe(false);
     expect(fixture.componentInstance.item()?.version).toBe(41);
     http.expectNone('/api/auth/antiforgery');
+  });
+
+  it('opens the cost and dates form from a board action', () => {
+    snapshot.queryParamMap = convertToParamMap({ action: 'edit-plan', version: '41' });
+    const fixture = create({ ...base, status: 'Scheduled', repairPlan: plan });
+    expect(fixture.componentInstance.editingPlan()).toBe(true);
+    expect(fixture.nativeElement.querySelector('#plan-price')).not.toBeNull();
+  });
+
+  it('opens the stage correction form from a board action', () => {
+    snapshot.queryParamMap = convertToParamMap({ action: 'correct', version: '41' });
+    const fixture = create({ ...base, status: 'InProgress', repairPlan: plan, history: [
+      ...base.history, { fromStatus: 'Scheduled', toStatus: 'InProgress', changedAtUtc: '2026-01-02T10:00:00Z', actorName: 'Тест', reason: null },
+    ] });
+    expect(fixture.componentInstance.correcting()).toBe(true);
+    expect(fixture.nativeElement.querySelector('#correction-heading').textContent).toContain('Виправити етап');
+    expect(fixture.nativeElement.querySelector('#correction-target')).not.toBeNull();
   });
 
   it('renders active and historical assignments with actor names, timestamps and legacy unknown release actor', () => {

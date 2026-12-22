@@ -789,10 +789,10 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         using var first = await Login(admin.Phone); using var second = await Login(secondAdmin.Phone);
         Assert.Equal(HttpStatusCode.NoContent, (await first.PostAsJsonAsync(Url(pausedId) + "/pause", new { version = await Version(first, pausedId), reason = "Parts", expectedReturn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv")).DateTime).AddDays(10), workplaceReleased = true })).StatusCode);
         await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces;
+        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces; var previousExtra = capacity.AdditionalOrders;
         capacity.Workplaces = await db.Appointments.CountAsync(a => a.Status == AppointmentStatus.InProgress) +
             await db.RepairPauses.CountAsync(p => p.EndedAtUtc == null && !p.WorkplaceReleased) + 1;
-        await db.SaveChangesAsync();
+        capacity.AdditionalOrders = 0; await db.SaveChangesAsync();
         try
         {
             var pauseVersion = await Version(first, pausedId); var candidateVersion = await Version(second, candidateId);
@@ -800,7 +800,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             Assert.Equal(1, results.Count(r => r.StatusCode == HttpStatusCode.NoContent));
             Assert.Equal(1, results.Count(r => r.StatusCode == HttpStatusCode.Conflict));
         }
-        finally { capacity.Workplaces = previous; await db.SaveChangesAsync(); }
+        finally { capacity.Workplaces = previous; capacity.AdditionalOrders = previousExtra; await db.SaveChangesAsync(); }
     }
 
     [PostgresFact]
@@ -891,9 +891,9 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var firstId = await Add(owner.Id, AppointmentStatus.Scheduled); var secondId = await Add(owner.Id, AppointmentStatus.Scheduled);
         using var actor = await Login(admin.Phone);
         await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces;
+        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces; var previousExtra = capacity.AdditionalOrders;
         var occupied = await db.Appointments.CountAsync(a => a.Status == AppointmentStatus.InProgress);
-        capacity.Workplaces = occupied + 1; await db.SaveChangesAsync();
+        capacity.Workplaces = occupied + 1; capacity.AdditionalOrders = 0; await db.SaveChangesAsync();
         try
         {
             Assert.Equal(HttpStatusCode.NoContent, (await Transition(actor, firstId, await Version(actor, firstId), "InProgress")).StatusCode);
@@ -901,7 +901,7 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             Assert.Equal(HttpStatusCode.NoContent, (await Transition(actor, firstId, await Version(actor, firstId), "AwaitingPayment")).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await Transition(actor, secondId, await Version(actor, secondId), "InProgress")).StatusCode);
         }
-        finally { capacity.Workplaces = previous; await db.SaveChangesAsync(); }
+        finally { capacity.Workplaces = previous; capacity.AdditionalOrders = previousExtra; await db.SaveChangesAsync(); }
     }
 
     [PostgresFact]
@@ -911,8 +911,9 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
         var firstId = await Add(owner.Id, AppointmentStatus.Scheduled); var secondId = await Add(owner.Id, AppointmentStatus.Scheduled);
         using var first = await Login(admin.Phone); using var second = await Login(other.Phone);
         await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces;
+        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces; var previousExtra = capacity.AdditionalOrders;
         capacity.Workplaces = (await db.Appointments.CountAsync(a => a.Status == AppointmentStatus.InProgress)) + 1;
+        capacity.AdditionalOrders = 0;
         await db.SaveChangesAsync();
         try
         {
@@ -923,7 +924,73 @@ public sealed class AdminAppointmentCommandsPostgresTests(PostgresIdentityFixtur
             var states = await db.Appointments.AsNoTracking().Where(a => a.Id == firstId || a.Id == secondId).Select(a => a.Status).ToListAsync();
             Assert.Contains(AppointmentStatus.Scheduled, states); Assert.Contains(AppointmentStatus.InProgress, states);
         }
-        finally { capacity.Workplaces = previous; await db.SaveChangesAsync(); }
+        finally { capacity.Workplaces = previous; capacity.AdditionalOrders = previousExtra; await db.SaveChangesAsync(); }
+    }
+
+    [PostgresFact]
+    public async Task ExtraWorkplaceLimitMarksLatestOrderAndClearsAfterRelease()
+    {
+        var owner = await User("User"); var admin = await User("Admin");
+        var first = await Add(owner.Id, AppointmentStatus.Scheduled); var extra = await Add(owner.Id, AppointmentStatus.Scheduled); var blocked = await Add(owner.Id, AppointmentStatus.Scheduled);
+        using var actor = await Login(admin.Phone);
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces; var previousExtra = capacity.AdditionalOrders;
+        var existing = await db.Appointments.AsNoTracking().Where(a => a.Status == AppointmentStatus.InProgress || a.Status == AppointmentStatus.Paused)
+            .Select(a => new { a.Id, a.Status }).ToListAsync();
+        var existingIds = existing.Select(x => x.Id).ToArray();
+        await db.Appointments.Where(a => existingIds.Contains(a.Id)).ExecuteUpdateAsync(s => s.SetProperty(a => a.Status, AppointmentStatus.Cancelled));
+        capacity.Workplaces = 1; capacity.AdditionalOrders = 1; await db.SaveChangesAsync();
+        try
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await Transition(actor, first, await Version(actor, first), "InProgress")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await Transition(actor, extra, await Version(actor, extra), "InProgress")).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await Transition(actor, blocked, await Version(actor, blocked), "InProgress")).StatusCode);
+            var overview = scope.ServiceProvider.GetRequiredService<IAdminOverviewQueries>();
+            var filter = new AdminAppointmentFilter(AppointmentStatus.InProgress, null, null, null, "inspection", false, 1, 5000, true);
+            var page = await overview.GetAppointmentsAsync(filter, default);
+            Assert.False(page.Items.Single(x => x.Id == first).IsOverCapacity);
+            Assert.True(page.Items.Single(x => x.Id == extra).IsOverCapacity);
+            Assert.Equal(HttpStatusCode.NoContent, (await Transition(actor, first, await Version(actor, first), "AwaitingPayment")).StatusCode);
+            page = await overview.GetAppointmentsAsync(filter, default);
+            Assert.False(page.Items.Single(x => x.Id == extra).IsOverCapacity);
+        }
+        finally
+        {
+            capacity.Workplaces = previous; capacity.AdditionalOrders = previousExtra; await db.SaveChangesAsync();
+            foreach (var group in existing.GroupBy(x => x.Status))
+            {
+                var ids = group.Select(x => x.Id).ToArray();
+                await db.Appointments.Where(a => ids.Contains(a.Id)).ExecuteUpdateAsync(s => s.SetProperty(a => a.Status, group.Key));
+            }
+        }
+    }
+
+    [PostgresFact]
+    public async Task ConcurrentStartsCompeteForLastExtraOrder()
+    {
+        var owner = await User("User"); var admin = await User("Admin"); var other = await User("SuperAdmin");
+        var occupiedId = await Add(owner.Id, AppointmentStatus.InProgress);
+        var firstId = await Add(owner.Id, AppointmentStatus.Scheduled); var secondId = await Add(owner.Id, AppointmentStatus.Scheduled);
+        using var first = await Login(admin.Phone); using var second = await Login(other.Phone);
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var capacity = await db.RepairCapacity.SingleAsync(); var previous = capacity.Workplaces; var previousExtra = capacity.AdditionalOrders;
+        capacity.Workplaces = await db.Appointments.CountAsync(a => a.Status == AppointmentStatus.InProgress ||
+            a.Status == AppointmentStatus.Paused && db.RepairPauses.Any(p => p.AppointmentId == a.Id && p.EndedAtUtc == null && !p.WorkplaceReleased));
+        capacity.AdditionalOrders = 1; await db.SaveChangesAsync();
+        try
+        {
+            var v1 = await Version(first, firstId); var v2 = await Version(second, secondId);
+            var results = await Task.WhenAll(Transition(first, firstId, v1, "InProgress"), Transition(second, secondId, v2, "InProgress"));
+            Assert.Single(results, response => response.StatusCode == HttpStatusCode.NoContent);
+            Assert.Single(results, response => response.StatusCode == HttpStatusCode.Conflict);
+        }
+        finally
+        {
+            capacity.Workplaces = previous; capacity.AdditionalOrders = previousExtra;
+            foreach (var order in await db.Appointments.Where(a => a.Id == occupiedId || a.Id == firstId || a.Id == secondId).ToListAsync())
+                if (order.Status == AppointmentStatus.InProgress) order.FinishRepair();
+            await db.SaveChangesAsync();
+        }
     }
 
     [PostgresFact]

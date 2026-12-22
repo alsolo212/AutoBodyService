@@ -250,7 +250,7 @@ export class AppointmentsBoard {
       next: () => { this.success.set('Статус оновлено.'); this.resetPages(); this.reload(); },
       error: (error: unknown) => {
         this.actionMessage.set(error instanceof HttpErrorResponse && error.status === 409
-          ? 'Замовлення змінилося. Дошку оновлено; перевірте стан перед наступною дією.'
+          ? 'Замовлення або зайнятість місць змінилися, або досягнуто дозволеного ліміту. Дошку оновлено; перевірте стан перед наступною дією.'
           : error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ до дії заборонено.'
           : error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.'
           : error instanceof HttpErrorResponse && error.status === 404 ? 'Замовлення не знайдено. Дошку оновлено.'

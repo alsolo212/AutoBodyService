@@ -49,13 +49,13 @@ test('admin corrects completion and restores an occupied inspection without losi
     }
   }, setup.id);
   await page.goto(`/admin/appointments/${setup.id}`);
-  await page.getByRole('button', { name: 'Виправити статус', exact: true }).click();
+  await page.getByRole('button', { name: 'Виправити етап', exact: true }).click();
   await page.getByLabel('Повернути статус').selectOption('AwaitingPayment');
   await page.getByLabel('Причина виправлення').fill('Помилкове завершення');
   await expect(page.getByText(/не повертає і не отримує кошти/)).toBeVisible();
   await page.getByRole('button', { name: 'Перевірити і продовжити' }).click();
-  await page.getByRole('dialog', { name: 'Підтвердити виправлення статусу?' }).getByRole('button', { name: 'Виправити' }).click();
-  await expect(page.getByText('Статус виправлено.')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Підтвердити виправлення етапу?' }).getByRole('button', { name: 'Виправити' }).click();
+  await expect(page.getByText('Етап виправлено.')).toBeVisible();
   await page.getByRole('tab', { name: 'Історія' }).click();
   await expect(page.getByText('Для поточного стану оплата і видача не підтверджені.')).toBeVisible();
   await page.getByRole('tab', { name: 'Дії', exact: true }).click();
@@ -65,13 +65,13 @@ test('admin corrects completion and restores an occupied inspection without losi
   await page.getByRole('tab', { name: 'Історія' }).click();
   await expect(page.getByText('Підтвердив(ла):', { exact: false })).toHaveCount(2);
   await page.goto(`/admin/appointments/${setup.cancelled}`);
-  await page.getByRole('button', { name: 'Виправити статус', exact: true }).click();
+  await page.getByRole('button', { name: 'Виправити етап', exact: true }).click();
   await expect(page.getByText('Попередній час недоступний. Оберіть інший вільний час.')).toBeVisible();
   await page.getByLabel('Причина виправлення').fill('Помилкове скасування');
   const choices = page.getByLabel('Вільний час'); await choices.selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Перевірити і продовжити' }).click();
-  await page.getByRole('dialog', { name: 'Підтвердити виправлення статусу?' }).getByRole('button', { name: 'Виправити' }).click();
-  await expect(page.getByText('Статус виправлено.')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Підтвердити виправлення етапу?' }).getByRole('button', { name: 'Виправити' }).click();
+  await expect(page.getByText('Етап виправлено.')).toBeVisible();
   await page.getByRole('tab', { name: 'Історія' }).click();
   await expect(page.getByText('Помилкове скасування')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

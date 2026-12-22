@@ -66,6 +66,55 @@ public sealed class RepairEarlyOffersPostgresTests(PostgresIdentityFixture fixtu
     private static RepairPlanning Planning(ApplicationDbContext db, FakeTimeProvider clock) => new(db, new AutoBodyService.Infrastructure.Audit.AdminAuditWriter(db, clock), clock);
 
     [PostgresFact]
+    public Task DismissedEarlyOfferIsSharedAndReappearsForChangedWindow() => Run(async (db, actor, clock) =>
+    {
+        var first = Order(actor, 10, 0); var second = Order(actor, 20, 0);
+        db.Appointments.AddRange(first, second); await db.SaveChangesAsync();
+        var planning = Planning(db, clock);
+        var before = await planning.OverviewAsync(default);
+        Assert.Contains(before.EarlyOpportunities, x => x.Id == first.Id);
+        Assert.Contains(before.EarlyOpportunities, x => x.Id == second.Id);
+        var offer = before.EarlyOpportunities.Single(x => x.Id == first.Id);
+        Assert.Equal(AdminAppointmentResult.Success, await planning.DismissOfferAsync(first.Id, offer.Version, null, offer.AlternativeStart!.Value, null, null, actor, default));
+        Assert.Equal(AdminAppointmentResult.Success, await planning.DismissOfferAsync(first.Id, offer.Version, null, offer.AlternativeStart!.Value, null, null, actor, default));
+        Assert.Equal(1, await db.RepairOfferDismissals.CountAsync(x => x.AppointmentId == first.Id));
+        Assert.DoesNotContain((await Planning(db, clock).OverviewAsync(default)).EarlyOpportunities, x => x.Id == first.Id);
+        Assert.Contains((await Planning(db, clock).OverviewAsync(default)).EarlyOpportunities, x => x.Id == second.Id);
+        var blocker = Order(actor, 0, 0); blocker.StartRepair(); db.Appointments.Add(blocker); await db.SaveChangesAsync();
+        var changed = (await planning.OverviewAsync(default)).EarlyOpportunities.Single(x => x.Id == first.Id);
+        Assert.NotEqual(offer.AlternativeStart, changed.AlternativeStart);
+        Assert.False(await db.RepairOfferDeclines.AnyAsync(x => x.AppointmentId == first.Id || x.AppointmentId == second.Id));
+    });
+
+    [PostgresFact]
+    public Task CompetingEarlyOffersAreRecheckedAfterOneIsAccepted() => Run(async (db, actor, clock) =>
+    {
+        var first = Order(actor, 10, 0); var second = Order(actor, 20, 0);
+        db.Appointments.AddRange(first, second); await db.SaveChangesAsync();
+        var planning = Planning(db, clock); var offers = (await planning.OverviewAsync(default)).EarlyOpportunities;
+        var one = offers.Single(x => x.Id == first.Id); var two = offers.Single(x => x.Id == second.Id);
+        Assert.Equal(one.AlternativeStart, two.AlternativeStart);
+        var commands = new AdminAppointmentCommands(new AdminAppointmentStore(db, new AutoBodyService.Infrastructure.Audit.AdminAuditWriter(db, clock), clock, planning: planning));
+        Assert.Equal(AdminAppointmentResult.Success, await commands.AcceptEarlierAsync(one.Id, one.Version, actor, null, one.AlternativeStart!.Value, null, null, default));
+        Assert.Equal(AdminAppointmentResult.Conflict, await commands.AcceptEarlierAsync(two.Id, two.Version, actor, null, two.AlternativeStart!.Value, null, null, default));
+    });
+
+    [PostgresFact]
+    public Task DismissingPauseOfferShowsAnotherCandidateWithoutRecordingDecline() => Run(async (db, actor, clock) =>
+    {
+        var paused = Order(actor, -2, 5, true); var pause = Pause(paused, actor);
+        var first = Order(actor, 12, 7); var second = Order(actor, 13, 7);
+        db.Appointments.AddRange(paused, first, second); db.RepairPauses.Add(pause); await db.SaveChangesAsync();
+        var planning = Planning(db, clock); var initial = (await planning.PauseOfferAsync(pause.Id, default))!;
+        var candidate = Assert.IsType<RepairPlanningOrder>(initial.Candidate);
+        Assert.Equal(AdminAppointmentResult.Success, await planning.DismissOfferAsync(candidate.Id, candidate.Version, pause.Id,
+            candidate.AlternativeStart!.Value, initial.ExpectedReturn, initial.BufferDays, actor, default));
+        var next = (await planning.PauseOfferAsync(pause.Id, default))!.Candidate;
+        Assert.NotNull(next); Assert.NotEqual(candidate.Id, next.Id);
+        Assert.False(await db.RepairOfferDeclines.AnyAsync(x => x.PauseId == pause.Id));
+    });
+
+    [PostgresFact]
     public Task QueueReserveAndStaleConfirmationUseOneCalculation() => Run(async (db, actor, clock) =>
     {
         var paused = Order(actor, -2, 5, true); var pause = Pause(paused, actor);

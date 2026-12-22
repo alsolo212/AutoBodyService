@@ -43,10 +43,24 @@
                       <h3><a [routerLink]="['/admin/appointments', card.id]">{{ card.make }} {{ card.model }}</a></h3>
                       <p class="client">{{ card.customerName }}</p>
                       <details #cardMenu class="card-menu"><summary [attr.aria-label]="'Дії: ' + card.make + ' ' + card.model">⋯</summary>
-                        <div class="card-menu__items"><a [routerLink]="['/admin/appointments', card.id]" (click)="cardMenu.open = false">Перегляд</a>@if (card.status === 'AwaitingInspection') { <button type="button" [disabled]="saving() || loading() || card.inspectionPerformed" (click)="cardMenu.open = false; reschedule(card)">Перенести огляд</button><button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; openInspection(card)">{{ card.inspectionPerformed ? 'Скасувати очікування погодження' : 'Очікує погодження' }}</button> }@if (canCancel(card.status)) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; cancel(card)">Скасувати</button> }</div>
+                        <div class="card-menu__items"><a [routerLink]="['/admin/appointments', card.id]" (click)="cardMenu.open = false">Перегляд</a>
+                          @if (card.status === 'AwaitingInspection') { <button type="button" [disabled]="saving() || loading() || card.inspectionPerformed" (click)="cardMenu.open = false; reschedule(card)">Перенести огляд</button><button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; openInspection(card)">{{ card.inspectionPerformed ? 'Скасувати очікування погодження' : 'Очікує погодження' }}</button> }
+                          @if (card.status === 'Scheduled' || card.status === 'InProgress' || card.status === 'Paused' || card.status === 'AwaitingPayment') {
+                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'edit-plan', version: card.version }" (click)="cardMenu.open = false">Змінити вартість або терміни</a>
+                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'correct', version: card.version }" (click)="cardMenu.open = false">Виправити етап</a>
+                          }
+                          @if (card.status === 'InProgress' || card.status === 'Paused') {
+                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'delay', version: card.version }" (click)="cardMenu.open = false">Затримка ремонту</a>
+                          }
+                          @if (card.status === 'InProgress' && !card.hasActivePause) {
+                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'pause', version: card.version }" (click)="cardMenu.open = false">Призупинити ремонт</a>
+                          }
+                          @if (canCancel(card.status)) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; cancel(card)">Скасувати</button> }
+                        </div>
                       </details>
                     </div>
                     @if (card.repairTerminated && card.status !== 'Cancelled') { <p class="inspection-label">Ремонт припинено</p> }
+                    @if (card.isOverCapacity) { <p class="conflict-label">Понад ліміт місць</p> }
                     @if (card.status === 'Paused') { <p class="paused-label" [attr.title]="card.pauseExpectedReturn ? 'Призупинено до ' + calendarDate(card.pauseExpectedReturn) : null">Призупинено@if (card.pauseExpectedReturn) { до <span aria-hidden="true">{{ calendarDate(card.pauseExpectedReturn).slice(0, 5) }}</span><span class="visually-hidden">{{ calendarDate(card.pauseExpectedReturn) }}</span> }</p> }
                     @if (card.status === 'AwaitingInspection' && card.inspectionPerformed) { <p class="inspection-label">Очікує погодження</p> }
                     @if (card.status !== 'Cancelled' && card.needsReschedule) { <p class="inspection-label"><span aria-hidden="true">↪</span> Потребує перенесення</p> }

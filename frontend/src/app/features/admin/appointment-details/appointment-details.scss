@@ -6,6 +6,10 @@
 [role='tabpanel'][hidden] { display: none; }
 .detail-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .section-heading p { margin: .5rem 0 0; color: var(--muted); font-size: .88rem; line-height: 1.5; }
+.profile-panel > :is(p, .field, .form-actions, button, form) { margin-top: 1rem; }
+.profile-panel > p { margin-bottom: 0; }
+.profile-panel > .field + .button { margin-top: 1rem; }
+.status + .status { margin-left: .5rem; }
 .status { display: inline-block; margin: .75rem 0 0; padding: .45rem .7rem; background: #e4eddb; border-radius: 2rem; color: #405c3a; font-size: .8rem; font-weight: 700; }
 .status--paused { background: #ffe7a3; color: #624400; }
 .date-conflict { margin: 1rem 0; padding: .9rem; border: 1px solid #b42318; border-radius: .5rem; background: #fff0ee; color: #8b1d16; }

@@ -68,6 +68,21 @@ describe('administrative board', () => {
     expect(fixture.nativeElement.querySelector('.paused-label').getAttribute('title')).toBe('Призупинено до 20.12.2026');
   });
 
+  it('offers actions for the current stage and marks excess occupancy', () => {
+    const fixture = create([card('Scheduled'), { ...card('InProgress'), isOverCapacity: true }, card('Paused'), card('AwaitingPayment'), card('Completed')]);
+    const menu = (id: string) => (fixture.nativeElement.querySelector(`[data-card-id="${id}"] .card-menu__items`) as HTMLElement).textContent!;
+    expect(menu('Scheduled')).toContain('Змінити вартість або терміни');
+    expect(menu('Scheduled')).toContain('Виправити етап');
+    expect(menu('InProgress')).toContain('Затримка ремонту');
+    expect(menu('InProgress')).toContain('Призупинити ремонт');
+    expect(menu('Paused')).toContain('Затримка ремонту');
+    expect(menu('Paused')).not.toContain('Призупинити ремонт');
+    expect(menu('AwaitingPayment')).not.toContain('Скасувати');
+    expect(menu('AwaitingPayment')).toContain('Виправити етап');
+    expect(menu('Completed').trim()).toBe('Перегляд');
+    expect(fixture.nativeElement.querySelector('[data-card-id="InProgress"]').textContent).toContain('Понад ліміт місць');
+  });
+
   it('uses the appropriate interval for each status and hides cancelled terms', () => {
     const plan = { agreedPriceExact: '200', currency: 'UAH', plannedStartUtc: '2026-12-20T22:00:00Z', estimatedFinishUtc: '2026-12-24T22:00:00Z', calendarDatesOnly: true, forecastFinishUtc: '2026-12-29T22:00:00Z', forecastCalendarDatesOnly: true };
     const rows = [
@@ -335,7 +350,7 @@ describe('administrative board', () => {
     component.advance(card('Scheduled')); component.confirmAdvance(); http.expectOne('/api/auth/antiforgery').flush(null);
     const request = http.expectOne('/api/admin/appointments/Scheduled/transition');
     request.flush(null, { status: 409, statusText: 'Conflict' });
-    expect(component.actionMessage()).toContain('Замовлення змінилося');
+    expect(component.actionMessage()).toContain('зайнятість місць змінилися');
     flushPages([card('InProgress', 'Scheduled')]); fixture.detectChanges();
     expect(component.columns().find(c => c.status === 'Scheduled')!.items).toHaveLength(0);
     expect(component.columns().find(c => c.status === 'InProgress')!.items[0].id).toBe('Scheduled');

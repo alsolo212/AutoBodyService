@@ -131,6 +131,18 @@ describe('Dashboard', () => {
     expect(element.querySelector('.free-slots')?.textContent).toContain('11:00');
     expect(element.querySelector('.inspection-entry')?.textContent).toContain('12:00');
   });
+  it('groups adjacent free inspection starts without bridging an occupied slot', () => {
+    const fixture = create();
+    fixture.componentInstance.slots.set([
+      { startUtc: '2026-07-01T06:00:00Z', endUtc: '2026-07-01T06:30:00Z' },
+      { startUtc: '2026-07-01T06:30:00Z', endUtc: '2026-07-01T07:00:00Z' },
+      { startUtc: '2026-07-01T07:30:00Z', endUtc: '2026-07-01T08:00:00Z' },
+    ]); fixture.detectChanges();
+    const text = fixture.nativeElement.querySelector('.free-slots').textContent;
+    expect(text).toContain('09:00 – 09:30');
+    expect(text).toContain('10:30');
+    expect(text).not.toContain('09:00 – 10:30');
+  });
   it('keeps order links, event times and per-customer contact actions in compact rows', () => {
     const fixture = create(); const element = fixture.nativeElement as HTMLElement;
     const inspection = element.querySelector('.inspection-entry')!;

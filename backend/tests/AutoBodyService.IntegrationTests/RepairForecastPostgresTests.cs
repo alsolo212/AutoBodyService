@@ -417,9 +417,10 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var audit = scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>();
-        var setting = await db.RepairCapacity.SingleAsync(); var previous = setting.Workplaces;
+        var setting = await db.RepairCapacity.SingleAsync(); var previous = setting.Workplaces; var previousExtra = setting.AdditionalOrders;
         setting.Workplaces = await db.Appointments.CountAsync(a => a.Status == AppointmentStatus.InProgress ||
             a.Status == AppointmentStatus.Paused && db.RepairPauses.Any(p => p.AppointmentId == a.Id && p.EndedAtUtc == null && !p.WorkplaceReleased));
+        setting.AdditionalOrders = 0;
         await db.SaveChangesAsync();
         try
         {
@@ -437,7 +438,7 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
             Assert.Null(plan.ForecastFinishUtc);
             Assert.Equal(Date(17), RepairCapacityStore.LocalDate(plan.EstimatedFinishUtc));
         }
-        finally { setting.Workplaces = previous; await db.SaveChangesAsync(); }
+        finally { setting.Workplaces = previous; setting.AdditionalOrders = previousExtra; await db.SaveChangesAsync(); }
     }
 
     [PostgresFact]
@@ -452,10 +453,10 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
         }
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var setting = await db.RepairCapacity.SingleAsync(); var previous = setting.Workplaces;
+        var setting = await db.RepairCapacity.SingleAsync(); var previous = setting.Workplaces; var previousExtra = setting.AdditionalOrders;
         var occupied = await db.Appointments.CountAsync(a => a.Status == AppointmentStatus.InProgress ||
             a.Status == AppointmentStatus.Paused && db.RepairPauses.Any(p => p.AppointmentId == a.Id && p.EndedAtUtc == null && !p.WorkplaceReleased));
-        setting.Workplaces = occupied + 1; await db.SaveChangesAsync();
+        setting.Workplaces = occupied + 1; setting.AdditionalOrders = 0; await db.SaveChangesAsync();
         try
         {
             var v1 = await VersionAsync(first.Id); var v2 = await VersionAsync(second.Id);
@@ -463,6 +464,6 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
             Assert.Single(results, x => x == AdminAppointmentResult.Success);
             Assert.Single(results, x => x == AdminAppointmentResult.Conflict);
         }
-        finally { setting.Workplaces = previous; await db.SaveChangesAsync(); }
+        finally { setting.Workplaces = previous; setting.AdditionalOrders = previousExtra; await db.SaveChangesAsync(); }
     }
 }

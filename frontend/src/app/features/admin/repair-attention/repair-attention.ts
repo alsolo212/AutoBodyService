@@ -6,11 +6,12 @@ import { finalize } from 'rxjs';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { calendarDate } from '../../../shared/time/kyiv-time';
 import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
+import { DashboardPager } from '../dashboard/dashboard-pager/dashboard-pager';
 import { PauseOffer, PlanningOrder, PlanningOverview, RepairPlanningApi } from '../repair-planning-api';
 
 interface Selection { candidate: PlanningOrder; pause: PauseOffer | null; }
 
-@Component({ selector: 'app-repair-attention', imports: [RouterLink, ConfirmDialog, ManualContactDialog],
+@Component({ selector: 'app-repair-attention', imports: [RouterLink, ConfirmDialog, ManualContactDialog, DashboardPager],
   templateUrl: './repair-attention.html', styleUrl: './repair-attention.scss' })
 export class RepairAttention {
   private readonly api = inject(RepairPlanningApi);
@@ -19,7 +20,9 @@ export class RepairAttention {
   private readonly contact = viewChild.required(ManualContactDialog);
   readonly contactRecorded = output<void>();
   private pending: Selection | null = null;
-  private readonly hidden = signal<ReadonlySet<string>>(new Set());
+  readonly overdueOffset = signal(0);
+  readonly earlyOffset = signal(0);
+  readonly pauseOffset = signal(0);
   readonly overview = signal<PlanningOverview | null>(null);
   readonly loading = signal(false);
   readonly saving = signal(false);
@@ -27,12 +30,14 @@ export class RepairAttention {
   readonly notice = signal('');
   readonly buffers = Array.from({ length: 15 }, (_, i) => i + 1);
   readonly date = calendarDate;
-  readonly early = computed(() => {
-    const candidate = this.overview()?.earlyOpportunity;
-    return candidate && !this.hidden().has(`ordinary:${candidate.id}`) ? candidate : null;
-  });
-  readonly pauses = computed(() => (this.overview()?.pauseOffers ?? []).filter(offer =>
-    offer.candidate && !this.hidden().has(`${offer.pauseId}:${offer.candidate.id}`)));
+  readonly early = computed(() => this.overview()?.earlyOpportunities ?? (this.overview()?.earlyOpportunity ? [this.overview()!.earlyOpportunity!] : []));
+  readonly pauses = computed(() => (this.overview()?.pauseOffers ?? []).filter(offer => !!offer.candidate));
+  readonly overdue = computed(() => this.overview()?.overdue ?? []);
+  readonly hasContent = computed(() => !!(this.early().length || this.pauses().length || this.overdue().length));
+  page<T>(items: T[], offset: number) {
+    const safe = Math.min(offset, Math.max(0, Math.ceil(items.length / 3) - 1) * 3);
+    return { offset: safe, items: items.slice(safe, safe + 3), hasMore: safe + 3 < items.length };
+  }
 
   constructor() { this.load(); }
 
@@ -57,7 +62,7 @@ export class RepairAttention {
     this.saving.set(true); this.error.set(''); this.notice.set('');
     this.api.setPauseBuffer(days).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.saving.set(false); this.overview.set(null); this.hidden.set(new Set());
+        this.saving.set(false); this.overview.set(null);
         this.notice.set('Запас збережено.'); this.load();
       },
       error: () => { control.value = String(current.pauseBufferDays); this.error.set('Не вдалося зберегти запас. Спробуйте ще раз.'); },
@@ -67,8 +72,11 @@ export class RepairAttention {
   call(candidate: PlanningOrder) { if (!this.saving() && !this.loading()) this.contact().open(candidate.id, 'Agreement', candidate, true); }
   keep(candidate: PlanningOrder, pause: PauseOffer | null) {
     if (this.saving() || this.loading()) return;
-    this.hidden.update(current => new Set([...current, `${pause?.pauseId ?? 'ordinary'}:${candidate.id}`]));
-    this.notice.set('Погоджений план залишено без змін.');
+    this.saving.set(true); this.error.set(''); this.notice.set('');
+    this.api.dismiss(candidate, pause).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => { this.saving.set(false); this.notice.set('Погоджений план залишено без змін.'); this.load(); },
+      error: () => { this.error.set('Пропозиція змінилася або її не вдалося приховати. Оновіть дані.'); },
+    });
   }
   decline(candidate: PlanningOrder, pause: PauseOffer) {
     if (this.saving() || this.loading()) return;
@@ -89,7 +97,7 @@ export class RepairAttention {
     const { candidate, pause } = selected;
     this.api.accept(candidate, pause?.pauseId ?? null, pause?.bufferDays ?? null, pause?.expectedReturn ?? null)
       .pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: () => { this.saving.set(false); this.overview.set(null); this.hidden.set(new Set()); this.notice.set('Погоджену дату збережено.'); this.load(); },
+        next: () => { this.saving.set(false); this.overview.set(null); this.notice.set('Погоджену дату збережено.'); this.load(); },
         error: (error: unknown) => {
           this.overview.set(null);
           this.error.set(error instanceof HttpErrorResponse && error.status === 409

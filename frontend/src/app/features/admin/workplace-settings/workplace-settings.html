@@ -11,7 +11,7 @@
       <p class="hint">Включає паузи без звільнення місця.</p>
       @if (load.workplaces !== null && load.inProgress > load.workplaces) { <p class="capacity-warning" role="alert">Фактична зайнятість перевищує кількість місць.</p> }
     </div>
-    <form class="capacity-form" [formGroup]="capacityForm" (ngSubmit)="save()"><div class="field"><label class="field__label" for="workplaces">Кількість робочих місць</label><input id="workplaces" class="field__input" type="number" min="1" step="1" formControlName="workplaces" [readOnly]="saving()" /></div><button class="button button--primary" type="submit" [disabled]="loading() || saving() || capacityForm.invalid">Зберегти кількість місць</button></form>
+    <form class="capacity-form" [formGroup]="capacityForm" (ngSubmit)="save()"><div class="field"><label class="field__label" for="workplaces">Кількість робочих місць</label><input id="workplaces" class="field__input" type="number" min="1" step="1" formControlName="workplaces" [readOnly]="saving()" /></div><div class="field"><label class="field__label" for="additional-orders">Додаткові замовлення в роботі</label><input id="additional-orders" class="field__input" type="number" min="0" max="10" step="1" formControlName="additionalOrders" [readOnly]="saving()" /><span class="field__hint">Максимальна кількість замовлень, які можна взяти в роботу понад кількість робочих місць.</span></div><button class="button button--primary" type="submit" [disabled]="loading() || saving() || capacityForm.invalid">Зберегти налаштування</button></form>
   }
   <details class="planned-capacity">
     <summary>Показати планову зайнятість за днями @if (displayedMonth()) { · {{ displayedMonth() }} }</summary>

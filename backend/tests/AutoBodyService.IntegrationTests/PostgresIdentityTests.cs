@@ -206,6 +206,8 @@ public sealed class PostgresIdentityTests(PostgresIdentityFixture fixture) : IDi
             await db.Database.ExecuteSqlRawAsync("UPDATE \"Appointments\" SET \"ActualRepairStartedOn\" = DATE '2030-01-01' WHERE \"Model\" = 'Active'");
             var rollback = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync("20261220135203_RepairTermination"));
             Assert.Contains("actual repair dates exist", rollback.MessageText);
+            // Later migrations can already have rolled back before the guarded migration refuses.
+            await migrator.MigrateAsync();
             Assert.Equal(new DateOnly(2030, 1, 1), (await db.Appointments.AsNoTracking().SingleAsync(o => o.Model == "Active")).ActualRepairStartedOn);
         }
         finally { await using var drop = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", admin); await drop.ExecuteNonQueryAsync(); }

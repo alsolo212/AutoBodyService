@@ -172,6 +172,14 @@ public sealed class Appointment
     // Calendar dates of observed events, independent of the agreement and forecast.
     public DateOnly? ActualRepairStartedOn { get; private set; }
     public DateOnly? ActualRepairFinishedOn { get; private set; }
+    public DateTimeOffset? WorkplaceOccupiedAtUtc { get; private set; }
+
+    /// <summary>Records when the current workplace occupancy began; null means unknown or unoccupied.</summary>
+    public void SetWorkplaceOccupiedAt(DateTimeOffset? value)
+    {
+        if (value is { Offset: var offset } && offset != TimeSpan.Zero) throw new ArgumentException("Time must use UTC.", nameof(value));
+        WorkplaceOccupiedAtUtc = value;
+    }
 
     /// <summary>Updates current facts for a recorded transition; its UTC event remains in history.</summary>
     public void ApplyRepairStatusFacts(AppointmentStatusEvent change, DateOnly localDate)

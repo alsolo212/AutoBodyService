@@ -34,6 +34,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<RepairForecastChange> RepairForecastChanges => Set<RepairForecastChange>();
     public DbSet<RepairRescheduleEvent> RepairRescheduleEvents => Set<RepairRescheduleEvent>();
     public DbSet<RepairOfferDecline> RepairOfferDeclines => Set<RepairOfferDecline>();
+    public DbSet<RepairOfferDismissal> RepairOfferDismissals => Set<RepairOfferDismissal>();
     public DbSet<AppointmentStatusEvent> AppointmentStatusEvents => Set<AppointmentStatusEvent>();
     public DbSet<InspectionRescheduleEvent> InspectionRescheduleEvents => Set<InspectionRescheduleEvent>();
     public DbSet<PaymentHandoverConfirmation> PaymentHandoverConfirmations => Set<PaymentHandoverConfirmation>();
@@ -145,15 +146,25 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.PauseId, x.AppointmentId }).IsUnique();
         });
+        builder.Entity<RepairOfferDismissal>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasOne<RepairPause>().WithMany().HasForeignKey(x => x.PauseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.AppointmentId, x.PauseId });
+        });
         builder.Entity<RepairCapacityRecord>(entity =>
         {
             entity.HasKey(x => x.Id);
             entity.Property(x => x.PauseBufferDays).HasDefaultValue(2);
+            entity.Property(x => x.AdditionalOrders).HasDefaultValue(3);
             entity.ToTable("RepairCapacity", t =>
             {
                 t.HasCheckConstraint("CK_RepairCapacity_Singleton", "\"Id\" = 1");
                 t.HasCheckConstraint("CK_RepairCapacity_PauseBuffer", "\"PauseBufferDays\" BETWEEN 1 AND 15");
                 t.HasCheckConstraint("CK_RepairCapacity_Positive", "\"Workplaces\" IS NULL OR \"Workplaces\" > 0");
+                t.HasCheckConstraint("CK_RepairCapacity_AdditionalOrders", "\"AdditionalOrders\" BETWEEN 0 AND 10");
             });
             entity.HasData(new RepairCapacityRecord { Id = 1 });
         });

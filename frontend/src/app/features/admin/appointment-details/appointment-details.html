@@ -13,8 +13,17 @@
     @else if (item(); as item) {
       <div class="detail-heading">
         <div><h1 class="workspace-page-title">{{ item.make }} {{ item.model }}</h1><p class="status" [class.status--paused]="item.status === 'Paused'">{{ item.status === 'AwaitingInspection' && item.inspectionPerformed ? 'Очікує погодження' : status(item.status) }}</p>@if (item.repairTerminated) { <span class="status">Ремонт припинено</span> }</div>
-        @if (canCancel()) {
-          <details #actions class="actions"><summary aria-label="Дії із замовленням" title="Дії із замовленням">⋯</summary><div class="actions-menu">@if (item.status === 'AwaitingInspection') { <button type="button" [disabled]="saving() || item.inspectionPerformed" (click)="actions.open = false; openReschedule()">Перенести огляд</button><button type="button" [disabled]="saving()" (click)="actions.open = false; openInspection()">{{ item.inspectionPerformed ? 'Скасувати очікування погодження' : 'Очікує погодження' }}</button> }<button type="button" [disabled]="saving()" (click)="actions.open = false; openCancel()">Скасувати</button></div></details>
+        @if (canCancel() || item.status === 'AwaitingPayment') {
+          <details #actions class="actions"><summary aria-label="Дії із замовленням" title="Дії із замовленням">⋯</summary><div class="actions-menu">
+            @if (item.status === 'AwaitingInspection') { <button type="button" [disabled]="saving() || item.inspectionPerformed" (click)="actions.open = false; openReschedule()">Перенести огляд</button><button type="button" [disabled]="saving()" (click)="actions.open = false; openInspection()">{{ item.inspectionPerformed ? 'Скасувати очікування погодження' : 'Очікує погодження' }}</button> }
+            @if (item.status === 'Scheduled' || item.status === 'InProgress' || item.status === 'Paused' || item.status === 'AwaitingPayment') {
+              <button type="button" [disabled]="saving()" (click)="actions.open = false; openMenuAction('edit-plan')">Змінити вартість або терміни</button>
+              @if (correctionTargets().length) { <button type="button" [disabled]="saving()" (click)="actions.open = false; openMenuAction('correct')">Виправити етап</button> }
+            }
+            @if (item.status === 'InProgress' || item.status === 'Paused') { <button type="button" [disabled]="saving()" (click)="actions.open = false; openMenuAction('delay')">Затримка ремонту</button> }
+            @if (item.status === 'InProgress' && !item.activePause) { <button type="button" [disabled]="saving()" (click)="actions.open = false; openMenuAction('pause')">Призупинити ремонт</button> }
+            @if (canCancel()) { <button type="button" [disabled]="saving()" (click)="actions.open = false; openCancel()">Скасувати</button> }
+          </div></details>
         }
       </div>
       <app-confirm-dialog #inspectionDialog dialogId="details-inspection" [title]="pendingInspection()?.performed ? 'Скасувати очікування погодження?' : 'Позначити очікування погодження?'" [description]="pendingInspection()?.performed ? 'Позначку про проведення огляду буде скасовано.' : 'Огляд буде позначено як проведений.'" confirmStyle="primary" (confirmed)="confirmInspection()" />
@@ -82,7 +91,7 @@
           <button class="button button--primary" type="submit" [disabled]="saving()">{{ item.status === 'Paused' ? 'Відновити роботу' : next === 'Scheduled' ? 'Запланувати ремонт' : 'Перевести: ' + status(next) }}</button>
         </form>
       </section> }
-      <app-confirm-dialog #transitionDialog dialogId="detail-transition" title="Змінити етап замовлення?" [description]="'Замовлення перейде зі статусу «' + status(item.status) + '» до «' + status(nextStatus() || item.status) + '».'" confirmLabel="Змінити етап" confirmStyle="primary" (confirmed)="confirmAdvance()" (closed)="pendingTransition.set(null)" />
+      <app-confirm-dialog #transitionDialog dialogId="detail-transition" title="Змінити етап замовлення?" [description]="'Замовлення перейде зі статусу «' + status(item.status) + '» до «' + status(nextStatus() || item.status) + '». ' + resumeCapacityWarning()" confirmLabel="Змінити етап" confirmStyle="primary" (confirmed)="confirmAdvance()" (closed)="pendingTransition.set(null)" />
 
       <section class="profile-panel" aria-labelledby="plan-heading"><div class="section-heading"><div><h2 id="plan-heading">Вартість і терміни</h2><p>Узгоджуються з клієнтом після огляду.</p></div>
         @if ((!terminal() || canReviseCancelledPlan()) && !editingPlan() && !editingRepairConflict()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="editPlan()">{{ item.repairPlan ? 'Змінити вартість або терміни' : 'Узгодити план' }}</button> }</div>
@@ -159,10 +168,10 @@
           @if (pauseForm.controls.start.value === today) { <label class="check"><input type="checkbox" formControlName="workplaceReleased" /> Автомобіль прибрано з робочого місця</label> } @else { <p>Робоче місце залишиться зайнятим до підтвердження, що автомобіль прибрано.</p> }<div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Підтвердити паузу</button><button class="button button--secondary" type="button" [disabled]="saving()" (click)="editingPause.set(false)">Закрити</button></div></form> }
       </section> }
 
-      @if (correctionTargets().length) { <section class="profile-panel" aria-labelledby="correction-heading"><h2 id="correction-heading">Виправити статус</h2>
-        @if (!correcting()) { <button class="button button--secondary" type="button" (click)="openCorrection()">Виправити статус</button> }
+      @if (correctionTargets().length) { <section class="profile-panel" aria-labelledby="correction-heading"><h2 id="correction-heading">Виправити етап</h2>
+        @if (!correcting()) { <button class="button button--secondary" type="button" (click)="openCorrection()">Виправити етап</button> }
         @else { <form class="profile-form" [formGroup]="correctionForm" (ngSubmit)="requestCorrection()">
-          <div class="field"><label class="field__label" for="correction-target">Повернути статус</label><select id="correction-target" class="field__input" formControlName="target">@for (target of correctionTargets(); track target) { <option [value]="target">{{ target === 'AwaitingInspection' && item.inspectionPerformed ? 'Очікує погодження' : status(target) }}</option> }</select></div>
+          <div class="field"><label class="field__label" for="correction-target">Повернути етап</label><select id="correction-target" class="field__input" formControlName="target">@for (target of correctionTargets(); track target) { <option [value]="target">{{ target === 'AwaitingInspection' && item.inspectionPerformed ? 'Очікує погодження' : status(target) }}</option> }</select></div>
           <div class="field"><label class="field__label" for="correction-reason">Причина виправлення</label><textarea id="correction-reason" class="field__input" maxlength="500" formControlName="reason"></textarea></div>
           @if (item.status === 'Completed') { <p>Замовлення та сума будуть виключені зі звіту. Попередні позначки оплати й видачі залишаться в історії; для нового завершення потрібно підтвердити обидва факти. Перерахунок не повертає і не отримує кошти.</p> }
           @if (item.status === 'Cancelled' && !item.inspectionPerformed) { <p>Попередній час огляду: {{ format(item.inspectionStartUtc) }}. Оберіть доступний час для відновлення.</p><div class="field"><label class="field__label" for="restore-date">Дата огляду</label><input class="field__input" id="restore-date" type="date" formControlName="date" [min]="today" [max]="latestInspection" (change)="loadCorrectionSlots()" /></div><p role="status">{{ slotMessage() }}</p>@if (correctionSlots().length) { <div class="field"><label class="field__label" for="restore-slot">Вільний час</label><select class="field__input" id="restore-slot" formControlName="slot"><option value="">Оберіть час</option>@for (slot of correctionSlots(); track slot.startUtc) { <option [value]="slot.startUtc">{{ format(slot.startUtc) }}</option> }</select></div> } }
@@ -170,7 +179,7 @@
           <p>Система повторно перевірить робочі місця та планову зайнятість. Історія змін збережеться.</p>
           <div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving()">Перевірити і продовжити</button><button class="button button--secondary" type="button" (click)="correcting.set(false)">Закрити</button></div>
         </form> }
-        <app-confirm-dialog #correctionDialog dialogId="correction-confirm" title="Підтвердити виправлення статусу?" description="Зміна та її причина залишаться в історії. Доступність буде перевірено повторно." confirmLabel="Виправити" confirmStyle="primary" (confirmed)="confirmCorrection()" />
+        <app-confirm-dialog #correctionDialog dialogId="correction-confirm" title="Підтвердити виправлення етапу?" description="Зміна та її причина залишаться в історії. Доступність буде перевірено повторно." confirmLabel="Виправити" confirmStyle="primary" (confirmed)="confirmCorrection()" />
       </section> }
 
       @if (item.activePause; as pause) { @if (pause.workplaceReleased) { <app-repair-offer [pauseId]="pause.id" /> } }

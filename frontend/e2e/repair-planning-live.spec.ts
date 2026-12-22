@@ -9,8 +9,8 @@ test('workplaces and one-step repair planning work on mobile and desktop', async
   await page.goto('/admin/prices?tab=workplaces');
   await expect(page.getByLabel('Кількість робочих місць')).toBeVisible();
   await page.getByLabel('Кількість робочих місць').fill('2');
-  await page.getByRole('button', { name: 'Зберегти кількість місць' }).click();
-  await expect(page.getByText('Кількість робочих місць збережено.')).toBeVisible();
+  await page.getByRole('button', { name: 'Зберегти налаштування' }).click();
+  await expect(page.getByText('Налаштування робочих місць збережено.')).toBeVisible();
   const id = await page.evaluate(async () => {
     const headers = () => ({ 'Content-Type': 'application/json', RequestVerificationToken: decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]) });
     await fetch('/api/auth/antiforgery');

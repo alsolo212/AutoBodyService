@@ -147,13 +147,13 @@ test('navigation waits until a workplace save has completed', async ({ page }) =
   await page.goto('/admin/prices?tab=workplaces');
   await page.getByLabel('Кількість робочих місць').fill('5');
   const request = page.waitForRequest(r => r.url().endsWith('/api/admin/repair-capacity') && r.method() === 'PUT');
-  await page.getByRole('button', { name: 'Зберегти кількість місць' }).click(); await request;
+  await page.getByRole('button', { name: 'Зберегти налаштування' }).click(); await request;
   await expect(page.getByRole('button', { name: 'Графік оглядів' })).toBeDisabled();
   await page.locator('aside.sidebar').getByRole('link', { name: 'Робочий простір', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Зачекайте завершення збереження');
   await expect(page).toHaveURL(/\/admin\/prices\?tab=workplaces$/);
   release();
-  await expect(page.getByText('Кількість робочих місць збережено.')).toBeVisible();
+  await expect(page.getByText('Налаштування робочих місць збережено.')).toBeVisible();
 });
 
 test('settings contexts fit on a phone and remain keyboard accessible', async ({ page }, testInfo) => {

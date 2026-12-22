@@ -38,7 +38,8 @@ for (const width of [320, 1440]) {
     expect(control!.x).toBeGreaterThan(title!.x);
     expect(Math.abs(control!.y - title!.y)).toBeLessThan(5);
     await expect(attention.locator('[aria-labelledby="early-title"]')).toContainText('01.01.2027 – 09.01.2027');
-    await expect(attention.locator('[aria-labelledby="pause-title"]')).toContainText('Повернення: 11.01.2027; запас: 2 дн.');
+    await expect(attention.locator('[aria-labelledby="pause-title"]')).toContainText('Пропозиція: 01.01.2027 – 09.01.2027');
+    await expect(attention.locator('[aria-labelledby="pause-title"]')).not.toContainText('Повернення:');
     await page.screenshot({ path: `/tmp/autobody-attention-${width}.png`, fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const buffer = page.locator('#pause-buffer');
@@ -69,7 +70,7 @@ for (const width of [320, 1440]) {
     } else {
       await buffer.selectOption('1');
     }
-    await expect(attention.locator('[aria-labelledby="pause-title"]')).toContainText('запас: 1 дн.');
+    await expect(buffer).toHaveValue('1');
     await page.reload();
     await expect(page.locator('#pause-buffer')).toHaveValue('1');
     await attention.locator('[aria-labelledby="pause-title"]').getByRole('button', { name: 'Клієнт погодився' }).click();
@@ -77,8 +78,8 @@ for (const width of [320, 1440]) {
     await expect(attention.getByRole('alert')).toContainText('Зайнятість або замовлення змінилися');
     expect(postBody).toMatchObject({ version: 7, pauseId: 'pause-1', start: '2027-01-01', pauseBufferDays: 1, pauseReturn: '2027-01-11', customerAgreed: true });
     await attention.getByRole('button', { name: 'Оновити' }).first().click();
-    await expect(attention).toContainText('Зараз немає пропозицій почати раніше');
-    await expect(attention).toContainText('Зараз немає відповідних ремонтів на час паузи');
+    await expect(attention.locator('#early-title')).toHaveCount(0);
+    await expect(attention.locator('#pause-title')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
