@@ -27,6 +27,28 @@ async function setup(page: Page, role: 'User' | 'Admin' | 'SuperAdmin' = 'SuperA
   return { attempts: () => logoutAttempts, fail: (value: boolean) => { failLogout = value; }, role: (value: typeof currentRole) => { currentRole = value; } };
 }
 
+test('breadcrumb arrows return to the parent and fit on desktop and mobile', async ({ page }) => {
+  await setup(page);
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/admin/appointments/${appointmentId}`);
+    let nav = page.getByRole('navigation', { name: 'Шлях сторінки' });
+    await expect(nav.getByRole('link', { name: 'Назад до замовлень' })).toHaveAttribute('href', '/admin/appointments');
+    await expect(nav.getByRole('link', { name: 'Панель керування' })).toHaveAttribute('href', '/admin');
+    await nav.getByRole('link', { name: 'Назад до замовлень' }).click();
+    await expect(page).toHaveURL(/\/admin\/appointments$/);
+    nav = page.getByRole('navigation', { name: 'Шлях сторінки' });
+    await expect(nav.locator('.breadcrumbs__back')).toHaveCount(0);
+    await page.goto(`/account/appointments/${appointmentId}`);
+    nav = page.getByRole('navigation', { name: 'Шлях сторінки' });
+    await expect(nav.getByRole('link', { name: 'Мої записи', exact: true })).toHaveAttribute('href', '/account/appointments');
+    await expect(nav.locator('[aria-current="page"]')).toHaveText('Деталі запису');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await nav.getByRole('link', { name: 'Назад до моїх записів' }).click();
+    await expect(page).toHaveURL(/\/account\/appointments$/);
+  }
+});
+
 test('admin pages retain navigation and highlight the current section', async ({ page }) => {
   await setup(page);
   const pages = [
