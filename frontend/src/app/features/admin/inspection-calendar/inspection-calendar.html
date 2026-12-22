@@ -15,10 +15,11 @@
         <div class="section-title"><h2>Записи на огляд · {{ formatSelectedDate(displayedDate()) }}</h2><span class="appointment-count">Усього записів: {{ appointments().length }}</span></div>
         @if (appointments().length) {
           <ul class="appointment-list" aria-label="Записи на огляд">@for (item of appointments(); track item.id) {
-            <li><a class="appointment-card" [class.appointment-card--cancelled]="item.status === 'Cancelled'" [class.appointment-card--reschedule]="item.needsReschedule" [routerLink]="['/admin/appointments', item.id]">
+            <li><a class="appointment-card" [class.appointment-card--cancelled]="item.status === 'Cancelled'" [class.appointment-card--inspected]="item.inspectionPerformed && item.status !== 'Cancelled'" [class.appointment-card--reschedule]="item.needsReschedule" [routerLink]="['/admin/appointments', item.id]">
               <span class="appointment-card__heading"><span class="appointment-card__status">@if (item.needsReschedule) { <span aria-hidden="true">↪ </span> }{{ inspectionStatus(item) }}</span><span aria-hidden="true">↗</span></span>
-              @if (item.inspectionPerformed) { <span>Записано на: {{ formatBooking(item.inspectionStartUtc) }}</span>@if (!item.inspectionPerformedOn) { <span>Фактична дата невідома</span> } }
-              @else { <strong class="appointment-card__time"><time [attr.datetime]="item.inspectionStartUtc">{{ formatTime(item.inspectionStartUtc) }}</time> – {{ formatTimeEnd(item.inspectionStartUtc) }}</strong> }
+              <strong class="appointment-card__time">@if (item.inspectionPerformed) { <span class="visually-hidden">Час запису: </span> }<time [attr.datetime]="item.inspectionStartUtc">{{ formatTime(item.inspectionStartUtc) }}</time> – {{ formatTimeEnd(item.inspectionStartUtc) }}</strong>
+              @if (item.inspectionPerformed && bookingDateDiffers(item)) { <span class="appointment-card__note">Дата запису: {{ bookingDate(item.inspectionStartUtc) }}</span> }
+              @if (item.inspectionPerformed && !item.inspectionPerformedOn) { <span class="appointment-card__note">Фактична дата невідома</span> }
               <span class="appointment-card__vehicle">{{ item.make }} {{ item.model }}</span><span class="appointment-card__customer">{{ item.customerName }}</span>
               <span class="visually-hidden">Відкрити замовлення</span>
             </a></li>

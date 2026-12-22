@@ -4,7 +4,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 import { finalize, forkJoin } from 'rxjs';
 import { AdminShell } from '../../../layout/admin-shell/admin-shell';
-import { kyivTime } from '../../../shared/time/kyiv-time';
+import { kyivDate, kyivDateKey, kyivTime } from '../../../shared/time/kyiv-time';
 import { CalendarAppointment, InspectionCalendarApi } from './inspection-calendar-api';
 
 const todayKyiv = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -49,5 +49,6 @@ export class InspectionCalendar {
   }
   formatTimeEnd(value: string) { return this.formatTime(new Date(new Date(value).getTime() + 30 * 60_000).toISOString()); }
   formatTime(value: string) { return kyivTime(value); }
-  formatBooking(value: string) { return kyivTime(value, true); }
+  bookingDate(value: string) { return kyivDate(value); }
+  bookingDateDiffers(item: CalendarAppointment) { return kyivDateKey(item.inspectionStartUtc) !== this.displayedDate(); }
 }

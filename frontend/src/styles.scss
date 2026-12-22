@@ -39,6 +39,7 @@ select.field__input {
   cursor: pointer;
 }
 select.field__input:focus-visible { outline: 3px solid #8aaa72; outline-offset: 2px; border-color: #597748; }
+.notification-chevron { display: inline-block; flex: 0 0 1.25rem; width: 1.25rem; height: 1.25rem; background: center / 1.25rem 1.25rem no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 16 16' fill='none' stroke='%23465946' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); }
 @supports (appearance: base-select) {
   @media (pointer: fine) {
     select.field__input, select.field__input::picker(select) { appearance: base-select; }

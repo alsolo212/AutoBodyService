@@ -11,8 +11,8 @@
 .bell__panel ul { padding: 0; margin: .75rem 0; list-style: none; }
 .bell__panel li { display: grid; gap: .3rem; padding: .75rem .5rem; border-top: 1px solid var(--line); font-size: .8rem; line-height: 1.45; overflow-wrap: anywhere; }
 .bell__item > summary { display: grid; gap: .3rem; cursor: pointer; list-style: none; }
-.bell__item > summary strong::after { content: ' ▾'; }
-.bell__item[open] > summary strong::after { content: ' ▴'; }
+.bell__item-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.bell__item[open] .notification-chevron { transform: rotate(180deg); }
 .bell__item p { margin: .6rem 0; line-height: 1.5; }
 .bell__unread { background: #f1f6e9; }
 .bell__status { color: #456a2f; font-size: .7rem; font-weight: 800; }

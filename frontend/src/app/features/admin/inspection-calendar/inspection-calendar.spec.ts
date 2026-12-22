@@ -39,6 +39,21 @@ describe('InspectionCalendar', () => {
     load([{ ...appointment, needsReschedule: true }]); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.appointment-card__status').textContent).toContain('Потребує перенесення');
   });
+  it('shows the booked time for inspected cards and clarifies a different or unknown inspection date', () => {
+    const fixture = TestBed.createComponent(InspectionCalendar);
+    load([{ ...appointment, id: 'same-day', inspectionPerformed: true, inspectionPerformedOn: '2026-11-09' },
+      { ...appointment, id: 'different-day', inspectionPerformed: true, inspectionPerformedOn: '2026-11-10' },
+      { ...appointment, id: 'unknown-day', inspectionPerformed: true }]);
+    fixture.componentInstance.displayedDate.set('2026-11-09'); fixture.detectChanges();
+    let cards = Array.from(fixture.nativeElement.querySelectorAll('.appointment-card') as NodeListOf<HTMLElement>);
+    expect(cards[0].querySelector('.appointment-card__time')?.textContent).toContain('09:00 – 09:30');
+    expect(cards[0].textContent).not.toContain('Дата запису:');
+    expect(cards[0].classList.contains('appointment-card--inspected')).toBe(true);
+    expect(cards[2].textContent).toContain('Фактична дата невідома');
+    fixture.componentInstance.displayedDate.set('2026-11-10'); fixture.detectChanges();
+    cards = Array.from(fixture.nativeElement.querySelectorAll('.appointment-card') as NodeListOf<HTMLElement>);
+    expect(cards[1].textContent).toContain('Дата запису: 9 листопада 2026');
+  });
   it('renders zero bookings and a localized date without changing the date on timezone conversion', () => {
     const fixture = TestBed.createComponent(InspectionCalendar); load([]); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Усього записів: 0');

@@ -17,6 +17,8 @@
 .appointment-card__vehicle, .appointment-card__customer { font-size: .85rem; line-height: 1.4; }
 .appointment-card__vehicle { font-weight: 700; }
 .appointment-card__customer, .appointment-card--cancelled, .appointment-card--cancelled .appointment-card__heading, .appointment-card--cancelled .appointment-card__time { color: var(--muted); }
+.appointment-card--inspected, .appointment-card--inspected .appointment-card__time { color: var(--muted); }
+.appointment-card__note { color: var(--muted); font-size: .75rem; line-height: 1.4; }
 .appointment-card--cancelled { background: #f8f9f7; }
 .appointment-card--reschedule { border: 2px dashed currentColor; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
