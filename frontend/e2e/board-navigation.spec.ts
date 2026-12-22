@@ -42,6 +42,24 @@ test('dashboard status links open the matching board column', async ({ page }) =
   }
 });
 
+test('order detail back arrow returns to the page that opened it', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/admin/dashboard', route => route.fulfill({ json: {
+    counts: { awaitingInspection: 0, scheduled: 0, inProgress: 1, awaitingPayment: 0 }, upcomingInspections: [],
+    newAppointments: [{ id, make: 'Тест', model: 'Авто', customerName: 'Клієнт', status: 'InProgress', occurredAtUtc: '2026-12-01T10:00:00Z' }], cancellations: [], contactTasks: [],
+  } }));
+  await page.goto('/admin');
+  await page.locator('.event-list').first().getByRole('link', { name: /Тест Авто/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/appointments/${id}$`));
+  const nav = page.getByRole('navigation', { name: 'Шлях сторінки' });
+  await expect(nav.getByRole('link', { name: 'Повернутися назад' })).toHaveAttribute('href', '/admin');
+  await nav.getByRole('link', { name: 'Повернутися назад' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.locator('.event-list').first().getByRole('link', { name: /Тест Авто/ }).click();
+  await nav.getByRole('link', { name: 'Замовлення', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/appointments$/);
+});
+
 test('order card has compact customer spacing and a dismissible view menu', async ({ page }) => {
   await setup(page); await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/admin/appointments');

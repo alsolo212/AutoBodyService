@@ -33,9 +33,9 @@ test('breadcrumb arrows return to the parent and fit on desktop and mobile', asy
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`/admin/appointments/${appointmentId}`);
     let nav = page.getByRole('navigation', { name: 'Шлях сторінки' });
-    await expect(nav.getByRole('link', { name: 'Назад до замовлень' })).toHaveAttribute('href', '/admin/appointments');
+    await expect(nav.getByRole('link', { name: 'Повернутися назад' })).toHaveAttribute('href', '/admin/appointments');
     await expect(nav.getByRole('link', { name: 'Панель керування' })).toHaveAttribute('href', '/admin');
-    await nav.getByRole('link', { name: 'Назад до замовлень' }).click();
+    await nav.getByRole('link', { name: 'Повернутися назад' }).click();
     await expect(page).toHaveURL(/\/admin\/appointments$/);
     nav = page.getByRole('navigation', { name: 'Шлях сторінки' });
     await expect(nav.locator('.breadcrumbs__back')).toHaveCount(0);

@@ -38,6 +38,7 @@ for (const { label, width, fontScale } of [
       return route.fulfill({ status: 503 });
     });
     let titleStyle: string[] | undefined;
+    let orderNavigation: { textTop: number; titleTop: number } | undefined;
     for (const [url, heading] of pages) {
       await page.goto(url);
       await expect(page.locator('main').getByRole('heading', { name: heading, exact: true })).toBeVisible();
@@ -65,6 +66,17 @@ for (const { label, width, fontScale } of [
       expect(measure!.style, heading).toEqual(titleStyle);
       await expect(page.locator('main .eyebrow')).toHaveCount(0);
       const breadcrumbs = page.getByRole('navigation', { name: 'Шлях сторінки' });
+      if (url === '/admin/appointments' || url === `/admin/appointments/${id}`) {
+        const positions = await page.locator('main').evaluate(main => ({
+          textTop: main.querySelector<HTMLAnchorElement>('.breadcrumbs a[href="/admin"]')!.getBoundingClientRect().top,
+          titleTop: main.querySelector<HTMLElement>('h1.workspace-page-title')!.getBoundingClientRect().top,
+        }));
+        if (url === '/admin/appointments') orderNavigation = positions;
+        else {
+          expect(positions.textTop).toBeCloseTo(orderNavigation!.textTop, 1);
+          if (width > 320) expect(positions.titleTop).toBeCloseTo(orderNavigation!.titleTop, 1);
+        }
+      }
       if (url === '/admin') await expect(breadcrumbs.getByRole('link', { name: 'Панель керування' })).toHaveCount(0);
       else await expect(breadcrumbs.getByRole('link', { name: 'Панель керування' })).toHaveAttribute('href', '/admin');
       // On narrow screens the heading action wraps between the description and content.
@@ -98,5 +110,32 @@ test('account pages keep their own headings when admin styling is applied', asyn
     await page.goto(url);
     await expect(page.locator('main .eyebrow')).toHaveText(eyebrow);
     await expect(page.locator('main h1')).toBeVisible();
+  }
+});
+
+test('account appointment navigation stays aligned when opening details', async ({ page }) => {
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/auth/session') return route.fulfill({ json: { name: 'Тест', phone: '+380000000000', roles: ['User'], mustChangePassword: false } });
+    if (url.pathname === `/api/appointments/my/${id}`) return route.fulfill({ json: { id, make: 'Тест', model: 'Авто', inspectionStartUtc: '2099-01-01T00:30:00Z', status: 'AwaitingInspection', history: [], repairPlan: null, participants: null, problemDescription: 'Тест' } });
+    if (url.pathname === '/api/health') return route.fulfill({ json: { status: 'Healthy' } });
+    if (url.pathname === '/api/notifications' || url.pathname === '/api/appointments/my') return route.fulfill({ json: [] });
+    return route.fulfill({ status: 503 });
+  });
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/account/appointments');
+    const list = await page.locator('main').evaluate(main => ({
+      label: main.querySelector('.eyebrow')!.getBoundingClientRect().top,
+      title: main.querySelector('h1')!.getBoundingClientRect().top,
+    }));
+    await page.goto(`/account/appointments/${id}`);
+    await expect(page.locator('main h1')).toHaveText('Тест Авто');
+    const details = await page.locator('main').evaluate(main => ({
+      label: main.querySelector('.account-breadcrumbs')!.getBoundingClientRect().top,
+      title: main.querySelector('h1')!.getBoundingClientRect().top,
+    }));
+    expect(details.label).toBeCloseTo(list.label, 1);
+    expect(details.title).toBeCloseTo(list.title, 1);
   }
 });

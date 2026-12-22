@@ -1,4 +1,5 @@
-.account-breadcrumbs { margin-bottom: 1.5rem; }
+.account-breadcrumbs { margin: 1em 0; line-height: normal; }
+.account-breadcrumbs .breadcrumbs__back { height: 1lh; }
 .detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1rem 0 .5rem; }
 .detail-heading h1 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .status { display: inline-block; background: #e4eddb; color: #45643b; border-radius: 2rem; padding: .5rem .8rem; font-size: .82rem; font-weight: 700; }

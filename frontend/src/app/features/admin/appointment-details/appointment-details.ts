@@ -1,10 +1,10 @@
 import { AdminShell } from '../../../layout/admin-shell/admin-shell';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, Subject, catchError, debounceTime, finalize, of, switchMap, tap } from 'rxjs';
 import { AppointmentStatus, forecastFinish, formatForecast, price, showActualRepairFinish, showActualRepairStart, statusLabel } from '../../appointments/appointments-api';
 import { AdminAppointment, AdminAppointmentApi, ContactReason, TransitionChange } from './admin-appointment-api';
@@ -37,6 +37,11 @@ export class AppointmentDetailsAdmin {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
+  private readonly location = inject(Location);
+  private readonly router = inject(Router);
+  private readonly navigation = this.router.currentNavigation();
+  private readonly canGoBack = !!this.navigation?.previousNavigation && this.navigation.trigger === 'imperative' && !this.navigation.extras.replaceUrl;
+  readonly backUrl = this.canGoBack ? this.navigation?.previousNavigation?.finalUrl?.toString() ?? '/admin/appointments' : '/admin/appointments';
   private readonly requests = new Subject<{ id: string; preserveDraft: boolean }>();
   private readonly cancelDialog = viewChild<ElementRef<HTMLDialogElement>>('cancelDialog');
   private readonly transitionDialog = viewChild<ConfirmDialog>('transitionDialog');
@@ -45,6 +50,12 @@ export class AppointmentDetailsAdmin {
   private readonly contactDialog = viewChild.required(ManualContactDialog);
   private id = '';
   private boardActionHandled = false;
+  goBack(event: MouseEvent) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (this.canGoBack) this.location.back();
+    else void this.router.navigateByUrl('/admin/appointments');
+  }
   readonly item = signal<AdminAppointment | null>(null);
   readonly loading = signal(true);
   readonly error = signal<'session' | 'forbidden' | 'missing' | 'failed' | null>(null);
