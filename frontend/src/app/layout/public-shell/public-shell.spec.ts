@@ -40,6 +40,8 @@ describe('public shell', () => {
     expect(element.querySelectorAll('app-landing-photo')).toHaveLength(3);
     expect(element.querySelector('app-landing-photo img')).toBeNull();
     expect(element.querySelectorAll('a[href="/account/book"]')).toHaveLength(2);
+    expect(element.querySelector('.footer-contacts__link')?.getAttribute('href')).toBe('#contacts');
+    expect(element.querySelector('.footer-contacts address')).toBeNull();
   });
 
   it('uses the verified role session destination', async () => {
@@ -81,6 +83,10 @@ describe('public shell', () => {
     expect(element.querySelector('.site-header .brand-tagline')).toBeNull();
     expect(element.querySelector('.site-footer')?.textContent).toContain('Збережена фраза');
     expect(element.querySelector('.site-footer a[href="tel:+380000000000"]')).not.toBeNull();
+    expect(Array.from(element.querySelectorAll('.site-footer nav a'), link => link.textContent?.trim()))
+      .toEqual(['Про нас', 'Як це працює', 'Ціни']);
+    expect(element.querySelectorAll('.site-footer a[href="#contacts"]')).toHaveLength(1);
+    expect(element.querySelector('.footer-contacts address')?.textContent).toContain('Тестова адреса');
     expect(element.querySelector('.weekly-hours dd')?.textContent).toBe('08:00–12:00, 13:00–17:00');
     expect(element.querySelectorAll('.weekly-hours dd')).toHaveLength(2);
     expect(element.querySelector('.weekly-hours dt')?.getAttribute('aria-label')).toBe('Понеділок');

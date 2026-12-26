@@ -108,23 +108,12 @@ textarea.field__input { min-height: 4.75rem; resize: vertical; }
 .preview-title { color: var(--ink); font-size: clamp(1.2rem, 3cqi, 1.75rem); font-weight: 800; line-height: 1.12; }
 .preview-title em { color: #4d702d; }
 .preview-description { white-space: pre-line; }
-.preview-actions,
-.footer-preview-links { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.preview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .preview-actions span { padding-block: .3rem; font-size: .75rem; font-weight: 700; }
 .preview-actions span:first-child { padding-inline: .55rem; border-radius: .2rem; background: #dbe9b9; color: var(--ink); }
 .preview-advantages { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
 .preview-advantages li { border-top: 1px solid var(--line); padding-top: .55rem; font-size: .86rem; }
 .preview-advantages p { margin: .2rem 0 0; }
-
-.footer-preview {
-  --ink: #f1f5eb;
-  padding: .85rem;
-  border-radius: .35rem;
-  background: var(--ink-deep);
-  color: #d7e1d8;
-  font-size: .82rem;
-}
-.footer-preview p { margin: .65rem 0 0; }
 
 .position { display: grid; gap: .45rem; font-size: .82rem; }
 .position > div { display: grid; grid-template-columns: 1fr auto; gap: .25rem .5rem; }

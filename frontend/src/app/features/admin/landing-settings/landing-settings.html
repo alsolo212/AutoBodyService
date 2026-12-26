@@ -198,14 +198,21 @@
                     <div class="preview">
                       <h3>Попередній перегляд</h3>
                       <div class="footer-preview">
-                        <app-brand-name [brand]="published.brand" [showTagline]="false" />
-                        <p class="preview-description">{{ draft().footer.description }}</p>
-                        <p class="footer-preview-links"><span>Про нас</span><span>Як це працює</span><span>Ціни</span><span>Контакти</span></p>
-                        @if (contactInfo.contacts(); as contacts) {
-                          @if (contacts.phone) { <p>{{ contacts.phone }}</p> }
-                          @if (contacts.address) { <p>{{ contacts.address }}</p> }
-                        }
-                        <p class="footer-preview-links"><span>© {{ currentYear }}</span><span>На початок ↑</span></p>
+                        <div class="footer-preview-content">
+                          <div>
+                            <app-brand-name [brand]="published.brand" [showTagline]="false" />
+                            <p class="preview-description">{{ draft().footer.description }}</p>
+                          </div>
+                          <div class="footer-preview-nav"><span>Про нас</span><span>Як це працює</span><span>Ціни</span></div>
+                          <div class="footer-preview-contacts">
+                            <strong>Контакти</strong>
+                            @if (contactInfo.contacts(); as contacts) {
+                              @if (contacts.phone) { <p>{{ contacts.phone }}</p> }
+                              @if (contacts.address) { <p>{{ contacts.address }}</p> }
+                            }
+                          </div>
+                        </div>
+                        <div class="footer-preview-end"><span>© {{ currentYear }} {{ published.brand.nameWords.join('') }}</span><span>На початок ↑</span></div>
                       </div>
                     </div>
                   }

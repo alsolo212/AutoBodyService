@@ -7,3 +7,10 @@
 .hours-preview div { display: flex; flex-wrap: wrap; gap: .3rem; }
 .hours-preview span { margin-left: .3rem; }
 .hours-preview dd { margin: 0; }
+
+.footer-preview { padding: .85rem; border-radius: .35rem; background: #e0e9dc; color: var(--ink); font-size: .75rem; }
+.footer-preview-content { display: flex; flex-wrap: wrap; gap: 1rem; }
+.footer-preview-content > div { flex: 1 1 6rem; min-width: 0; overflow-wrap: anywhere; }
+.footer-preview p { margin: .5rem 0 0; color: #42554a; }
+.footer-preview-nav { display: grid; align-content: start; gap: .5rem; font-weight: 700; }
+.footer-preview-end { display: flex; justify-content: space-between; gap: .5rem; margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c0cfbf; }

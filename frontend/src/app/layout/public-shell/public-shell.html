@@ -138,16 +138,21 @@
         @if (content().footer.description) { <p>{{ content().footer.description }}</p> }
       </div>
       <nav aria-label="Навігація у футері">
-        @for (section of sections; track section.id) { <a [href]="'#' + section.id">{{ section.label }}</a> }
-      </nav>
-      @if (publicContacts.contacts(); as contacts) {
-        @if (contacts.phone || contacts.address) {
-          <address>
-            @if (contacts.phone) { <a [href]="'tel:' + contacts.phone">{{ contacts.phone }}</a> }
-            @if (contacts.address) { <span>{{ contacts.address }}</span> }
-          </address>
+        @for (section of sections; track section.id) {
+          @if (section.id !== 'contacts') { <a [href]="'#' + section.id">{{ section.label }}</a> }
         }
-      }
+      </nav>
+      <div class="footer-contacts">
+        <a class="footer-contacts__link" href="#contacts">Контакти</a>
+        @if (publicContacts.contacts(); as contacts) {
+          @if (contacts.phone || contacts.address) {
+            <address>
+              @if (contacts.phone) { <a [href]="'tel:' + contacts.phone">{{ contacts.phone }}</a> }
+              @if (contacts.address) { <span>{{ contacts.address }}</span> }
+            </address>
+          }
+        }
+      </div>
     </div>
     <div class="footer-end"><span>© {{ year }} {{ siteName() }}</span><a href="#main">На початок <span aria-hidden="true">↑</span></a></div>
   </div>

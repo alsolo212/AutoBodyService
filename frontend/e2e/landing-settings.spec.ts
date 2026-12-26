@@ -140,6 +140,8 @@ test('landing drafts survive tab changes and each save publishes only its sectio
   await footer.getByLabel('Коротка фраза про сервіс').fill('Автомобільний сервіс поруч');
   await expect(footer.locator('.footer-preview')).toContainText('Автомобільний сервіс поруч');
   await expect(footer.locator('app-brand-name')).toHaveText('AutoService');
+  await expect(footer.locator('.footer-preview-nav span')).toHaveText(['Про нас', 'Як це працює', 'Ціни']);
+  await expect(footer.locator('.footer-preview-contacts')).toContainText('Контакти');
   await footer.getByRole('button', { name: 'Зберегти', exact: true }).click();
   await expect(footer.getByRole('status')).toHaveText('Зміни збережено й опубліковано.');
   expect(writes).toEqual([{

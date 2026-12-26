@@ -125,9 +125,19 @@ test('shows the published public brand, photo crop and hours across phone and de
     expect(await phone.locator('a').evaluate(element => element.getClientRects().length)).toBe(1);
     await expect(page.locator('#contacts')).not.toContainText('Дубль графіка');
     await expect(page.locator('footer')).toContainText(name);
+    const footerNav = page.locator('footer nav a');
+    await expect(footerNav).toHaveText(['Про нас', 'Як це працює', 'Ціни']);
+    const links = await footerNav.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().y));
+    expect(links[0]).toBeLessThan(links[1]);
+    expect(links[1]).toBeLessThan(links[2]);
+    await expect(page.locator('footer a[href="#contacts"]')).toHaveCount(1);
+    await expect(page.locator('footer .footer-contacts__link')).toHaveText('Контакти');
+    await expect(page.locator('footer address a')).toHaveAttribute('href', 'tel:+380000000000');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 
+  await page.locator('footer .footer-contacts__link').click();
+  await expect(page).toHaveURL(/#contacts$/);
   await page.goto('/forgot-password');
   await expect(page).toHaveTitle(`Відновлення доступу — ${name}`);
   await expect(page.locator('.auth-header .brand-name')).toHaveText(name);
