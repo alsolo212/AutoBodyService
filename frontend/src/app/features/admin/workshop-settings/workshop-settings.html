@@ -1,12 +1,17 @@
-<div class="workspace-heading"><div><h1 class="workspace-page-title">Налаштування</h1><p class="workspace-page-intro">Контакти, послуги, робочі місця та графік оглядів.</p></div></div>
+<div class="workspace-heading"><div><h1 class="workspace-page-title">Налаштування</h1><p class="workspace-page-intro">Контакти, послуги, робочі місця, графік оглядів та головна сторінка.</p></div></div>
 <div class="settings-tabs workspace-first-section" aria-label="Розділи налаштувань">
   <button type="button" [disabled]="busy()" [class.active]="tab() === 'contacts'" [attr.aria-pressed]="tab() === 'contacts'" (click)="setTab('contacts')">Контакти</button>
   <button type="button" [disabled]="busy()" [class.active]="tab() === 'prices'" [attr.aria-pressed]="tab() === 'prices'" (click)="setTab('prices')">Послуги та ціни</button>
   <button type="button" [disabled]="busy()" [class.active]="tab() === 'workplaces'" [attr.aria-pressed]="tab() === 'workplaces'" (click)="setTab('workplaces')">Робочі місця</button>
   <button type="button" [disabled]="busy()" [class.active]="tab() === 'schedule'" [attr.aria-pressed]="tab() === 'schedule'" (click)="setTab('schedule')">Графік оглядів</button>
+  <button type="button" [disabled]="busy()" [class.active]="tab() === 'landing'" [attr.aria-pressed]="tab() === 'landing'" (click)="setTab('landing')">
+    Головна сторінка
+    @if (landing()?.hasUnsavedChanges()) { <span aria-hidden="true"> ·</span><span class="visually-hidden">, є незбережені зміни</span> }
+  </button>
 </div>
 @if (guardMessage()) { <p class="auth-alert" role="alert">{{ guardMessage() }}</p> }
 @if (visited().has('contacts')) { <div [hidden]="tab() !== 'contacts'"><app-workshop-contacts /></div> }
 @if (visited().has('prices')) { <div [hidden]="tab() !== 'prices'"><app-prices-editor /></div> }
 @if (visited().has('workplaces')) { <div [hidden]="tab() !== 'workplaces'"><app-workplace-settings /></div> }
 @if (visited().has('schedule')) { <div [hidden]="tab() !== 'schedule'"><app-schedule-settings /></div> }
+@if (visited().has('landing')) { <div [hidden]="tab() !== 'landing'"><app-landing-settings /></div> }

@@ -57,7 +57,7 @@ dotnet ef migrations list --project backend/src/AutoBodyService.Infrastructure -
 dotnet ef database update --project backend/src/AutoBodyService.Infrastructure --startup-project backend/src/AutoBodyService.Api
 ```
 
-The latest checked-in migration is `20261115123315_MonthlyExpense`; check the repository again when upgrading. Back up an existing database and verify the target and migration plan before updating it. Do not create a new initial migration or run an automatic migration against an unknown database.
+The latest checked-in migration is `20261223130344_LandingPageSettings`; check the repository again when upgrading. Back up an existing database and verify the target and migration plan before updating it. Do not create a new initial migration or run an automatic migration against an unknown database.
 
 Only on a newly migrated database with an empty users table, initialize the first SuperAdmin once. The command takes a database lock and creates the account and role in one transaction; it refuses to run if any user exists. Supply a name, a phone in `+380` plus nine digits and a unique password of at least 12 characters with upper- and lowercase letters, a digit and a non-alphanumeric character. Enter the password without echo and never place it in Git or an argument:
 
@@ -94,11 +94,11 @@ export Kestrel__Certificates__Default__Path="$PWD/frontend/.local-https/localhos
 export Kestrel__Certificates__Default__KeyPath="$PWD/frontend/.local-https/localhost.key"
 # Optional public service contact, configured locally; no real contact is stored in Git.
 # export PublicContacts__Phone='+380...'  # use an actual configured service number
-# PublicContacts__Address and PublicContacts__WorkingHours are optional public text.
+# PublicContacts__Address is optional public text.
 dotnet run --project backend/src/AutoBodyService.Api --launch-profile https
 ```
 
-Configure a valid `PublicContacts__Phone` for a usable contact and access-recovery link; an empty or invalid value leaves the phone unavailable in the UI. The address and working hours are optional public text.
+Configure a valid `PublicContacts__Phone` for a usable contact and access-recovery link. An empty or invalid value leaves the phone unavailable in the UI. The optional address can also be set in the workshop settings. Public working hours follow the regular weekly inspection schedule.
 
 In a second shell, use the pinned Node version and start the SPA:
 

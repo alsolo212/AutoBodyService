@@ -28,10 +28,11 @@ public sealed class EmployeeDirectory(ApplicationDbContext db) : IEmployeeDirect
     {
         if (employees.Count == 0) return employees;
         var ids = employees.Select(e => e.Id).ToArray();
-        var rows = await db.EmployeeAssignments.AsNoTracking()
-            .Where(a => ids.Contains(a.EmployeeId) && a.ReleasedAtUtc == null)
-            .OrderBy(a => a.AssignedAtUtc).ThenBy(a => a.Id)
-            .Select(a => new { a.EmployeeId, Assignment = new EmployeeCurrentAssignment(a.Id, a.AppointmentId) })
+        var rows = await (from assignment in db.EmployeeAssignments.AsNoTracking()
+            join appointment in db.Appointments.AsNoTracking() on assignment.AppointmentId equals appointment.Id
+            where ids.Contains(assignment.EmployeeId) && assignment.ReleasedAtUtc == null
+            orderby assignment.AssignedAtUtc, assignment.Id
+            select new { assignment.EmployeeId, Assignment = new EmployeeCurrentAssignment(assignment.Id, assignment.AppointmentId, appointment.Make, appointment.Model) })
             .ToListAsync(cancellationToken);
         var byEmployee = rows.ToLookup(row => row.EmployeeId, row => row.Assignment);
         return employees.Select(e => e with { CurrentAssignments = byEmployee[e.Id].ToArray() }).ToArray();

@@ -8,6 +8,7 @@ using AutoBodyService.Domain.Assignments;
 using AutoBodyService.Domain.Prices;
 using AutoBodyService.Domain.Finance;
 using AutoBodyService.Infrastructure.Contacts;
+using AutoBodyService.Infrastructure.Landing;
 using AutoBodyService.Infrastructure.Appointments;
 using WeeklyScheduleEntity = AutoBodyService.Domain.InspectionSchedule.InspectionSchedule;
 using Microsoft.AspNetCore.Identity;
@@ -26,6 +27,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<ScheduledReminder> ScheduledReminders => Set<ScheduledReminder>();
     public DbSet<PriceListItem> PriceListItems => Set<PriceListItem>();
     public DbSet<WorkshopContactsRecord> WorkshopContacts => Set<WorkshopContactsRecord>();
+    public DbSet<LandingSectionRecord> LandingSections => Set<LandingSectionRecord>();
     public DbSet<RepairCapacityRecord> RepairCapacity => Set<RepairCapacityRecord>();
     public DbSet<EmployeeAssignment> EmployeeAssignments => Set<EmployeeAssignment>();
     public DbSet<Employee> Employees => Set<Employee>();
@@ -114,6 +116,23 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<LandingSectionRecord>(entity =>
+        {
+            entity.HasKey(section => section.Section);
+            entity.Property(section => section.Section).HasConversion<string>().HasMaxLength(16);
+            entity.Property(section => section.Version).IsConcurrencyToken();
+            entity.Property(section => section.Settings).HasColumnType("jsonb");
+            entity.Property(section => section.MediaContentType).HasMaxLength(16);
+            entity.HasIndex(section => section.MediaId).IsUnique();
+            entity.ToTable(table => table.HasCheckConstraint("CK_LandingSections_Media", """
+                ("MediaId" IS NULL AND "MediaContentType" IS NULL AND "MediaBytes" IS NULL)
+                OR ("MediaId" IS NOT NULL AND "MediaContentType" IS NOT NULL AND "MediaBytes" IS NOT NULL
+                    AND ( ("Section" = 'Brand' AND "MediaContentType" = 'image/png')
+                       OR ("Section" IN ('Hero', 'About', 'Contacts') AND "MediaContentType" = 'image/webp') )
+                    AND octet_length("MediaBytes") BETWEEN 1 AND 5242880)
+                """));
+            entity.HasData(LandingSettingsStore.Defaults());
+        });
         builder.Entity<RepairRescheduleEvent>(entity =>
         {
             entity.HasKey(x => x.Id);

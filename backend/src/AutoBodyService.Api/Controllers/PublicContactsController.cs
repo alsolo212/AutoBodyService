@@ -1,6 +1,7 @@
 using AutoBodyService.Api.Configuration;
 using AutoBodyService.Application.Authentication;
 using AutoBodyService.Application.Contacts;
+using AutoBodyService.Application.InspectionSchedule;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -10,7 +11,8 @@ namespace AutoBodyService.Api.Controllers;
 [ApiController]
 [AllowAnonymous]
 [Route("api/public/contacts")]
-public sealed class PublicContactsController(IOptions<PublicContactsOptions> options, IWorkshopContacts store) : ControllerBase
+public sealed class PublicContactsController(IOptions<PublicContactsOptions> options, IWorkshopContacts store,
+    IInspectionScheduleService schedule) : ControllerBase
 {
     [HttpGet]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -18,8 +20,9 @@ public sealed class PublicContactsController(IOptions<PublicContactsOptions> opt
     {
         var contacts = options.Value;
         var saved = await store.GetAsync(cancellationToken);
+        var weekly = await schedule.GetAsync(cancellationToken);
         var phone = saved.Phone ?? (string.IsNullOrWhiteSpace(contacts.Phone) ? null : PhoneNumberNormalizer.Normalize(contacts.Phone));
-        return Ok(new PublicContactsResponse(phone, saved.Address ?? Clean(contacts.Address), Clean(contacts.WorkingHours)));
+        return Ok(new PublicContactsResponse(phone, saved.Address ?? Clean(contacts.Address), PublicWeeklyHours.Summary(weekly)));
     }
 
     private static string? Clean(string? value)

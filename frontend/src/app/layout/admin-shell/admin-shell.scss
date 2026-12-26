@@ -1,6 +1,7 @@
 :host { display: block; }
 .workspace-topbar__actions { margin-left: auto; display: flex; align-items: center; gap: 1.25rem; min-width: 0; }
-.workspace-topbar__identity { display: flex; align-items: center; gap: 2rem; flex: none; }
+.workspace-topbar__identity { display: flex; align-items: center; gap: 2rem; min-width: 0; }
+.workspace-topbar__label { flex: none; }
 .workspace-book { font-size: .8rem; font-weight: 700; color: #3d6247; white-space: nowrap; }
 .workspace-book--active { color: #243c2c; text-decoration: underline; text-decoration-color: #7d9c65; text-decoration-thickness: 2px; text-underline-offset: .45rem; }
 .mobile-book { padding: .25rem .8rem .75rem; }

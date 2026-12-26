@@ -98,6 +98,13 @@ describe('AuditLog', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('Фарбування');
   });
+  it('shows a readable landing section for a settings audit event', async () => {
+    const fixture = await create();
+    fixture.componentInstance.result.set({ total: 1, page: 1, pageSize: 10, items: [{ ...entry, action: 'LandingSectionChanged', objectType: 'LandingSection', objectId: 'Hero', details: {} }] });
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Зміна головної сторінки');
+    expect(fixture.nativeElement.textContent).toContain('Перший екран');
+  });
   it('resets applied filters and removes the active summary', async () => {
     const fixture = await create(); const component = fixture.componentInstance;
     component.form.patchValue({ actorName: 'Олена' }); component.apply();

@@ -1,7 +1,7 @@
 namespace AutoBodyService.Application.Employees;
 
 /// <summary>Minimal information needed to navigate to a currently assigned order.</summary>
-public sealed record EmployeeCurrentAssignment(Guid Id, Guid AppointmentId);
+public sealed record EmployeeCurrentAssignment(Guid Id, Guid AppointmentId, string Make, string Model);
 /// <summary>Directory entry with current, unreleased assignments.</summary>
 public sealed record EmployeeDetails(Guid Id, string FullName, string Specialization, bool IsActive, uint Version)
 {

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using AutoBodyService.Application.Audit;
 using AutoBodyService.Application.InspectionSchedule;
+using AutoBodyService.Application.Landing;
 using AutoBodyService.Infrastructure.Persistence;
 using AutoBodyService.Domain.Appointments;
 
@@ -15,6 +16,8 @@ public sealed class AdminAuditWriter(ApplicationDbContext db, TimeProvider clock
         Add(actorId, "RepairOfferDeclined", "Appointment", appointmentId.ToString("D"), new { pauseId });
     public void RecordWorkshopContactChange(string actorId, bool phone) =>
         Add(actorId, phone ? "WorkshopPhoneChanged" : "WorkshopAddressChanged", "WorkshopContacts", "1", new { });
+    public void RecordLandingSectionChange(string actorId, LandingSection section) =>
+        Add(actorId, "LandingSectionChanged", "LandingSection", section.ToString(), new { });
     public void RecordRegistrationNumberChange(string actorId, Guid appointmentId) =>
         Add(actorId, "AppointmentRegistrationNumberChanged", "Appointment", appointmentId.ToString("D"), new { });
     public void RecordAppointmentDetailsChange(string actorId, Guid appointmentId) =>

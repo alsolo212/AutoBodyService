@@ -93,8 +93,79 @@ RequestVerificationToken: {{xsrfToken}}
   "newPassword": "{{newTestPassword}}"
 }
 
-### Public contacts (only configured public fields are returned)
+### Public contacts and ordinary weekly working hours
 GET {{baseUrl}}/api/public/contacts
+
+### Published landing page and weekly schedule
+GET {{baseUrl}}/api/public/landing
+
+### Published brand for site-wide headers
+GET {{baseUrl}}/api/public/landing/brand
+
+### Published image. Copy its media ID from a photo URL or custom favicon URL.
+GET {{baseUrl}}/api/public/landing/media/{{landingMediaId}}
+
+### Current landing settings and per-section versions for Admin and SuperAdmin
+GET {{baseUrl}}/api/admin/landing
+
+### Save the brand with a preset icon. For a custom icon add a file part named file.
+PUT {{baseUrl}}/api/admin/landing/brand
+Content-Type: multipart/form-data; boundary=LandingBrand
+RequestVerificationToken: {{xsrfToken}}
+
+--LandingBrand
+Content-Disposition: form-data; name="settings"
+
+{"version":{{landingBrandVersion}},"nameWords":["AutoBody","Service"],"tagline":"Сервіс кузовного ремонту","style":"darkGreen","favicon":"car"}
+--LandingBrand--
+
+### Save the hero text and photo position, keeping the current photo.
+PUT {{baseUrl}}/api/admin/landing/hero
+Content-Type: multipart/form-data; boundary=LandingHero
+RequestVerificationToken: {{xsrfToken}}
+
+--LandingHero
+Content-Disposition: form-data; name="settings"
+
+{"version":{{landingHeroVersion}},"eyebrow":"КУЗОВНИЙ РЕМОНТ","title":"Увага до деталей.","highlight":"Турбота про авто.","description":"Запишіться, щоб обговорити необхідні роботи.","photo":{"positionX":50,"positionY":50}}
+--LandingHero--
+
+### Save the about text, advantages and photo position.
+PUT {{baseUrl}}/api/admin/landing/about
+Content-Type: multipart/form-data; boundary=LandingAbout
+RequestVerificationToken: {{xsrfToken}}
+
+--LandingAbout
+Content-Disposition: form-data; name="settings"
+
+{"version":{{landingAboutVersion}},"eyebrow":"НАШ ПІДХІД","title":"Ремонт починається з розмови.","description":"Оглядаємо автомобіль і погоджуємо подальші дії.","advantages":[{"title":"Огляд","description":"З’ясовуємо необхідні роботи."},{"title":"Узгодження","description":"Обговорюємо вартість і терміни."},{"title":"Прозорість","description":"Відстежуйте етапи в кабінеті."}],"photo":{"positionX":50,"positionY":50}}
+--LandingAbout--
+
+### Remove the contacts photo and reset its position.
+PUT {{baseUrl}}/api/admin/landing/contacts
+Content-Type: multipart/form-data; boundary=LandingContacts
+RequestVerificationToken: {{xsrfToken}}
+
+--LandingContacts
+Content-Disposition: form-data; name="settings"
+
+{"version":{{landingContactsVersion}},"photo":{"positionX":50,"positionY":50}}
+--LandingContacts
+Content-Disposition: form-data; name="removeMedia"
+
+true
+--LandingContacts--
+
+### Save footer text. Repeat the same request with the same version to check for a conflict.
+PUT {{baseUrl}}/api/admin/landing/footer
+Content-Type: multipart/form-data; boundary=LandingFooter
+RequestVerificationToken: {{xsrfToken}}
+
+--LandingFooter
+Content-Disposition: form-data; name="settings"
+
+{"version":{{landingFooterVersion}},"description":"Кузовний ремонт. Увага до кожної деталі."}
+--LandingFooter--
 
 ### Weekly inspection hours (Admin or SuperAdmin cookie)
 GET {{baseUrl}}/api/admin/inspection-schedule

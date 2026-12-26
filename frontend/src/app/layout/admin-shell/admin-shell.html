@@ -1,7 +1,7 @@
 <app-skip-link targetId="workspace-main" />
 <div class="workspace">
   <header class="workspace-topbar">
-    <div class="workspace-topbar__identity"><a class="brand brand--compact" routerLink="/" aria-label="AutoBodyService — головна"><span class="brand__name">AutoBody<span>Service</span><small>СЕРВІС КУЗОВНОГО РЕМОНТУ</small></span></a>
+    <div class="workspace-topbar__identity"><a class="brand brand--compact" routerLink="/"><app-brand-name [homeLink]="true" /></a>
     <span class="workspace-topbar__label">Панель керування</span></div>
     <div class="workspace-topbar__actions">
       <a class="workspace-book" routerLink="/admin/appointments/new" routerLinkActive="workspace-book--active" #bookingLink="routerLinkActive" [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page">Записати клієнта</a>

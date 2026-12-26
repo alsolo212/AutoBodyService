@@ -1,3 +1,4 @@
+import { BrandName } from '../../shared/brand-name/brand-name';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -7,9 +8,9 @@ import { AuthService, bookingReturn, destination } from '../../core/auth';
 import { phoneValidator } from './auth-validation';
 
 @Component({
-  selector: 'app-login', imports: [ReactiveFormsModule, RouterLink],
+  selector: 'app-login', imports: [BrandName, ReactiveFormsModule, RouterLink],
   template: `
-  <div class="auth-page"><header class="auth-header"><a class="brand" routerLink="/" aria-label="AutoBodyService — головна"><span class="brand__name">AutoBody<span>Service</span><small>СЕРВІС КУЗОВНОГО РЕМОНТУ</small></span></a><a class="auth-back" routerLink="/">← На головну</a></header>
+  <div class="auth-page"><header class="auth-header"><a class="brand" routerLink="/"><app-brand-name [homeLink]="true" /></a><a class="auth-back" routerLink="/">← На головну</a></header>
   <main class="auth-main"><div class="auth-card"><p class="eyebrow"><span class="eyebrow__line"></span> ОСОБИСТИЙ КАБІНЕТ</p><h1>Вітаємо знову.</h1><p class="auth-intro">Увійдіть, щоб переглядати свої записи та перебіг ремонту.</p>
   @if (error()) { <div class="auth-alert" role="alert">{{ error() }}</div> }
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>

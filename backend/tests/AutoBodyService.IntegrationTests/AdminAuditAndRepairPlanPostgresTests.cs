@@ -173,6 +173,7 @@ public sealed class AdminAuditAndRepairPlanPostgresTests(PostgresIdentityFixture
         public void RecordRepairCapacityChange(string actorId) => throw new InvalidOperationException("Audit failure");
         public void RecordRepairOfferDeclined(string actorId, Guid pauseId, Guid appointmentId) => throw new InvalidOperationException("Audit failure");
         public void RecordWorkshopContactChange(string actorId, bool phone) => throw new NotSupportedException();
+        public void RecordLandingSectionChange(string actorId, AutoBodyService.Application.Landing.LandingSection section) => throw new NotSupportedException();
         public void RecordWeeklyScheduleChange(string actorId, IReadOnlyList<WeeklyInterval> before, IReadOnlyList<WeeklyInterval> after) => throw new InvalidOperationException("Audit unavailable");
         public void RecordDateExceptionChange(string actorId, DateOnly date, InspectionException? before, InspectionException? after) => throw new InvalidOperationException("Audit unavailable");
         public void RecordAppointmentStatusChange(string actorId, Guid appointmentId, AppointmentStatus from, AppointmentStatus to, Guid? statusEventId = null) => throw new InvalidOperationException("Audit unavailable");

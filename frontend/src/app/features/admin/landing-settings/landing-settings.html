@@ -1,0 +1,292 @@
+<section class="landing-settings workspace-panel--tab-first" aria-label="Налаштування головної сторінки">
+  @if (pending() === 'all') {
+    <p class="settings-state" role="status">Завантажуємо налаштування головної сторінки…</p>
+  } @else if (initialError()) {
+    <div class="settings-state">
+      <p class="auth-alert" role="alert">{{ initialError() }}</p>
+      <button type="button" class="button button--secondary" (click)="load()">Спробувати ще раз</button>
+    </div>
+  } @else if (saved(); as published) {
+    <p class="settings-intro">Зберігайте кожен розділ окремо. Чернетки видно лише в попередньому перегляді.</p>
+    <div class="settings-list">
+      @for (section of sections; track section.key) {
+        @let message = feedback()[section.key];
+        <details #details class="settings-item" (toggle)="refreshPreview(section.key, details)">
+          <summary>
+            <h2>{{ section.label }}</h2>
+            @if (hasChanges(section.key)) { <span class="draft-status">Незбережені зміни</span> }
+            <span class="notification-chevron" aria-hidden="true"></span>
+          </summary>
+          <form [formGroup]="form.controls[section.key]" (ngSubmit)="save(section.key)" novalidate
+            [attr.aria-busy]="pending() === section.key">
+            <fieldset class="editor" [disabled]="pending() === section.key">
+              <legend class="visually-hidden">{{ section.label }}</legend>
+              <div class="editor-layout">
+                @switch (section.key) {
+                  @case ('brand') {
+                    <div class="fields">
+                      <fieldset class="word-fields">
+                        <legend class="field__label">Слова назви сервісу</legend>
+                        <p class="hint" id="landing-brand-word-hint">
+                          Додавайте слова окремо. У назві вони відображаються разом, зі збереженням регістру.
+                          До {{ maxBrandNameLength }} символів у всій назві.
+                        </p>
+                        @for (word of words.controls; track word; let index = $index) {
+                          <div class="word-field">
+                            <label class="visually-hidden" [for]="'landing-brand-word-' + index">Слово {{ index + 1 }}</label>
+                            <input class="field__input" [id]="'landing-brand-word-' + index" [formControl]="word"
+                              [maxlength]="limits.word" required aria-describedby="landing-brand-word-hint"
+                              [attr.aria-invalid]="word.touched && word.invalid" />
+                            <button class="button button--secondary" type="button"
+                              [attr.aria-label]="'Видалити слово ' + (index + 1)" (click)="removeWord(index)"
+                              [disabled]="words.length === 1">Видалити</button>
+                            @if (word.touched && word.invalid) {
+                              <p class="field__error">Введіть одне слово без пробілів, до {{ limits.word }} символів.</p>
+                            }
+                          </div>
+                        }
+                        @if (words.hasError('combinedLength')) {
+                          <p class="field__error">Назва має містити до {{ maxBrandNameLength }} символів.</p>
+                        }
+                        <button class="button button--secondary" type="button" (click)="addWord()"
+                          [disabled]="words.length >= maxNameWords">Додати слово</button>
+                      </fieldset>
+                      <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                        control: form.controls.brand.controls.tagline, id: 'landing-tagline', label: 'Підпис (необов’язково)', max: limits.tagline
+                      }" />
+                      <div class="field">
+                        <label class="field__label" for="landing-brand-style">Колір назви</label>
+                        <select class="field__input" id="landing-brand-style" [formControl]="form.controls.brand.controls.style">
+                          @for (option of brandStyles; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label class="field__label" for="landing-favicon">Значок вкладки браузера</label>
+                        <select class="field__input" id="landing-favicon" [formControl]="form.controls.brand.controls.favicon">
+                          @for (option of faviconStyles; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                        </select>
+                      </div>
+                      @if (draft().brand.favicon === 'custom') {
+                        <div class="field">
+                          <label class="field__label" for="landing-favicon-file">Завантажити власний значок</label>
+                          <input #faviconFile class="file-input" id="landing-favicon-file" type="file" accept="image/png,.png"
+                            aria-describedby="landing-favicon-hint" (change)="chooseFile('brand', faviconFile)" />
+                          <p class="hint" id="landing-favicon-hint">PNG до 512 КіБ, розміри до 512 × 512 пікселів.</p>
+                          @if (media().brand?.file; as file) {
+                            <p class="hint">Вибрано {{ file.name }}</p>
+                            <button type="button" class="text-button" (click)="clearFaviconFile()">Скасувати вибір файла</button>
+                          }
+                        </div>
+                      }
+                    </div>
+                    <div class="preview">
+                      <h3>Попередній перегляд</h3>
+                      <div class="brand-preview">
+                        <app-brand-name [brand]="previewBrand()" />
+                      </div>
+                      <div class="browser-preview">
+                        @let icon = previewFavicon();
+                        @if (icon && icon !== failedFavicon()) { <img [src]="icon" width="18" height="18" alt="" (error)="failedFavicon.set(icon)" /> }
+                        <span>{{ draft().brand.nameWords.join('') }}</span>
+                      </div>
+                    </div>
+                  }
+                  @case ('hero') {
+                    @let content = draft().hero;
+                    @let controls = form.controls.hero.controls;
+                    <div class="fields">
+                      <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                        control: controls.eyebrow, id: 'landing-hero-eyebrow', label: 'Надпис над заголовком', max: limits.eyebrow, required: true
+                      }" />
+                      <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                        control: controls.title, id: 'landing-hero-title', label: 'Заголовок', max: limits.title, required: true
+                      }" />
+                      <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                        control: controls.highlight, id: 'landing-hero-highlight', label: 'Виділений текст заголовка (необов’язково)', max: limits.highlight
+                      }" />
+                      <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                        control: controls.description, id: 'landing-hero-description', label: 'Опис', max: limits.description, rows: 5, required: true
+                      }" />
+                    </div>
+                    <div class="preview">
+                      <h3>Попередній перегляд</h3>
+                      <div class="block-preview">
+                        <p class="eyebrow"><span class="eyebrow__line"></span>{{ content.eyebrow }}</p>
+                        <p class="preview-title">{{ content.title }} <em>{{ content.highlight }}</em></p>
+                        <p class="preview-description">{{ content.description }}</p>
+                        <div class="preview-actions"><span>Записатися на огляд ↗</span><span>Як це працює ↓</span></div>
+                      </div>
+                      <ng-container [ngTemplateOutlet]="photoEditor" [ngTemplateOutletContext]="{ section: 'hero', controls: controls.photo.controls }" />
+                    </div>
+                  }
+                  @case ('about') {
+                    @let content = draft().about;
+                    @let controls = form.controls.about.controls;
+                    <div class="fields">
+                      <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                        control: controls.eyebrow, id: 'landing-about-eyebrow', label: 'Надпис над заголовком', max: limits.eyebrow, required: true
+                      }" />
+                      <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                        control: controls.title, id: 'landing-about-title', label: 'Заголовок', max: limits.title, required: true
+                      }" />
+                      <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                        control: controls.description, id: 'landing-about-description', label: 'Опис', max: limits.description, rows: 5, required: true
+                      }" />
+                      @for (advantage of advantages.controls; track advantage; let index = $index) {
+                        <fieldset class="advantage">
+                          <legend class="field__label">Перевага {{ index + 1 }}</legend>
+                          <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                            control: advantage.controls.title, id: 'landing-advantage-title-' + index, label: 'Заголовок переваги',
+                            max: limits.advantageTitle, required: true
+                          }" />
+                          <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                            control: advantage.controls.description, id: 'landing-advantage-description-' + index, label: 'Опис переваги',
+                            max: limits.advantageDescription, rows: 2, required: true
+                          }" />
+                        </fieldset>
+                      }
+                    </div>
+                    <div class="preview">
+                      <h3>Попередній перегляд</h3>
+                      <div class="block-preview">
+                        <p class="eyebrow"><span class="eyebrow__line"></span>{{ content.eyebrow }}</p>
+                        <p class="preview-title">{{ content.title }}</p>
+                        <p class="preview-description">{{ content.description }}</p>
+                      </div>
+                      <ng-container [ngTemplateOutlet]="photoEditor" [ngTemplateOutletContext]="{ section: 'about', controls: controls.photo.controls }" />
+                      <ul class="preview-advantages">
+                        @for (advantage of content.advantages; track $index) {
+                          <li><strong>{{ advantage.title }}</strong><p class="preview-description">{{ advantage.description }}</p></li>
+                        }
+                      </ul>
+                    </div>
+                  }
+                  @case ('contacts') {
+                    <div class="block-preview">
+                      <p class="eyebrow"><span class="eyebrow__line"></span>ЗВ’ЯЗОК З НАМИ</p>
+                      <p class="preview-title">Контакти</p>
+                      <p>Завітайте на огляд або зателефонуйте, якщо маєте запитання.</p>
+                      @if (contactInfo.contacts(); as contacts) {
+                        @if (contacts.address) { <p><strong>{{ contacts.address }}</strong></p> }
+                        @if (contacts.phone) { <p>{{ contacts.phone }}</p> }
+                      }
+                      @if (weeklyHours().length) {
+                        <dl class="hours-preview">
+                          @for (day of weeklyHours(); track day.label) {
+                            <div><dt>{{ day.label }}</dt><dd>{{ day.intervals.join(', ') || 'Зачинено' }}</dd></div>
+                          }
+                        </dl>
+                      }
+                    </div>
+                    <div class="preview">
+                      <h3>Попередній перегляд фото</h3>
+                      <ng-container [ngTemplateOutlet]="photoEditor" [ngTemplateOutletContext]="{
+                        section: 'contacts', controls: form.controls.contacts.controls.photo.controls
+                      }" />
+                    </div>
+                  }
+                  @case ('footer') {
+                    <div class="fields">
+                      <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
+                        control: form.controls.footer.controls.description, id: 'landing-footer-description',
+                        label: 'Коротка фраза про сервіс', max: limits.footer, rows: 4, required: true
+                      }" />
+                    </div>
+                    <div class="preview">
+                      <h3>Попередній перегляд</h3>
+                      <div class="footer-preview">
+                        <app-brand-name [brand]="published.brand" [showTagline]="false" />
+                        <p class="preview-description">{{ draft().footer.description }}</p>
+                        <p class="footer-preview-links"><span>Про нас</span><span>Як це працює</span><span>Ціни</span><span>Контакти</span></p>
+                        @if (contactInfo.contacts(); as contacts) {
+                          @if (contacts.phone) { <p>{{ contacts.phone }}</p> }
+                          @if (contacts.address) { <p>{{ contacts.address }}</p> }
+                        }
+                        <p class="footer-preview-links"><span>© {{ currentYear }}</span><span>На початок ↑</span></p>
+                      </div>
+                    </div>
+                  }
+                }
+              </div>
+              @if (message?.kind === 'success') { <p class="profile-success" role="status">{{ message?.text }}</p> }
+              @else if (message) { <p class="auth-alert" role="alert">{{ message.text }}</p> }
+              <div class="editor-actions">
+                @if (message?.kind === 'conflict') {
+                  <button class="button button--primary" type="button" (click)="load(section.key)" [disabled]="saving()">Оновити розділ</button>
+                } @else {
+                  <button class="button button--primary" type="submit" [disabled]="saving() || !hasChanges(section.key)">
+                    {{ pending() === section.key ? 'Зберігаємо…' : 'Зберегти' }}
+                  </button>
+                }
+                @if (hasChanges(section.key)) {
+                  <button class="button button--secondary" type="button" (click)="discard(section.key)">Скасувати зміни</button>
+                }
+              </div>
+            </fieldset>
+          </form>
+        </details>
+      }
+    </div>
+  }
+</section>
+
+<ng-template #textField let-control="control" let-id="id" let-label="label" let-max="max"
+  let-rows="rows" let-required="required">
+  @let invalid = control.touched && control.invalid;
+  <div class="field">
+    <label class="field__label" [for]="id">{{ label }}</label>
+    @if (rows) {
+      <textarea class="field__input" [id]="id" [formControl]="control" [rows]="rows" [maxlength]="max"
+        [attr.aria-required]="required || null" [attr.aria-invalid]="invalid"
+        [attr.aria-describedby]="invalid ? id + '-error' : null"></textarea>
+    } @else {
+      <input class="field__input" [id]="id" [formControl]="control" [maxlength]="max"
+        [attr.aria-required]="required || null" [attr.aria-invalid]="invalid"
+        [attr.aria-describedby]="invalid ? id + '-error' : null" />
+    }
+    @if (invalid) {
+      <p class="field__error" [id]="id + '-error'">
+        {{ control.hasError('required') ? 'Заповніть це поле.' : control.hasError('maxlength')
+          ? 'Скоротіть текст до ' + max + ' символів.' : 'Видаліть недопустимі символи.' }}
+      </p>
+    }
+  </div>
+</ng-template>
+
+<ng-template #photoEditor let-section="section" let-controls="controls">
+  @let photo = photoPreview(section);
+  <div class="photo-editor">
+    <app-landing-photo [variant]="section" [url]="photo.url" [positionX]="photo.positionX" [positionY]="photo.positionY"
+      [alt]="'Попередній перегляд фото'" />
+    <div class="field">
+      <label class="field__label" [for]="'landing-' + section + '-photo'">{{ photo.url ? 'Замінити фото' : 'Завантажити фото' }}</label>
+      <input #photoFile class="file-input" [id]="'landing-' + section + '-photo'" type="file"
+        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" (change)="chooseFile(section, photoFile)"
+        [attr.aria-describedby]="'landing-' + section + '-photo-hint'" />
+      <p class="hint" [id]="'landing-' + section + '-photo-hint'">
+        JPEG, PNG або WebP до 5 МіБ, до 4096 пікселів з кожного боку і до 12 мегапікселів.
+      </p>
+      @if (photo.file; as file) { <p class="hint">Вибрано {{ file.name }}</p> }
+    </div>
+    @if (photo.url) {
+      <fieldset class="position">
+        <legend class="field__label">Положення фото в рамці</legend>
+        <div>
+          <label [for]="'landing-' + section + '-x'">Горизонталь</label>
+          <output [attr.for]="'landing-' + section + '-x'">{{ photo.positionX }}%</output>
+          <input type="range" min="0" max="100" [id]="'landing-' + section + '-x'" [formControl]="controls.positionX"
+            [attr.aria-valuetext]="photo.positionX + '%'" />
+        </div>
+        <div>
+          <label [for]="'landing-' + section + '-y'">Вертикаль</label>
+          <output [attr.for]="'landing-' + section + '-y'">{{ photo.positionY }}%</output>
+          <input type="range" min="0" max="100" [id]="'landing-' + section + '-y'" [formControl]="controls.positionY"
+            [attr.aria-valuetext]="photo.positionY + '%'" />
+        </div>
+      </fieldset>
+      <button type="button" class="text-button" (click)="removePhoto(section)">Видалити фото</button>
+    } @else if (photo.removed) {
+      <p class="hint">Фото буде видалено після збереження.</p>
+    }
+  </div>
+</ng-template>

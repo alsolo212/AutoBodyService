@@ -1,0 +1,154 @@
+<app-skip-link targetId="main" />
+<header class="site-header" #header>
+  <div class="site-header__inner container">
+    <a class="brand" routerLink="/"><app-brand-name [homeLink]="true" /></a>
+    <nav class="public-nav" aria-label="Основна навігація">
+      <ng-container [ngTemplateOutlet]="sectionLinks" />
+    </nav>
+    @if (sessionLoading()) {
+      <span class="header-action" role="status">Перевіряємо вхід…</span>
+    } @else {
+      <a class="button button--outline header-action" [routerLink]="sessionTarget()">{{ sessionLabel() }} <span aria-hidden="true">↗</span></a>
+    }
+    @if (auth.session() && !auth.session()?.mustChangePassword) {
+      <app-notification-bell [area]="isStaff() ? 'admin' : 'account'" />
+    }
+    <app-mobile-navigation>
+      <nav class="public-drawer-nav" aria-label="Мобільна навігація">
+        <ng-container [ngTemplateOutlet]="sectionLinks" />
+        @if (sessionLoading()) {
+          <span role="status">Перевіряємо вхід…</span>
+        } @else {
+          <a [routerLink]="sessionTarget()">{{ sessionLabel() }}</a>
+        }
+      </nav>
+    </app-mobile-navigation>
+  </div>
+</header>
+<ng-template #sectionLinks>
+  @for (section of sections; track section.id) {
+    <a [href]="'#' + section.id" [class.public-nav__active]="activeSection() === section.id"
+      [attr.aria-current]="activeSection() === section.id ? 'location' : null">{{ section.label }}</a>
+  }
+</ng-template>
+
+<main id="main" tabindex="-1">
+  @let hero = content().hero;
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="container hero__grid">
+      <div class="hero__content">
+        <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>{{ hero.eyebrow }}</p>
+        <h1 id="hero-title">{{ hero.title }}@if (hero.highlight) { {{ ' ' }}<em>{{ hero.highlight }}</em> }</h1>
+        <p class="hero__lead">{{ hero.description }}</p>
+        <div class="hero__actions">
+          <a class="button button--primary" routerLink="/account/book">Записатися на огляд <span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="#process">Як це працює <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+      <app-landing-photo variant="hero" [url]="hero.photo.url" [positionX]="hero.photo.positionX"
+        [positionY]="hero.photo.positionY" alt="Робочий процес сервісу" />
+    </div>
+  </section>
+
+  @let about = content().about;
+  <section class="section container" id="services" aria-labelledby="about-title">
+    <div class="about-layout">
+      <div class="section-heading reveal">
+        <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>{{ about.eyebrow }}</p>
+        <h2 id="about-title">{{ about.title }}</h2>
+        <p>{{ about.description }}</p>
+      </div>
+      <app-landing-photo class="reveal about-photo" variant="about" [url]="about.photo.url" [positionX]="about.photo.positionX"
+        [positionY]="about.photo.positionY" alt="Робочий простір сервісу" />
+    </div>
+    <div class="principles reveal">
+      @for (advantage of about.advantages; track $index) {
+        <article><h3>{{ advantage.title }}</h3><p>{{ advantage.description }}</p></article>
+      }
+    </div>
+  </section>
+
+  <section class="process-section" id="process" aria-labelledby="process-title">
+    <div class="container process-grid">
+      <div class="section-heading reveal">
+        <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>ПРОСТО ТА ПОСЛІДОВНО</p>
+        <h2 id="process-title">Від огляду<br>до видачі авто.</h2>
+      </div>
+      <ol class="process-list" role="list">
+        @for (stage of stages; track stage.title; let index = $index) {
+          <li class="reveal"><span aria-hidden="true">0{{ index + 1 }}</span><div><strong>{{ stage.title }}</strong><p>{{ stage.description }}</p></div></li>
+        }
+      </ol>
+    </div>
+  </section>
+
+  <section class="section container" id="prices" aria-labelledby="prices-title">
+    <div class="section-heading reveal">
+      <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>ПОСЛУГИ ТА ЦІНИ</p>
+      <h2 id="prices-title">Орієнтовні ціни</h2>
+    </div>
+    <app-public-prices (loaded)="pricesLoaded()" />
+  </section>
+
+  @let contactPhoto = content().contacts.photo;
+  <section class="contacts-section" id="contacts" aria-labelledby="contacts-title">
+    <div class="section container contacts-layout">
+      <div class="section-heading reveal">
+        <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>ЗВ’ЯЗОК З НАМИ</p>
+        <h2 id="contacts-title">Контакти</h2>
+        <p>Завітайте на огляд або зателефонуйте, якщо маєте запитання.</p>
+        @if (publicContacts.loading()) {
+          <p role="status">Завантажуємо контактні дані…</p>
+        } @else if (publicContacts.failed()) {
+          <p role="alert">Контактні дані тимчасово недоступні.</p>
+          <button class="button button--secondary" type="button" (click)="publicContacts.load()">Спробувати ще раз</button>
+        } @else if (publicContacts.contacts(); as contacts) {
+          <dl class="contact-details">
+            <div><dt>Телефон</dt><dd>@if (contacts.phone) { <a [href]="'tel:' + contacts.phone">{{ contacts.phone }}</a> } @else { {{ unconfiguredPhone }} }</dd></div>
+            @if (contacts.address) { <div><dt>Адреса</dt><dd>{{ contacts.address }}</dd></div> }
+          </dl>
+        }
+        @if (contentStatus() === 'loading') {
+          <p role="status">Завантажуємо графік роботи…</p>
+        } @else if (contentStatus() === 'failed') {
+          <p>Графік роботи тимчасово недоступний.</p>
+        } @else if (weeklyHours().length) {
+          <h3 class="hours-title">Години роботи <small>за київським часом</small></h3>
+          <dl class="weekly-hours">
+            @for (day of weeklyHours(); track day.label) {
+              <div><dt>{{ day.label }}</dt><dd>{{ day.intervals.length ? day.intervals.join(', ') : 'Вихідний' }}</dd></div>
+            }
+          </dl>
+        } @else {
+          <p>Графік роботи ще не налаштовано.</p>
+        }
+        <a class="button button--primary contacts-book" routerLink="/account/book">Записатися на огляд <span aria-hidden="true">↗</span></a>
+      </div>
+      <app-landing-photo class="reveal" variant="contacts" [url]="contactPhoto.url" [positionX]="contactPhoto.positionX"
+        [positionY]="contactPhoto.positionY" alt="Місце, куди можна приїхати на огляд" />
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-content">
+      <div>
+        <a class="brand" routerLink="/"><app-brand-name [showTagline]="false" [homeLink]="true" /></a>
+        @if (content().footer.description) { <p>{{ content().footer.description }}</p> }
+      </div>
+      <nav aria-label="Навігація у футері">
+        @for (section of sections; track section.id) { <a [href]="'#' + section.id">{{ section.label }}</a> }
+      </nav>
+      @if (publicContacts.contacts(); as contacts) {
+        @if (contacts.phone || contacts.address) {
+          <address>
+            @if (contacts.phone) { <a [href]="'tel:' + contacts.phone">{{ contacts.phone }}</a> }
+            @if (contacts.address) { <span>{{ contacts.address }}</span> }
+          </address>
+        }
+      }
+    </div>
+    <div class="footer-end"><span>© {{ year }} {{ siteName() }}</span><a href="#main">На початок <span aria-hidden="true">↑</span></a></div>
+  </div>
+</footer>

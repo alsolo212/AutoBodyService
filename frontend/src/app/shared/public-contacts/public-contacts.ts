@@ -1,22 +1,49 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, inject, Injectable, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { API_BASE_URL } from '../../core/api-config';
 
 interface PublicContactsData { phone: string | null; address: string | null; workingHours: string | null; }
 
+export const unconfiguredPhone = 'Контактний телефон ще не налаштовано. Зверніться до персоналу сервісу особисто.';
+
+@Injectable()
+export class PublicContactInfo {
+  private readonly http = inject(HttpClient);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly contacts = signal<PublicContactsData | null>(null);
+  readonly loading = signal(false);
+  readonly failed = signal(false);
+
+  constructor() { this.load(); }
+
+  load(): void {
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.failed.set(false);
+    this.http.get<PublicContactsData>(`${API_BASE_URL}/public/contacts`).pipe(
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: contacts => { this.contacts.set(contacts); this.loading.set(false); },
+      error: () => { this.failed.set(true); this.loading.set(false); },
+    });
+  }
+}
+
 @Component({
   selector: 'app-public-contacts',
+  providers: [PublicContactInfo],
   template: `
-    @if (loading()) { <p>Завантажуємо контактні дані…</p> }
-    @else if (failed()) {
+    @if (info.loading()) { <p>Завантажуємо контактні дані…</p> }
+    @else if (info.failed()) {
       <p role="alert">Контактні дані тимчасово недоступні.</p>
-      <button type="button" (click)="load()">Спробувати ще раз</button>
-    } @else if (contacts(); as info) {
-      @if (info.phone) { <p>Телефон: <a [href]="'tel:' + info.phone">{{ info.phone }}</a></p> }
-      @else { <p>Контактний телефон СТО ще не налаштовано. Зверніться до персоналу СТО особисто.</p> }
+      <button type="button" (click)="info.load()">Спробувати ще раз</button>
+    } @else if (info.contacts(); as contact) {
+      @if (contact.phone) { <p>Телефон: <a [href]="'tel:' + contact.phone">{{ contact.phone }}</a></p> }
+      @else { <p>{{ unconfiguredPhone }}</p> }
       @if (!phoneOnly()) {
-        @if (info.address) { <p>Адреса: {{ info.address }}</p> }
-        @if (info.workingHours) { <p>Години роботи: {{ info.workingHours }}</p> }
+        @if (contact.address) { <p>Адреса: {{ contact.address }}</p> }
+        @if (contact.workingHours) { <p>Години роботи: {{ contact.workingHours }}</p> }
       }
     }
   `,
@@ -24,19 +51,6 @@ interface PublicContactsData { phone: string | null; address: string | null; wor
 })
 export class PublicContacts {
   readonly phoneOnly = input(false);
-  private readonly http = inject(HttpClient);
-  readonly contacts = signal<PublicContactsData | null>(null);
-  readonly loading = signal(true);
-  readonly failed = signal(false);
-
-  constructor() { this.load(); }
-
-  load(): void {
-    this.loading.set(true);
-    this.failed.set(false);
-    this.http.get<PublicContactsData>(`${API_BASE_URL}/public/contacts`).subscribe({
-      next: contacts => { this.contacts.set(contacts); this.loading.set(false); },
-      error: () => { this.failed.set(true); this.loading.set(false); },
-    });
-  }
+  protected readonly info = inject(PublicContactInfo);
+  protected readonly unconfiguredPhone = unconfiguredPhone;
 }

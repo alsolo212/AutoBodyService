@@ -1,3 +1,4 @@
+import { BrandName } from '../../shared/brand-name/brand-name';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, inject, input } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
@@ -7,7 +8,7 @@ import { MobileNavigation } from '../../shared/mobile-navigation/mobile-navigati
 import { NotificationBell } from '../../shared/notification-bell/notification-bell';
 import { SkipLink } from '../../shared/skip-link/skip-link';
 
-@Component({ selector: 'app-admin-shell', imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, LogoutControl, MobileNavigation, NotificationBell, SkipLink], templateUrl: './admin-shell.html', styleUrl: './admin-shell.scss' })
+@Component({ selector: 'app-admin-shell', imports: [BrandName, NgTemplateOutlet, RouterLink, RouterLinkActive, LogoutControl, MobileNavigation, NotificationBell, SkipLink], templateUrl: './admin-shell.html', styleUrl: './admin-shell.scss' })
 export class AdminShell {
   private readonly auth = inject(AuthService);
   readonly wide = input(false);

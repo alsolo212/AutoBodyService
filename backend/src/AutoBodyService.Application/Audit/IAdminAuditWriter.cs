@@ -1,4 +1,5 @@
 using AutoBodyService.Application.InspectionSchedule;
+using AutoBodyService.Application.Landing;
 using AutoBodyService.Domain.Appointments;
 
 namespace AutoBodyService.Application.Audit;
@@ -10,6 +11,7 @@ public interface IAdminAuditWriter
     void RecordRepairCapacityChange(string actorId);
     void RecordRepairOfferDeclined(string actorId, Guid pauseId, Guid appointmentId);
     void RecordWorkshopContactChange(string actorId, bool phone);
+    void RecordLandingSectionChange(string actorId, LandingSection section);
     void RecordWeeklyScheduleChange(string actorId, IReadOnlyList<WeeklyInterval> before, IReadOnlyList<WeeklyInterval> after);
     void RecordDateExceptionChange(string actorId, DateOnly date, InspectionException? before, InspectionException? after);
     void RecordAppointmentStatusChange(string actorId, Guid appointmentId, AppointmentStatus from, AppointmentStatus to, Guid? statusEventId = null);

@@ -1,0 +1,88 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.photo {
+  --frame-inset: clamp(.45rem, 1.15vw, .85rem);
+  --frame-accent: #d8e2d1;
+  position: relative;
+  padding: var(--frame-inset);
+  border: 1px solid #93a394;
+  background: #edf2e8;
+  box-shadow: .65rem .65rem 0 var(--frame-accent);
+  isolation: isolate;
+}
+
+.photo::after {
+  content: '';
+  position: absolute;
+  inset: var(--frame-inset);
+  pointer-events: none;
+  border: 1px solid #e9f2e64d;
+}
+
+.photo__surface {
+  aspect-ratio: 4 / 3;
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  background: var(--photo-pattern), linear-gradient(145deg, #40564a, #21352c);
+}
+
+.photo__surface::before {
+  content: '';
+  position: absolute;
+  inset: 7%;
+  pointer-events: none;
+  background:
+    linear-gradient(#cfddc6b5, #cfddc6b5) left top / 1.4rem 1px,
+    linear-gradient(#cfddc6b5, #cfddc6b5) left top / 1px 1.4rem,
+    linear-gradient(#cfddc6b5, #cfddc6b5) right bottom / 1.4rem 1px,
+    linear-gradient(#cfddc6b5, #cfddc6b5) right bottom / 1px 1.4rem;
+  background-repeat: no-repeat;
+  z-index: 1;
+}
+
+.photo__surface img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo__surface:has(img)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 90% 10%, #b4cf8e24, transparent 56%),
+    linear-gradient(135deg, #203b2b0a 35%, #19312630);
+}
+
+.photo--hero {
+  --frame-accent: #d0dfc5;
+  --photo-pattern:
+    radial-gradient(ellipse at 73% 38%, #a7bf7880, transparent 46%),
+    repeating-radial-gradient(ellipse at 66% 102%, transparent 0 14%, #d2e2bc35 14.25% 14.5%),
+    linear-gradient(122deg, #172a2377 24%, transparent 24.3% 74%, #c7dd9b22 74.3%);
+  background: #e3eadc;
+}
+
+.photo--hero .photo__surface { aspect-ratio: 5 / 4; }
+
+.photo--about {
+  --photo-pattern:
+    linear-gradient(148deg, #b6c79133 31%, transparent 31.3% 65%, #14292155 65.3%),
+    repeating-linear-gradient(155deg, transparent 0 11%, #d2e2bc38 11.2% 11.4%),
+    radial-gradient(ellipse at 18% 24%, #a7bc7a80, transparent 62%);
+}
+
+.photo--contacts {
+  --photo-pattern:
+    linear-gradient(28deg, transparent 36%, #c0d19c4d 36.2% 36.5%, transparent 36.7% 60%, #c0d19c4d 60.2% 60.5%, transparent 60.7%),
+    repeating-linear-gradient(105deg, #182d2420 0 13%, #c0d19c48 13.2% 13.4%),
+    radial-gradient(ellipse at 28% 80%, #91a7759c, transparent 61%);
+}

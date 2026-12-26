@@ -1,0 +1,40 @@
+.contacts-section { background: #eef2e9; }
+.contacts-book { margin-top: 1.5rem; }
+.contact-details, .weekly-hours { margin: 1.5rem 0 0; border-top: 1px solid #d0dbcd; }
+.contact-details > div, .weekly-hours > div {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 1fr) minmax(0, 2fr);
+  gap: .6rem;
+  padding: .55rem 0;
+  border-bottom: 1px solid #d0dbcd;
+  font-size: .89rem;
+  line-height: 1.45;
+}
+.contact-details dt, .weekly-hours dt { font-weight: 700; }
+.contact-details dd, .weekly-hours dd { margin: 0; overflow-wrap: anywhere; }
+.contact-details a, .footer-content address a { text-decoration: underline; text-underline-offset: .2em; }
+.weekly-hours { margin-top: .7rem; font-variant-numeric: tabular-nums; }
+.weekly-hours dd { color: var(--muted); }
+.hours-title { margin: 1.75rem 0 0; font-size: 1rem; }
+.hours-title small { display: inline-block; margin-inline-start: .4rem; color: var(--muted); font-size: .75rem; font-weight: 600; }
+
+.site-footer { background: #e0e9dc; color: var(--ink); border-top: 1px solid #cddbcc; }
+.footer-content { display: grid; grid-template-columns: 1.2fr 1fr .9fr; gap: 2rem; padding-block: 2.5rem; }
+.footer-content > * { min-width: 0; }
+.footer-content p, .footer-content address { color: #42554a; font-size: .86rem; line-height: 1.65; white-space: pre-line; }
+.footer-content p { max-width: 26ch; margin: .7rem 0 0; }
+.footer-content nav { display: flex; flex-wrap: wrap; align-content: start; gap: .75rem 1rem; }
+.footer-content nav a, .footer-end a { font-size: .84rem; font-weight: 700; }
+.footer-content nav a:hover, .footer-end a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.footer-content address { display: grid; align-content: start; gap: .4rem; font-style: normal; overflow-wrap: anywhere; }
+.footer-end { display: flex; justify-content: space-between; gap: 1rem; padding-block: 1rem; border-top: 1px solid #c0cfbf; color: #42554a; font-size: .8rem; }
+.footer-end span { overflow-wrap: anywhere; }
+.footer-end a { flex: none; }
+
+@media (max-width: 760px) {
+  .footer-content { grid-template-columns: 1fr 1fr; gap: 1.75rem; }
+}
+
+@media (max-width: 520px) {
+  .footer-content { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
+}

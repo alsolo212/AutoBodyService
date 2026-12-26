@@ -20,7 +20,7 @@ describe('public contacts', () => {
     const fixture = TestBed.createComponent(PublicContacts);
     TestBed.inject(HttpTestingController).expectOne('/api/public/contacts').flush({ phone: null, address: null, workingHours: null });
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Контактний телефон СТО ще не налаштовано');
+    expect(fixture.nativeElement.textContent).toContain('Контактний телефон ще не налаштовано');
     expect(fixture.nativeElement.querySelector('a')).toBeNull();
   });
 

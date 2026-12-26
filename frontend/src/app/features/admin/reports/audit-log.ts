@@ -19,8 +19,10 @@ const actions: Record<string, string> = {
   ExpenseCreated: 'Додавання витрати', ExpenseCorrected: 'Виправлення витрати',
   PriceItemCreated: 'Додавання послуги', PriceItemChanged: 'Зміна послуги', ManualContactRecorded: 'Ручний контакт',
   WorkshopPhoneChanged: 'Зміна телефону майстерні', WorkshopAddressChanged: 'Зміна адреси майстерні', RepairCapacityChanged: 'Зміна кількості робочих місць', RepairOfferDeclined: 'Відмова від пропозиції почати раніше',
+  LandingSectionChanged: 'Зміна головної сторінки',
 };
-const objects: Record<string, string> = { RepairCapacity: 'Робочі місця', WorkshopContacts: 'Контакти майстерні', Appointment: 'Замовлення', EmployeeAssignment: 'Призначення', ApplicationUser: 'Обліковий запис', MonthlyExpense: 'Витрата', InspectionSchedule: 'Тижневий розклад', InspectionDate: 'Дата огляду', PriceListItem: 'Послуга' };
+const objects: Record<string, string> = { RepairCapacity: 'Робочі місця', WorkshopContacts: 'Контакти майстерні', Appointment: 'Замовлення', EmployeeAssignment: 'Призначення', ApplicationUser: 'Обліковий запис', MonthlyExpense: 'Витрата', InspectionSchedule: 'Тижневий розклад', InspectionDate: 'Дата огляду', PriceListItem: 'Послуга', LandingSection: 'Головна сторінка' };
+const landingSections: Record<string, string> = { Brand: 'Бренд і значок', Hero: 'Перший екран', About: 'Про нас', Contacts: 'Фото контактів', Footer: 'Текст футера' };
 const statuses: Record<string, string> = { AwaitingInspection: 'Очікує огляду', Scheduled: 'Заплановано', InProgress: 'У роботі', Paused: 'Призупинено', AwaitingPayment: 'Очікує оплати', Completed: 'Завершено', Cancelled: 'Скасовано' };
 const modes: Record<string, string> = { Weekly: 'За тижневим розкладом', Closed: 'Закрито', Replace: 'Окремий розклад', Open: 'Відкрито' };
 const contacts: Record<string, string> = { NewAppointment: 'Новий запис', ScheduleConflictOrReschedule: 'Конфлікт розкладу або перенесення', Agreement: 'Узгодження', ReadyForPayment: 'Готовність до оплати і видачі', RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження' };
@@ -96,6 +98,7 @@ export class AuditLog {
   readonly details = auditDetails;
   readonly actionLabel = (action: string) => actions[action] ?? action;
   readonly objectLabel = (object: string) => objects[object] ?? 'Об’єкт';
+  readonly landingSectionLabel = (id: string) => landingSections[id] ?? 'Розділ сторінки';
   readonly namedObject = (object: string) => ['Appointment', 'EmployeeAssignment', 'ApplicationUser', 'PriceListItem'].includes(object);
   readonly roles = (entry: AuditEntry) => entry.actorRoles == null ? 'Роль невідома' :
     ['SuperAdmin', 'Admin', 'User'].find(role => entry.actorRoles!.includes(role)) ?? (entry.actorRoles.length ? entry.actorRoles.join(', ') : 'Без ролі');

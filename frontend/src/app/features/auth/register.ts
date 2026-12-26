@@ -1,3 +1,4 @@
+import { BrandName } from '../../shared/brand-name/brand-name';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -6,8 +7,8 @@ import { catchError, finalize, of, switchMap } from 'rxjs';
 import { AuthService, bookingReturn, destination } from '../../core/auth';
 import { nameValidator, passwordValidator, passwordsMatch, phoneValidator } from './auth-validation';
 
-@Component({ selector: 'app-register', imports: [ReactiveFormsModule, RouterLink], template: `
-<div class="auth-page"><header class="auth-header"><a class="brand" routerLink="/" aria-label="AutoBodyService — головна"><span class="brand__name">AutoBody<span>Service</span><small>СЕРВІС КУЗОВНОГО РЕМОНТУ</small></span></a><a class="auth-back" routerLink="/">← На головну</a></header>
+@Component({ selector: 'app-register', imports: [BrandName, ReactiveFormsModule, RouterLink], template: `
+<div class="auth-page"><header class="auth-header"><a class="brand" routerLink="/"><app-brand-name [homeLink]="true" /></a><a class="auth-back" routerLink="/">← На головну</a></header>
 <main class="auth-main"><div class="auth-card"><p class="eyebrow"><span class="eyebrow__line"></span> ОСОБИСТИЙ КАБІНЕТ</p><h1>Створіть обліковий запис.</h1><p class="auth-intro">Вкажіть свої дані, щоб користуватися особистим кабінетом.</p>
 @if (success()) { <div class="auth-success" role="status"><strong>Запит прийнято.</strong><p>Якщо облікового запису з цим номером ще немає, його створено. Тепер ви можете увійти. Якщо не вдається увійти, зверніться до персоналу СТО.</p><a class="button button--primary" routerLink="/login" [queryParams]="booking ? { returnTo: '/account/book' } : {}">Перейти до входу ↗</a></div> }
 @else {

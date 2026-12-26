@@ -50,7 +50,7 @@ test('workplace fields align with balanced hints and stack on a phone', async ({
 test('desktop menu follows page order and select supports keyboard selection', async ({ page }) => {
   await setup(page); await page.goto('/');
   const links = page.getByRole('navigation', { name: 'Основна навігація' }).getByRole('link');
-  await expect(links).toHaveText(['Послуги', 'Як це працює', 'Ціни', 'Контакти']);
+  await expect(links).toHaveText(['Про нас', 'Як це працює', 'Ціни', 'Контакти']);
   await page.goto('/admin/appointments');
   await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
   const select = page.locator('#filter-status');
@@ -225,7 +225,7 @@ test.describe('phone layout', () => {
     await setup(page); await page.goto('/');
     await page.getByRole('button', { name: 'Відкрити меню' }).click();
     const menu = page.getByRole('navigation', { name: 'Мобільна навігація' });
-    await expect(menu.getByRole('link').filter({ hasText: /^(Послуги|Як це працює|Ціни|Контакти)$/ })).toHaveText(['Послуги', 'Як це працює', 'Ціни', 'Контакти']);
+    await expect(menu.getByRole('link').filter({ hasText: /^(Про нас|Як це працює|Ціни|Контакти)$/ })).toHaveText(['Про нас', 'Як це працює', 'Ціни', 'Контакти']);
     await page.goto('/admin/prices');
     await expect(page.getByRole('heading', { name: 'Налаштування', exact: true })).toBeVisible();
     await page.getByLabel('Телефон майстерні').fill('+380000000002');

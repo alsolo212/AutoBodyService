@@ -2,4 +2,5 @@
 .settings-tabs button { border: 0; background: transparent; padding: 1rem 1.2rem; font-weight: 700; color: var(--muted); white-space: nowrap; border-bottom: 3px solid transparent; }
 .settings-tabs button.active { color: var(--ink); border-color: #799e44; }
 .settings-tabs button:disabled { opacity: .5; cursor: wait; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 600px) { .settings-tabs { flex-wrap: wrap; overflow-x: visible; } .settings-tabs button { white-space: normal; text-align: left; } }

@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { switchMap } from 'rxjs';
 
-export interface EmployeeCurrentAssignment { id: string; appointmentId: string; }
+export interface EmployeeCurrentAssignment { id: string; appointmentId: string; make: string; model: string; }
 export interface Employee { id: string; fullName: string; specialization: string; isActive: boolean; version: number; currentAssignments: EmployeeCurrentAssignment[]; }
 export interface ActiveAssignment { id: string; appointmentId: string; employeeId: string; }
 export interface EmployeeDetailsChange { fullName: string; specialization: string; }

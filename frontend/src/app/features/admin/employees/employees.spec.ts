@@ -32,10 +32,10 @@ describe('Employees', () => {
     expect(fixture.nativeElement.querySelector('a[href="/admin/assignments"]')).not.toBeNull();
   });
   it('renders current assignments from the employee response and preserves them after deactivation', () => {
-    const current = { id: 'assignment-1', appointmentId: 'order-1' };
+    const current = { id: 'assignment-1', appointmentId: 'order-1', make: 'Test', model: 'Car' };
     const assigned = { ...existing, currentAssignments: [current] };
     const fixture = create([assigned]);
-    expect(fixture.nativeElement.querySelector('a[href="/admin/appointments/order-1"]')?.textContent).toContain('order-1');
+    expect(fixture.nativeElement.querySelector('a[href="/admin/appointments/order-1"]')?.textContent).toContain('Test Car');
     fixture.componentInstance.setActive(assigned, false); http.expectOne('/api/auth/antiforgery').flush(null);
     http.expectOne('/api/admin/employees/employee-1').flush({ ...assigned, isActive: false, version: 13 }); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Неактивний');

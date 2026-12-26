@@ -1,6 +1,6 @@
 <app-skip-link targetId="account-main" />
 <header class="profile-header account-header"><div class="profile-header__inner">
-  <a class="brand" routerLink="/" aria-label="AutoBodyService — головна"><span class="brand__name">AutoBody<span>Service</span><small>СЕРВІС КУЗОВНОГО РЕМОНТУ</small></span></a>
+  <a class="brand" routerLink="/"><app-brand-name [homeLink]="true" /></a>
   <nav class="account-nav" aria-label="Навігація особистого кабінету"><ng-container [ngTemplateOutlet]="links" /></nav>
   <app-notification-bell /><div class="account-desktop-logout"><app-logout-control /></div>
   <app-mobile-navigation><nav class="account-mobile-nav" aria-label="Навігація особистого кабінету"><ng-container [ngTemplateOutlet]="links" /><a routerLink="/account/notifications" routerLinkActive="account-nav__active" ariaCurrentWhenActive="page">Сповіщення</a><a routerLink="/">На головну</a><app-logout-control /></nav></app-mobile-navigation>

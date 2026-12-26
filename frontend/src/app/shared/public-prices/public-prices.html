@@ -1,4 +1,4 @@
-<p class="prices-intro">Вартість ремонту узгоджується після огляду.</p>
+<p class="prices-intro">Остаточну вартість узгоджуємо після огляду автомобіля.</p>
 @if (loading()) { <p role="status">Завантажуємо ціни…</p> }
 @else if (failed()) { <div role="alert"><p>Не вдалося завантажити ціни.</p><button class="button button--secondary" type="button" (click)="load()">Спробувати ще раз</button></div> }
 @else if (!items().length) { <p>Опублікованих послуг поки немає.</p> }

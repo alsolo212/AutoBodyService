@@ -1,7 +1,7 @@
 <app-admin-shell>
   <div class="calendar-main">
     <nav class="breadcrumbs" aria-label="Шлях сторінки"><a routerLink="/admin">Панель керування</a><span aria-hidden="true">/</span><span aria-current="page">Календар оглядів</span></nav>
-    <div class="workspace-heading"><div><h1 class="workspace-page-title">Календар оглядів</h1><p class="workspace-page-intro">Розклад і доступний час для первинних оглядів. Час СТО — Київ.</p></div>
+    <div class="workspace-heading"><div><h1 class="workspace-page-title">Календар оглядів</h1><p class="workspace-page-intro">Розклад і доступний час для первинних оглядів. Часовий пояс — Київ.</p></div>
       <a class="button button--secondary" routerLink="/admin/prices" [queryParams]="{ tab: 'schedule', date: displayedDate() }">Графік оглядів →</a>
     </div>
     <section class="calendar-panel workspace-first-section">

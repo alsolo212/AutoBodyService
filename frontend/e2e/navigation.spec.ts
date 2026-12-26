@@ -322,10 +322,10 @@ test('guest mobile navigation marks the visible section and keeps sign-in availa
   let menu = page.getByRole('dialog', { name: 'Меню' });
   await expect(menu.getByRole('link', { name: 'Увійти' })).toHaveAttribute('href', '/login');
   await expect(menu.locator('[aria-current]')).toHaveCount(0);
-  await menu.getByRole('link', { name: 'Послуги' }).click();
+  await menu.getByRole('link', { name: 'Про нас' }).click();
   await page.getByRole('button', { name: 'Відкрити меню' }).click();
   menu = page.getByRole('dialog', { name: 'Меню' });
-  await expect(menu.getByRole('link', { name: 'Послуги' })).toHaveAttribute('aria-current', 'location');
+  await expect(menu.getByRole('link', { name: 'Про нас' })).toHaveAttribute('aria-current', 'location');
   await expect(menu.locator('[aria-current]')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

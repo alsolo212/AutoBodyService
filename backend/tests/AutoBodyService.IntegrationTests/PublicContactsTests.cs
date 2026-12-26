@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using AutoBodyService.Api.Configuration;
 using AutoBodyService.Application.Contacts;
+using AutoBodyService.Application.InspectionSchedule;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -20,11 +21,11 @@ public sealed class PublicContactsTests
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.ConfigureServices(services =>
         {
             services.Replace(ServiceDescriptor.Scoped<IWorkshopContacts, EmptyContacts>());
+            services.Replace(ServiceDescriptor.Scoped<IInspectionScheduleService, WeeklyHours>());
             services.PostConfigure<PublicContactsOptions>(options =>
             {
                 options.Phone = phone;
                 options.Address = " Тестова адреса ";
-                options.WorkingHours = " За домовленістю ";
             });
         }));
         using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
@@ -34,12 +35,25 @@ public sealed class PublicContactsTests
         Assert.Equal(new[] { "address", "phone", "workingHours" }, json.EnumerateObject().Select(p => p.Name).OrderBy(x => x));
         Assert.Equal(expected, json.GetProperty("phone").GetString());
         Assert.Equal("Тестова адреса", json.GetProperty("address").GetString());
-        Assert.Equal("За домовленістю", json.GetProperty("workingHours").GetString());
+        Assert.Equal("Пн 09:00–12:00, 13:30–17:00 · Вт вихідний · Ср вихідний · Чт вихідний · Пт вихідний · Сб вихідний · Нд вихідний",
+            json.GetProperty("workingHours").GetString());
     }
 
     private sealed class EmptyContacts : IWorkshopContacts
     {
         public Task<WorkshopContacts> GetAsync(CancellationToken cancellationToken) => Task.FromResult(new WorkshopContacts(null, null, 0));
         public Task<WorkshopContacts?> UpdateAsync(string phone, string address, int version, string actorId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class WeeklyHours : IInspectionScheduleService
+    {
+        public Task<WeeklySchedule> GetAsync(CancellationToken cancellationToken) => Task.FromResult(new WeeklySchedule(Guid.Empty,
+        [
+            new(DayOfWeek.Monday, new(9, 0), new(12, 0)),
+            new(DayOfWeek.Monday, new(13, 30), new(17, 0))
+        ]));
+
+        public Task<ScheduleUpdateResult> UpdateAsync(Guid version, IReadOnlyList<WeeklyInterval> intervals, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

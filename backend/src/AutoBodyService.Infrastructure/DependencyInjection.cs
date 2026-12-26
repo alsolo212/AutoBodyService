@@ -1,6 +1,8 @@
 using AutoBodyService.Infrastructure.Persistence;
 using AutoBodyService.Application.Contacts;
 using AutoBodyService.Infrastructure.Contacts;
+using AutoBodyService.Application.Landing;
+using AutoBodyService.Infrastructure.Landing;
 using AutoBodyService.Application.Notifications;
 using AutoBodyService.Infrastructure.Notifications;
 using AutoBodyService.Application.Appointments;
@@ -119,6 +121,8 @@ public static class DependencyInjection
         services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
         services.AddScoped<IPriceCatalog, PriceCatalog>();
         services.AddScoped<IWorkshopContacts, WorkshopContactsStore>();
+        services.AddScoped<ILandingSettings, LandingSettingsStore>();
+        services.AddSingleton<ILandingImageProcessor, LandingImageProcessor>();
         services.AddScoped<IEmployeeAssignments, EmployeeAssignments>();
         services.AddScoped<ICancelAppointmentService, CancelAppointmentService>();
         services.AddScoped<IAppointmentCreationStore, AppointmentCreationStore>();

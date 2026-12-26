@@ -98,6 +98,8 @@ app.Use(async (context, next) =>
         !context.Request.Path.Equals("/api/auth/logout", StringComparison.OrdinalIgnoreCase) &&
         !context.Request.Path.Equals("/api/auth/antiforgery", StringComparison.OrdinalIgnoreCase) &&
         !context.Request.Path.Equals("/api/auth/change-password", StringComparison.OrdinalIgnoreCase) &&
+        !((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
+            context.Request.Path.StartsWithSegments("/api/public/landing", StringComparison.OrdinalIgnoreCase)) &&
         !(HttpMethods.IsGet(context.Request.Method) && (context.Request.Path.Equals("/api/public/contacts", StringComparison.OrdinalIgnoreCase) || context.Request.Path.Equals("/api/public/contacts/", StringComparison.OrdinalIgnoreCase) || context.Request.Path.Equals("/api/prices", StringComparison.OrdinalIgnoreCase) || context.Request.Path.Equals("/api/prices/", StringComparison.OrdinalIgnoreCase))))
     {
         var users = context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<ApplicationUser>>();

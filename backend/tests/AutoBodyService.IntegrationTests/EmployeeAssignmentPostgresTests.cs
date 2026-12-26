@@ -307,7 +307,9 @@ public sealed class EmployeeAssignmentPostgresTests(PostgresIdentityFixture fixt
         var oldId = (await Body(first)).GetProperty("id").GetGuid();
         var one = Assert.Single(Assignments(await Find(actor, worker)));
         Assert.Equal(oldId, one.GetProperty("id").GetGuid()); Assert.Equal(firstOrder, one.GetProperty("appointmentId").GetGuid());
-        Assert.Equal(new[] { "appointmentId", "id" }, one.EnumerateObject().Select(p => p.Name).Order().ToArray());
+        Assert.Equal(new[] { "appointmentId", "id", "make", "model" }, one.EnumerateObject().Select(p => p.Name).Order().ToArray());
+        Assert.Equal("Test", one.GetProperty("make").GetString());
+        Assert.Equal("Car", one.GetProperty("model").GetString());
         using var second = await Assign(supervisor, secondOrder, worker); Assert.Equal(HttpStatusCode.Created, second.StatusCode);
         var secondId = (await Body(second)).GetProperty("id").GetGuid();
         var both = Assignments(await Find(supervisor, worker)); Assert.Equal(2, both.Length);
