@@ -9,12 +9,12 @@ import {
   LandingBrandStyle,
   LandingFavicon,
   PublicLanding,
-  formatWeeklyHours,
+  formatCompactWeeklyHours,
   landingFaviconUrl,
 } from '../../../core/landing';
 import { BrandName } from '../../../shared/brand-name/brand-name';
 import { LandingPhoto } from '../../../shared/landing-photo/landing-photo';
-import { PublicContactInfo } from '../../../shared/public-contacts/public-contacts';
+import { formatPublicPhone, PublicContactInfo } from '../../../shared/public-contacts/public-contacts';
 import { LandingSection, LandingSettingsApi, LandingSettingsData } from './landing-settings-api';
 
 type PhotoSection = 'hero' | 'about' | 'contacts';
@@ -65,7 +65,7 @@ function isMediaSection(section: LandingSection): section is MediaSection {
   providers: [PublicContactInfo],
   selector: 'app-landing-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './landing-settings.scss',
+  styleUrls: ['./landing-settings.scss', './landing-settings-preview.scss'],
   templateUrl: './landing-settings.html',
 })
 export class LandingSettings {
@@ -74,6 +74,7 @@ export class LandingSettings {
   private readonly destroyRef = inject(DestroyRef);
   private readonly forms = inject(NonNullableFormBuilder);
   protected readonly contactInfo = inject(PublicContactInfo);
+  protected readonly formatPhone = formatPublicPhone;
 
   protected readonly sections: ReadonlyArray<{ key: LandingSection; label: string }> = [
     { key: 'brand', label: 'Бренд і значок вкладки' },
@@ -141,7 +142,7 @@ export class LandingSettings {
   protected readonly feedback = signal<Partial<Record<LandingSection, Feedback>>>({});
   protected readonly initialError = signal('');
   protected readonly pending = signal<LandingSection | 'all' | null>(null);
-  protected readonly weeklyHours = signal<ReturnType<typeof formatWeeklyHours>>([]);
+  protected readonly weeklyHours = signal<ReturnType<typeof formatCompactWeeklyHours>>([]);
   readonly saving = computed(() => this.pending() !== null && this.pending() !== 'all');
 
   protected readonly previewBrand = computed<LandingBrand>(() => ({
@@ -228,7 +229,7 @@ export class LandingSettings {
     if (section === 'contacts' || section === 'footer') this.contactInfo.load();
     if (section === 'contacts') {
       this.api.getWeeklyHours().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: hours => this.weeklyHours.set(formatWeeklyHours(hours)),
+        next: hours => this.weeklyHours.set(formatCompactWeeklyHours(hours)),
         error: () => this.weeklyHours.set([]),
       });
     }

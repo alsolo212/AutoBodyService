@@ -1,0 +1,9 @@
+.contact-preview { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
+.contact-preview > div { min-width: 0; flex: 1 1 8rem; }
+.contact-preview dt, .hours-preview-title { color: var(--muted); font-size: .75rem; }
+.contact-preview dd { margin: .3rem 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.block-preview .hours-preview-title { margin: 1rem 0 .25rem; }
+.hours-preview { display: flex; flex-wrap: wrap; gap: .25rem .6rem; margin: 0; color: var(--muted); font-size: .8rem; }
+.hours-preview div { display: flex; flex-wrap: wrap; gap: .3rem; }
+.hours-preview span { margin-left: .3rem; }
+.hours-preview dd { margin: 0; }

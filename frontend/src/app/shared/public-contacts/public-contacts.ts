@@ -7,6 +7,10 @@ interface PublicContactsData { phone: string | null; address: string | null; wor
 
 export const unconfiguredPhone = 'Контактний телефон ще не налаштовано. Зверніться до персоналу сервісу особисто.';
 
+export function formatPublicPhone(phone: string): string {
+  return phone.replace(/^\+380(\d{2})(\d{3})(\d{2})(\d{2})$/, '+380 $1 $2 $3 $4');
+}
+
 @Injectable()
 export class PublicContactInfo {
   private readonly http = inject(HttpClient);

@@ -1,22 +1,18 @@
 .contacts-section { background: #eef2e9; }
-.contacts-book { margin-top: 1.5rem; }
-.contact-details, .weekly-hours { margin: 1.5rem 0 0; border-top: 1px solid #d0dbcd; }
-.contact-details > div, .weekly-hours > div {
-  display: grid;
-  grid-template-columns: minmax(6.5rem, 1fr) minmax(0, 2fr);
-  gap: .6rem;
-  padding: .55rem 0;
-  border-bottom: 1px solid #d0dbcd;
-  font-size: .89rem;
-  line-height: 1.45;
-}
-.contact-details dt, .weekly-hours dt { font-weight: 700; }
-.contact-details dd, .weekly-hours dd { margin: 0; overflow-wrap: anywhere; }
+.contacts-layout .section-heading { container-type: inline-size; }
+.contacts-book { margin-top: 2rem; }
+.contact-details { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1rem; margin: 2rem 0 0; }
+.contact-details > div { min-width: 0; }
+.contact-details > div + div { border-left: 1px solid #b8cba9; padding-left: 1rem; }
+.contact-details dt { color: var(--muted); font-size: .85rem; font-weight: 700; }
+.contact-details dd { margin: .45rem 0 0; overflow-wrap: anywhere; font-size: 1.08rem; font-weight: 650; line-height: 1.5; }
 .contact-details a, .footer-content address a { text-decoration: underline; text-underline-offset: .2em; }
-.weekly-hours { margin-top: .7rem; font-variant-numeric: tabular-nums; }
-.weekly-hours dd { color: var(--muted); }
-.hours-title { margin: 1.75rem 0 0; font-size: 1rem; }
-.hours-title small { display: inline-block; margin-inline-start: .4rem; color: var(--muted); font-size: .75rem; font-weight: 600; }
+.weekly-hours { display: flex; flex-wrap: wrap; gap: .35rem .75rem; margin: .4rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.55; font-variant-numeric: tabular-nums; }
+.weekly-hours > div { display: flex; flex-wrap: wrap; gap: .35rem; }
+.weekly-hours dt, .weekly-hours dd { margin: 0; }
+.weekly-hours span { margin-left: .4rem; }
+.hours-title { margin: 2rem 0 0; color: var(--muted); font-size: .85rem; }
+.hours-title small { font-size: inherit; font-weight: 400; }
 
 .site-footer { background: #e0e9dc; color: var(--ink); border-top: 1px solid #cddbcc; }
 .footer-content { display: grid; grid-template-columns: 1.2fr 1fr .9fr; gap: 2rem; padding-block: 2.5rem; }
@@ -33,6 +29,11 @@
 
 @media (max-width: 760px) {
   .footer-content { grid-template-columns: 1fr 1fr; gap: 1.75rem; }
+}
+
+@container (max-width: 29rem) {
+  .contact-details { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
+  .contact-details > div + div { border-left: 0; padding-left: 0; }
 }
 
 @media (max-width: 520px) {

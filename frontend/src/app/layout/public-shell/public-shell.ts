@@ -3,12 +3,12 @@ import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, I
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService, destination } from '../../core/auth';
-import { defaultLanding, formatWeeklyHours, PublicLanding } from '../../core/landing';
+import { defaultLanding, formatCompactWeeklyHours, PublicLanding } from '../../core/landing';
 import { BrandName } from '../../shared/brand-name/brand-name';
 import { LandingPhoto } from '../../shared/landing-photo/landing-photo';
 import { MobileNavigation } from '../../shared/mobile-navigation/mobile-navigation';
 import { NotificationBell } from '../../shared/notification-bell/notification-bell';
-import { PublicContactInfo, unconfiguredPhone } from '../../shared/public-contacts/public-contacts';
+import { formatPublicPhone, PublicContactInfo, unconfiguredPhone } from '../../shared/public-contacts/public-contacts';
 import { PublicPrices } from '../../shared/public-prices/public-prices';
 import { SkipLink } from '../../shared/skip-link/skip-link';
 
@@ -34,9 +34,10 @@ export class PublicShell {
   protected readonly publicContacts = inject(PublicContactInfo);
   protected readonly siteName = this.landing.name;
   protected readonly unconfiguredPhone = unconfiguredPhone;
+  protected readonly formatPhone = formatPublicPhone;
   protected readonly content = signal(defaultLanding);
   protected readonly contentStatus = signal<'loading' | 'ready' | 'failed'>('loading');
-  protected readonly weeklyHours = computed(() => formatWeeklyHours(this.content().weeklyHours));
+  protected readonly weeklyHours = computed(() => formatCompactWeeklyHours(this.content().weeklyHours));
   protected readonly isStaff = () => this.auth.session()?.roles.some(role => role === 'Admin' || role === 'SuperAdmin') ?? false;
   protected readonly sections = [
     { id: 'services', label: 'Про нас' },

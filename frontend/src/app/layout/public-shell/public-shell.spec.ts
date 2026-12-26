@@ -82,7 +82,11 @@ describe('public shell', () => {
     expect(element.querySelector('.site-footer')?.textContent).toContain('Збережена фраза');
     expect(element.querySelector('.site-footer a[href="tel:+380000000000"]')).not.toBeNull();
     expect(element.querySelector('.weekly-hours dd')?.textContent).toBe('08:00–12:00, 13:00–17:00');
-    expect(element.querySelectorAll('.weekly-hours dd')).toHaveLength(7);
+    expect(element.querySelectorAll('.weekly-hours dd')).toHaveLength(2);
+    expect(element.querySelector('.weekly-hours dt')?.getAttribute('aria-label')).toBe('Понеділок');
+    expect(element.querySelectorAll('.weekly-hours dt')[1]?.getAttribute('aria-label')).toBe('Вівторок – Неділя');
+    expect(element.querySelector('#contacts a[href="tel:+380000000000"]')).not.toBeNull();
+    expect(element.querySelector('#contacts a[href="tel:+380000000000"]')?.textContent).toBe('+380 00 000 00 00');
     expect(element.querySelector('#contacts')?.textContent).not.toContain('Інший графік');
     const image = element.querySelector<HTMLImageElement>('app-landing-photo img')!;
     expect(image.style.objectPosition).toBe('25% 75%');

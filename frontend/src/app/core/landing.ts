@@ -120,6 +120,27 @@ export function formatWeeklyHours(hours: LandingHours[]): { label: string; inter
   }));
 }
 
+/** Groups only consecutive days with identical complete schedules, including days off. */
+export function formatCompactWeeklyHours(hours: LandingHours[]): { label: string; accessibleLabel: string; intervals: string[] }[] {
+  const daily = formatWeeklyHours(hours);
+  const shortNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+  const groups: { start: number; end: number; intervals: string[] }[] = [];
+  daily.forEach((day, index) => {
+    const previous = groups.at(-1);
+    if (previous && previous.intervals.length === day.intervals.length &&
+      previous.intervals.every((interval, i) => interval === day.intervals[i])) {
+      previous.end = index;
+    } else {
+      groups.push({ start: index, end: index, intervals: day.intervals });
+    }
+  });
+  return groups.map(({ start, end, intervals }) => ({
+    label: start === end ? shortNames[start] : `${shortNames[start]}–${shortNames[end]}`,
+    accessibleLabel: start === end ? daily[start].label : `${daily[start].label} – ${daily[end].label}`,
+    intervals,
+  }));
+}
+
 @Injectable({ providedIn: 'root' })
 export class PublicLanding {
   private readonly http = inject(HttpClient);

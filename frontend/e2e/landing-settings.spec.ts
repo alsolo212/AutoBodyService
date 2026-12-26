@@ -53,7 +53,10 @@ async function setup(page: Page, rejectedHeroWrites: Array<400 | 409> = []) {
       case '/api/public/contacts':
         return route.fulfill({ json: { phone: '+380000000001', address: 'Тестова адреса', version: 1 } });
       case '/api/public/landing':
-        return route.fulfill({ json: { ...published, weeklyHours: [] } });
+        return route.fulfill({ json: { ...published, weeklyHours: [
+          ...[1, 2, 3, 4, 5].map(dayOfWeek => ({ dayOfWeek, start: '09:00', end: '16:00' })),
+          { dayOfWeek: 6, start: '10:00', end: '14:00' },
+        ] } });
       case '/api/public/landing/brand':
         return route.fulfill({ json: published.brand });
       case '/api/admin/landing':
@@ -103,6 +106,16 @@ async function setup(page: Page, rejectedHeroWrites: Array<400 | 409> = []) {
 function editor(page: Page, title: string) {
   return page.locator('details.settings-item').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
 }
+
+test('the contacts preview shows the compact weekly schedule', async ({ page }) => {
+  await setup(page);
+  await page.goto('/admin/prices?tab=landing');
+  const contacts = editor(page, 'Фото контактів');
+  await contacts.locator('summary').click();
+  await expect(contacts.locator('.contact-preview dt')).toHaveText(['Телефон', 'Адреса']);
+  await expect(contacts.locator('.hours-preview dt')).toHaveText(['Пн–Пт', 'Сб', 'Нд']);
+  await expect(contacts.locator('.hours-preview dd')).toHaveText(['09:00–16:00', '10:00–14:00', 'вихідний']);
+});
 
 test('landing drafts survive tab changes and each save publishes only its section', async ({ page }) => {
   const { published, writes } = await setup(page);

@@ -233,7 +233,7 @@ test.describe('phone layout', () => {
     await page.getByRole('button', { name: 'Зберегти контакти' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Контакти збережено' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.goto('/'); await expect(page.locator('#contacts')).toContainText('+380000000002'); await expect(page.locator('#contacts')).toContainText('Нова тестова адреса');
+    await page.goto('/'); await expect(page.locator('#contacts a[href="tel:+380000000002"]')).toHaveText('+380 00 000 00 02'); await expect(page.locator('#contacts')).toContainText('Нова тестова адреса');
     await page.goto('/account/book/success'); await expect(page.locator('main')).toContainText('+380000000002'); await expect(page.locator('main')).toContainText('Нова тестова адреса');
     await page.goto('/admin/appointments');
     await page.getByRole('button', { name: 'Додаткові фільтри' }).click();

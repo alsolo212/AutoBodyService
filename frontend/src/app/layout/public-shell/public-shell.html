@@ -104,7 +104,7 @@
           <button class="button button--secondary" type="button" (click)="publicContacts.load()">Спробувати ще раз</button>
         } @else if (publicContacts.contacts(); as contacts) {
           <dl class="contact-details">
-            <div><dt>Телефон</dt><dd>@if (contacts.phone) { <a [href]="'tel:' + contacts.phone">{{ contacts.phone }}</a> } @else { {{ unconfiguredPhone }} }</dd></div>
+            <div><dt>Телефон</dt><dd>@if (contacts.phone) { <a [href]="'tel:' + contacts.phone">{{ formatPhone(contacts.phone) }}</a> } @else { {{ unconfiguredPhone }} }</dd></div>
             @if (contacts.address) { <div><dt>Адреса</dt><dd>{{ contacts.address }}</dd></div> }
           </dl>
         }
@@ -113,10 +113,10 @@
         } @else if (contentStatus() === 'failed') {
           <p>Графік роботи тимчасово недоступний.</p>
         } @else if (weeklyHours().length) {
-          <h3 class="hours-title">Години роботи <small>за київським часом</small></h3>
+          <h3 class="hours-title">Години роботи <small>· київський час</small></h3>
           <dl class="weekly-hours">
-            @for (day of weeklyHours(); track day.label) {
-              <div><dt>{{ day.label }}</dt><dd>{{ day.intervals.length ? day.intervals.join(', ') : 'Вихідний' }}</dd></div>
+            @for (day of weeklyHours(); track day.label; let last = $last) {
+              <div><dt [attr.aria-label]="day.accessibleLabel">{{ day.label }}</dt><dd>{{ day.intervals.length ? day.intervals.join(', ') : 'вихідний' }}</dd>@if (!last) { <span aria-hidden="true">·</span> }</div>
             }
           </dl>
         } @else {

@@ -167,13 +167,16 @@
                       <p class="preview-title">Контакти</p>
                       <p>Завітайте на огляд або зателефонуйте, якщо маєте запитання.</p>
                       @if (contactInfo.contacts(); as contacts) {
-                        @if (contacts.address) { <p><strong>{{ contacts.address }}</strong></p> }
-                        @if (contacts.phone) { <p>{{ contacts.phone }}</p> }
+                        <dl class="contact-preview">
+                          <div><dt>Телефон</dt><dd>{{ contacts.phone ? formatPhone(contacts.phone) : 'Телефон ще не налаштовано' }}</dd></div>
+                          @if (contacts.address) { <div><dt>Адреса</dt><dd>{{ contacts.address }}</dd></div> }
+                        </dl>
                       }
                       @if (weeklyHours().length) {
+                        <p class="hours-preview-title">Години роботи · київський час</p>
                         <dl class="hours-preview">
-                          @for (day of weeklyHours(); track day.label) {
-                            <div><dt>{{ day.label }}</dt><dd>{{ day.intervals.join(', ') || 'Зачинено' }}</dd></div>
+                          @for (day of weeklyHours(); track day.label; let last = $last) {
+                            <div><dt [attr.aria-label]="day.accessibleLabel">{{ day.label }}</dt><dd>{{ day.intervals.join(', ') || 'вихідний' }}</dd>@if (!last) { <span aria-hidden="true">·</span> }</div>
                           }
                         </dl>
                       }

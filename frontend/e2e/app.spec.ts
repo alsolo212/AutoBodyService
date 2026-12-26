@@ -79,14 +79,17 @@ test('shows the published public brand, photo crop and hours across phone and de
           contacts: { photo },
           footer: { description: 'Працюємо з увагою до деталей.' },
           weeklyHours: [
-            { dayOfWeek: 1, start: '08:00', end: '12:00' },
-            { dayOfWeek: 1, start: '13:00', end: '16:00' },
+            ...[1, 2, 3, 4, 5].flatMap(dayOfWeek => [
+              { dayOfWeek, start: '08:00', end: '12:00' },
+              { dayOfWeek, start: '13:00', end: '16:00' },
+            ]),
+            { dayOfWeek: 6, start: '10:00', end: '14:00' },
           ],
         } });
       case '/api/public/landing/brand':
         return route.fulfill({ json: brand });
       case '/api/public/contacts':
-        return route.fulfill({ json: { phone: '+380000000000', address: 'Тестова адреса', workingHours: 'Дубль графіка' } });
+        return route.fulfill({ json: { phone: '+380000000000', address: 'Дуже довга тестова адреса, вулиця Автомобільна, будинок 123, приміщення 45', workingHours: 'Дубль графіка' } });
       case '/api/prices':
         return route.fulfill({ json: [] });
       case media:
@@ -96,7 +99,7 @@ test('shows the published public brand, photo crop and hours across phone and de
     }
   });
 
-  for (const width of [1440, 320]) {
+  for (const width of [1440, 1024, 768, 320]) {
     await page.setViewportSize({ width, height: 850 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
@@ -109,6 +112,17 @@ test('shows the published public brand, photo crop and hours across phone and de
     await expect(page.locator('.hero app-landing-photo img')).toHaveCSS('object-position', '18% 72%');
     await expect.poll(() => page.locator('.hero app-landing-photo img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
     await expect(page.locator('#contacts')).toContainText('08:00–12:00, 13:00–16:00');
+    await expect(page.locator('.weekly-hours dt')).toHaveText(['Пн–Пт', 'Сб', 'Нд']);
+    await expect(page.locator('.weekly-hours dd')).toHaveText(['08:00–12:00, 13:00–16:00', '10:00–14:00', 'вихідний']);
+    const phone = page.locator('.contact-details > div').first();
+    const address = page.locator('.contact-details > div').nth(1);
+    const phoneBox = (await phone.boundingBox())!;
+    const addressBox = (await address.boundingBox())!;
+    if (width >= 1200) expect(addressBox.x).toBeGreaterThan(phoneBox.x + phoneBox.width - 1);
+    else expect(addressBox.y).toBeGreaterThanOrEqual(phoneBox.y + phoneBox.height);
+    await expect(phone.locator('a')).toHaveAttribute('href', 'tel:+380000000000');
+    await expect(phone.locator('a')).toHaveText('+380 00 000 00 00');
+    expect(await phone.locator('a').evaluate(element => element.getClientRects().length)).toBe(1);
     await expect(page.locator('#contacts')).not.toContainText('Дубль графіка');
     await expect(page.locator('footer')).toContainText(name);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
