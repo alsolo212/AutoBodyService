@@ -5,6 +5,7 @@
 }
 
 #main, #services, #process, #prices, #contacts { scroll-margin-top: var(--public-header-height); }
+#main { overflow-wrap: anywhere; }
 
 .hero {
   background: linear-gradient(120deg, #f1f3eb, #e3ebde 80%);
@@ -13,7 +14,7 @@
 
 .hero__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: clamp(2.25rem, 6vw, 6rem);
   min-height: calc(100svh - var(--public-header-height));
@@ -23,7 +24,7 @@
 
 .hero h1 {
   margin: 1.35rem 0;
-  font-size: clamp(2.7rem, 5.1vw, 5rem);
+  font-size: clamp(2.7rem, 5.1vw, 4rem);
   line-height: 1.08;
   font-weight: 650;
   letter-spacing: -.065em;

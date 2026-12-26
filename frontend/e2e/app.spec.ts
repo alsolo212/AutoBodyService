@@ -10,6 +10,54 @@ test('loads the public shell and directs guests to sign in', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Вітаємо знову.' })).toBeVisible();
 });
 
+test('the hero heading stays readable as the desktop viewport widens', async ({ page }) => {
+  const photo = { url: null, positionX: 50, positionY: 50 };
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/public/landing') return route.fulfill({ json: {
+      brand: { nameWords: ['AutoBody', 'Service'], tagline: '', style: 'darkGreen', favicon: 'car', faviconUrl: null },
+      hero: { eyebrow: 'КУЗОВНИЙ РЕМОНТ', title: 'Увага до деталей.', highlight: 'Турбота про авто.', description: 'Опис сервісу.', photo },
+      about: { eyebrow: 'ПРО НАС', title: 'Про нас', description: 'Опис.', advantages: [], photo },
+      contacts: { photo }, footer: { description: 'Опис.' }, weeklyHours: [],
+    } });
+    if (path === '/api/public/contacts') return route.fulfill({ json: { phone: null, address: null, workingHours: null } });
+    if (path === '/api/prices') return route.fulfill({ json: [] });
+    return route.fulfill({ status: 401 });
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const heading = page.locator('.hero h1');
+  await expect(heading).toContainText('Турбота про авто.');
+
+  for (const width of [1200, 1320, 1380, 1440, 1470, 1600, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const lines = await heading.evaluate(element => {
+      const title = document.createRange();
+      title.selectNodeContents(element.firstChild!);
+      const highlight = document.createRange();
+      highlight.selectNodeContents(element.querySelector('em')!);
+      return [title.getClientRects().length, highlight.getClientRects().length];
+    });
+    expect(lines, `heading lines at ${width}px`).toEqual([1, 1]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    for (const section of ['#services', '#process', '#prices', '#contacts']) {
+      const sectionHeading = page.locator(`${section} .section-heading`);
+      await expect(sectionHeading).toHaveCSS('display', 'block');
+      expect((await sectionHeading.boundingBox())!.width, `${section} width at ${width}px`).toBeGreaterThan(400);
+    }
+  }
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await heading.evaluate(element => {
+    element.firstChild!.textContent = 'ДужеДовгаНазваБезПробілівДляПеревіркиПеренесення';
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(await heading.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(
+    await heading.evaluate(element => element.clientWidth),
+  );
+  await expect(heading).toBeVisible();
+});
+
 test('shows the published public brand, photo crop and hours across phone and desktop', async ({ page }) => {
   const media = '/api/public/landing/media/f5c1f826-b2bc-4b8c-a4d3-009c17470fde';
   const brand = {
