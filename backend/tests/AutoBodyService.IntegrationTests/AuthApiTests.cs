@@ -96,8 +96,21 @@ public sealed class AuthApiTests
         using var session = await client.GetAsync("/api/auth/session");
         Assert.Equal(HttpStatusCode.OK, session.StatusCode);
         var data = await session.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(new[] { "mustChangePassword", "name", "phone", "roles" }, data.EnumerateObject().Select(p => p.Name).OrderBy(x => x).ToArray());
+        Assert.Equal(new[] { "language", "mustChangePassword", "name", "phone", "roles" }, data.EnumerateObject().Select(p => p.Name).OrderBy(x => x).ToArray());
         Assert.Equal("+380000000000", data.GetProperty("phone").GetString());
+        Assert.Equal("uk", data.GetProperty("language").GetString());
+        var loginToken = Assert.Single(client.DefaultRequestHeaders.GetValues("RequestVerificationToken"));
+        using var withoutLanguageToken = await client.PutAsJsonAsync("/api/profile/language", new { language = "ru" });
+        Assert.Equal(HttpStatusCode.BadRequest, withoutLanguageToken.StatusCode);
+        await SetToken(client);
+        using var invalidLanguage = await client.PutAsJsonAsync("/api/profile/language", new { language = "de" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidLanguage.StatusCode);
+        using var savedLanguage = await client.PutAsJsonAsync("/api/profile/language", new { language = "ru" });
+        Assert.Equal(HttpStatusCode.NoContent, savedLanguage.StatusCode);
+        var updatedSession = await client.GetFromJsonAsync<JsonElement>("/api/auth/session");
+        Assert.Equal("ru", updatedSession.GetProperty("language").GetString());
+        client.DefaultRequestHeaders.Remove("RequestVerificationToken");
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", loginToken);
         Assert.False(data.GetProperty("mustChangePassword").GetBoolean());
         Assert.Equal("User", Assert.Single(data.GetProperty("roles").EnumerateArray()).GetString());
         using (var scope = factory.Services.CreateScope())

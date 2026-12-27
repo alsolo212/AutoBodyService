@@ -25,7 +25,7 @@ public sealed class NotificationHistory(ApplicationDbContext db, TimeProvider cl
             join a in db.Appointments.AsNoTracking() on n.AppointmentId equals (Guid?)a.Id into appointments
             from a in appointments.DefaultIfEmpty()
             orderby n.CreatedAtUtc descending, n.Id descending
-            select new { n.Id, n.Type, n.Audience, n.Title, n.Message, n.CreatedAtUtc, n.ReadAtUtc, n.AppointmentId,
+            select new { n.Id, n.Type, n.Audience, n.Title, n.Message, n.TitleRu, n.MessageRu, n.CreatedAtUtc, n.ReadAtUtc, n.AppointmentId,
                 OwnerId = a == null ? null : a.UserId, Make = a == null ? null : a.Make, Model = a == null ? null : a.Model })
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
@@ -36,7 +36,7 @@ public sealed class NotificationHistory(ApplicationDbContext db, TimeProvider cl
             var link = !allowed ? null : n.Audience != NotificationAudience.Personal
                 ? $"/admin/appointments/{n.AppointmentId}" : $"/account/appointments/{n.AppointmentId}";
             var label = allowed ? $"{n.Make} {n.Model} · №{n.AppointmentId!.Value.ToString("N")[..8]}" : null;
-            return new NotificationItem(n.Id, n.Type, n.Title, n.Message, n.CreatedAtUtc, n.ReadAtUtc, link, label);
+            return new NotificationItem(n.Id, n.Type, n.Title, n.Message, n.CreatedAtUtc, n.ReadAtUtc, link, label, n.TitleRu, n.MessageRu);
         }).ToArray();
     }
 

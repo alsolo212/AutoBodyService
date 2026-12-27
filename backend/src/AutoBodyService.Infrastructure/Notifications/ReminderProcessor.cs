@@ -71,13 +71,15 @@ public sealed class ReminderProcessor(ApplicationDbContext db, TimeProvider cloc
                 var local = TimeZoneInfo.ConvertTime(appointment.InspectionStartUtc, Zone);
                 var (type, title, text) = reminder.Type switch
                 {
-                    "Client24Hours" => ("InspectionReminder24Hours", "Нагадування про огляд", "До огляду залишилася доба."),
-                    "Client2Hours" => ("InspectionReminder2Hours", "Нагадування про огляд", "До огляду залишилося дві години."),
-                    _ => ("AdminInspectionReminder30Minutes", "Наближається огляд", "Огляд відбудеться за 30 хвилин.")
+                    "Client24Hours" => ("InspectionReminder24Hours", new NotificationText("Нагадування про огляд", "Напоминание об осмотре"), new NotificationText("До огляду залишилася доба.", "До осмотра остались сутки.")),
+                    "Client2Hours" => ("InspectionReminder2Hours", new NotificationText("Нагадування про огляд", "Напоминание об осмотре"), new NotificationText("До огляду залишилося дві години.", "До осмотра осталось два часа.")),
+                    _ => ("AdminInspectionReminder30Minutes", new NotificationText("Наближається огляд", "Скоро осмотр"), new NotificationText("Огляд відбудеться за 30 хвилин.", "Осмотр начнётся через 30 минут."))
                 };
                 foreach (var recipient in recipients)
                     NotificationEvents.Add(db, recipient, appointment.Id, reminder.Type == "Admin30Minutes" ? NotificationAudience.Administrator : NotificationAudience.Personal, type, title,
-                        $"{text} Час огляду: {local:dd.MM.yyyy HH:mm} (Київ, UTC{local:zzz}).", now,
+                        new NotificationText(
+                            $"{text.Ukrainian} Час огляду: {local:dd.MM.yyyy HH:mm} (Київ, UTC{local:zzz}).",
+                            $"{text.Russian} Время осмотра: {local:dd.MM.yyyy HH:mm} (Киев, UTC{local:zzz})."), now,
                         $"reminder:{reminder.Id}:{recipient}");
                 skip = recipients.Count == 0 ? "SkippedRecipient" : "Sent";
             }

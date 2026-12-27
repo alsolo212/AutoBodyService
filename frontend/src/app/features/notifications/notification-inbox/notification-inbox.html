@@ -1,33 +1,33 @@
 <section class="inbox" aria-labelledby="notification-title">
-  @if (showEyebrow()) { <p class="eyebrow"><span class="eyebrow__line"></span> ОСОБИСТІ СПОВІЩЕННЯ</p> }
-  <div class="inbox__heading"><div><h1 class="workspace-page-title" id="notification-title">Сповіщення</h1><p class="workspace-page-intro">Історія доступних вам повідомлень.</p></div>
-    <button class="button button--secondary" type="button" (click)="readAll()" [disabled]="busy() || !auth.session() || !notifications.unreadCount()">Позначити всі прочитаними</button>
+  @if (showEyebrow()) { <p class="eyebrow"><span class="eyebrow__line"></span> {{ t('ОСОБИСТІ СПОВІЩЕННЯ') }}</p> }
+  <div class="inbox__heading"><div><h1 class="workspace-page-title" id="notification-title">{{ t('Сповіщення') }}</h1><p class="workspace-page-intro">{{ t('Історія доступних вам повідомлень.') }}</p></div>
+    <button class="button button--secondary" type="button" (click)="readAll()" [disabled]="busy() || !auth.session() || !notifications.unreadCount()">{{ t('Позначити всі прочитаними') }}</button>
   </div>
-  <div class="inbox__filters" aria-label="Фільтр сповіщень">
-    <button type="button" [attr.aria-pressed]="filter() === 'all'" (click)="setFilter('all')">Усі</button>
-    <button type="button" [attr.aria-pressed]="filter() === 'unread'" (click)="setFilter('unread')">Непрочитані <span>{{ notifications.unreadCount() }}</span></button>
+  <div class="inbox__filters" [attr.aria-label]="t('Фільтр сповіщень')">
+    <button type="button" [attr.aria-pressed]="filter() === 'all'" (click)="setFilter('all')">{{ t('Усі') }}</button>
+    <button type="button" [attr.aria-pressed]="filter() === 'unread'" (click)="setFilter('unread')">{{ t('Непрочитані') }} <span>{{ notifications.unreadCount() }}</span></button>
   </div>
   @if (actionError()) { <p class="auth-alert" role="alert">{{ actionError() }}</p> }
-  @if (!auth.session()) { <div class="inbox__state" role="alert">Сесію завершено. <a routerLink="/login">Увійти знову</a></div> }
-  @else if (notifications.loading() && !notifications.loaded()) { <p class="inbox__state" role="status">Завантажуємо сповіщення…</p> }
-  @else if (notifications.error()) { <div class="inbox__state" role="alert"><p>{{ notifications.error() }}</p><button class="button button--secondary" type="button" (click)="notifications.refresh()">Спробувати ще раз</button></div> }
-  @else if (!visible().length) { <div class="inbox__state"><p>{{ filter() === 'unread' ? 'Непрочитаних сповіщень немає.' : 'Сповіщень поки немає.' }}</p><p>{{ filter() === 'unread' ? 'Нові сповіщення з’являться тут.' : 'Тут з’являться повідомлення про ваші записи та важливі події.' }}</p>@if (filter() === 'unread' && notifications.history().length) { <button type="button" (click)="setFilter('all')">Переглянути всі сповіщення</button> }</div> }
+  @if (!auth.session()) { <div class="inbox__state" role="alert">{{ t('Сесію завершено.') }} <a routerLink="/login">{{ t('Увійти знову') }}</a></div> }
+  @else if (notifications.loading() && !notifications.loaded()) { <p class="inbox__state" role="status">{{ t('Завантажуємо сповіщення…') }}</p> }
+  @else if (notifications.error()) { <div class="inbox__state" role="alert"><p>{{ notifications.error() }}</p><button class="button button--secondary" type="button" (click)="notifications.refresh()">{{ t('Спробувати ще раз') }}</button></div> }
+  @else if (!visible().length) { <div class="inbox__state"><p>{{ filter() === 'unread' ? t('Непрочитаних сповіщень немає.') : t('Сповіщень поки немає.') }}</p><p>{{ filter() === 'unread' ? t('Нові сповіщення з’являться тут.') : t('Тут з’являться повідомлення про ваші записи та важливі події.') }}</p>@if (filter() === 'unread' && notifications.history().length) { <button type="button" (click)="setFilter('all')">{{ t('Переглянути всі сповіщення') }}</button> }</div> }
   @else {
     <ol class="inbox__list">@for (item of visible(); track item.id) {
       <li class="inbox__item" [class.inbox__item--unread]="!item.readAtUtc">
         <details (toggle)="opened($event, item)"><summary>
-          <div class="inbox__meta"><span>{{ item.readAtUtc ? 'Прочитано' : 'Нове' }}</span><time [attr.datetime]="item.createdAtUtc">{{ format(item.createdAtUtc, true) }} · Київ</time></div>
-          <h2>{{ item.title }}</h2>@if (item.appointmentLabel) { <span class="inbox__vehicle">{{ item.appointmentLabel }}</span> }<span class="inbox__expand">Переглянути сповіщення<span class="notification-chevron" aria-hidden="true"></span></span>
+          <div class="inbox__meta"><span>{{ item.readAtUtc ? t('Прочитано') : t('Нове') }}</span><time [attr.datetime]="item.createdAtUtc">{{ t('{0} · Київ', format(item.createdAtUtc, true)) }}</time></div>
+          <h2>{{ item.title }}</h2>@if (item.appointmentLabel) { <span class="inbox__vehicle">{{ item.appointmentLabel }}</span> }<span class="inbox__expand">{{ t('Переглянути сповіщення') }}<span class="notification-chevron" aria-hidden="true"></span></span>
         </summary><p>{{ item.message }}</p>
           <div class="inbox__actions">
-            @if (safeLink(item.link); as link) { <a [routerLink]="link" (click)="openLink(item)" (auxclick)="openLink(item)">Відкрити замовлення →</a> }
-            @if (!item.readAtUtc) { <button type="button" (click)="read(item.id)" [disabled]="busy() || reading().has(item.id)">Позначити прочитаним</button> }
+            @if (safeLink(item.link); as link) { <a [routerLink]="link" (click)="openLink(item)" (auxclick)="openLink(item)">{{ t('Відкрити замовлення →') }}</a> }
+            @if (!item.readAtUtc) { <button type="button" (click)="read(item.id)" [disabled]="busy() || reading().has(item.id)">{{ t('Позначити прочитаним') }}</button> }
           </div>
         </details>
       </li>
     }</ol>
   }
   @if (!notifications.loading() && !notifications.error() && maxPage() > 1) {
-    <nav class="inbox__pagination" aria-label="Сторінки сповіщень"><button class="button button--secondary" type="button" [disabled]="notifications.inboxPage() <= 1" (click)="changePage(-1)">← Попередні</button><span>Стор. {{ notifications.inboxPage() }} / {{ maxPage() }}</span><button class="button button--secondary" type="button" [disabled]="notifications.inboxPage() >= maxPage()" (click)="changePage(1)">Наступні →</button></nav>
+    <nav class="inbox__pagination" [attr.aria-label]="t('Сторінки сповіщень')"><button class="button button--secondary" type="button" [disabled]="notifications.inboxPage() <= 1" (click)="changePage(-1)">{{ t('← Попередні') }}</button><span>{{ t('Стор. {0} / {1}', notifications.inboxPage(), maxPage()) }}</span><button class="button button--secondary" type="button" [disabled]="notifications.inboxPage() >= maxPage()" (click)="changePage(1)">{{ t('Наступні →') }}</button></nav>
   }
 </section>

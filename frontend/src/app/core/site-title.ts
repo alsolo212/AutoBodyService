@@ -1,3 +1,4 @@
+import { t } from './i18n/locale';
 import { DOCUMENT } from '@angular/common';
 import { effect, inject, Injectable, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
@@ -30,6 +31,6 @@ export class SiteTitle extends TitleStrategy {
   private setTitle(): void {
     const section = this.section();
     const name = this.landing.name();
-    this.title.setTitle(section ? `${section} — ${name}` : name);
+    this.title.setTitle(section ? `${t(section)} — ${name}` : name);
   }
 }

@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, Input, inject, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,18 +8,19 @@ import { calendarDate, kyivDateKey, kyivNumeric } from '../../../shared/time/kyi
 import { RouterLink } from '@angular/router';
 
 const labels: Record<ContactReason, string> = {
-  NewAppointment: 'Нова заявка', ScheduleConflictOrReschedule: 'Конфлікт або перенесення огляду',
-  Agreement: 'Узгодження ремонту', ReadyForPayment: 'Автомобіль готовий до оплати',
-  RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження',
+  get NewAppointment() { return t('Нова заявка'); }, get ScheduleConflictOrReschedule() { return t('Конфлікт або перенесення огляду'); },
+  get Agreement() { return t('Узгодження ремонту'); }, get ReadyForPayment() { return t('Автомобіль готовий до оплати'); },
+  get RepairDateConflict() { return t('Конфлікт дати ремонту'); }, get AwaitingAgreement() { return t('Очікує погодження'); },
 };
 const prompts: Record<ContactReason, string> = {
-  NewAppointment: 'щодо запису на огляд', ScheduleConflictOrReschedule: 'щодо зміни часу огляду',
-  Agreement: 'щодо узгодження ремонту', ReadyForPayment: 'щодо оплати та видачі автомобіля',
-  RepairDateConflict: 'щодо перенесення запланованого ремонту', AwaitingAgreement: 'щодо погодження ремонту',
+  get NewAppointment() { return t('щодо запису на огляд'); }, get ScheduleConflictOrReschedule() { return t('щодо зміни часу огляду'); },
+  get Agreement() { return t('щодо узгодження ремонту'); }, get ReadyForPayment() { return t('щодо оплати та видачі автомобіля'); },
+  get RepairDateConflict() { return t('щодо перенесення запланованого ремонту'); }, get AwaitingAgreement() { return t('щодо погодження ремонту'); },
 };
 
 @Component({ selector: 'app-manual-contact-dialog', imports: [RouterLink], templateUrl: './manual-contact-dialog.html', styleUrl: './manual-contact-dialog.scss' })
 export class ManualContactDialog {
+  protected readonly t = t;
   @Input() dialogId = 'manual-contact';
   private readonly api = inject(AdminAppointmentApi);
   private readonly destroyRef = inject(DestroyRef);
@@ -50,37 +52,37 @@ export class ManualContactDialog {
         if (serial !== this.serial) return;
         this.loading.set(false);
         if (expected && (item.customerName !== expected.customerName || item.make !== expected.make || item.model !== expected.model)) {
-          this.error.set('Дані клієнта або автомобіля змінилися. Оновіть замовлення перед зв’язком.'); return;
+          this.error.set(t('Дані клієнта або автомобіля змінилися. Оновіть замовлення перед зв’язком.')); return;
         }
         const expectedStatus: Partial<Record<ContactReason, string>> = { NewAppointment: 'AwaitingInspection', Agreement: 'Scheduled', ReadyForPayment: 'AwaitingPayment' };
         if (checkTaskStatus && expectedStatus[reason] && item.status !== expectedStatus[reason]) {
-          this.error.set('Стан замовлення змінився. Оновіть список завдань перед зв’язком.'); return;
+          this.error.set(t('Стан замовлення змінився. Оновіть список завдань перед зв’язком.')); return;
         }
         if (checkTaskStatus && reason === 'AwaitingAgreement' && (item.status !== 'AwaitingInspection' || !item.inspectionPerformed)) {
-          this.error.set('Стан замовлення змінився. Оновіть список завдань перед зв’язком.'); return;
+          this.error.set(t('Стан замовлення змінився. Оновіть список завдань перед зв’язком.')); return;
         }
         if (reason === 'RepairDateConflict' && (item.status !== 'Scheduled' || !item.dateConflict)) {
-          this.error.set('Конфлікт дати ремонту вже усунуто. Оновіть список завдань.'); return;
+          this.error.set(t('Конфлікт дати ремонту вже усунуто. Оновіть список завдань.')); return;
         }
         if (checkTaskStatus && reason === 'ScheduleConflictOrReschedule' && !item.needsReschedule) {
-          this.error.set('Конфлікт розкладу вже усунуто. Оновіть список завдань.'); return;
+          this.error.set(t('Конфлікт розкладу вже усунуто. Оновіть список завдань.')); return;
         }
         if (!item.customerPhone?.trim() || ['Completed', 'Cancelled'].includes(item.status)) {
-          this.error.set('Телефон недоступний або замовлення вже завершено. Оновіть дані.'); return;
+          this.error.set(t('Телефон недоступний або замовлення вже завершено. Оновіть дані.')); return;
         }
         this.item.set(item);
       },
-      error: (error: unknown) => { if (serial === this.serial) { this.loading.set(false); this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ заборонено або телефон клієнта недоступний. Оновіть дані.' : 'Не вдалося завантажити актуальні дані клієнта.'); } },
+      error: (error: unknown) => { if (serial === this.serial) { this.loading.set(false); this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? t('Доступ заборонено або телефон клієнта недоступний. Оновіть дані.') : t('Не вдалося завантажити актуальні дані клієнта.')); } },
     });
   }
-  message(item: AdminAppointment) { return `Вітаємо! Будь ласка, зв’яжіться з автосервісом ${prompts[this.reason()]} автомобіля ${item.make} ${item.model}.`; }
+  message(item: AdminAppointment) { return t('Вітаємо! Будь ласка, зв’яжіться з автосервісом {0} автомобіля {1} {2}.', prompts[this.reason()], item.make, item.model); }
   chooseRepairDate() { if (this.saving()) return; this.close(); this.repairDateRequested.emit(); }
   close() { if (!this.saving()) this.dialog().nativeElement.close(); }
   closed() { this.serial++; this.item.set(null); }
   cancel(event: Event) { if (this.saving()) event.preventDefault(); }
   async copy(value: string) {
-    try { await navigator.clipboard.writeText(value); this.copied.set('Скопійовано.'); }
-    catch { this.copied.set('Не вдалося скопіювати. Виділіть текст і скопіюйте вручну.'); }
+    try { await navigator.clipboard.writeText(value); this.copied.set(t('Скопійовано.')); }
+    catch { this.copied.set(t('Не вдалося скопіювати. Виділіть текст і скопіюйте вручну.')); }
   }
   confirm() {
     const item = this.item(); if (!item || this.loading() || this.saving()) return;
@@ -89,8 +91,8 @@ export class ManualContactDialog {
       .pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
         next: () => { this.saving.set(false); this.close(); this.recorded.emit(); },
         error: (error: unknown) => this.error.set(error instanceof HttpErrorResponse && error.status === 409
-          ? 'Дані або стан замовлення змінилися. Закрийте вікно й відкрийте актуальні дані.'
-          : 'Не вдалося зберегти відмітку. Перевірте доступ і з’єднання.'),
+          ? t('Дані або стан замовлення змінилися. Закрийте вікно й відкрийте актуальні дані.')
+          : t('Не вдалося зберегти відмітку. Перевірте доступ і з’єднання.')),
       });
   }
 }

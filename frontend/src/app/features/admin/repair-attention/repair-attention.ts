@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -14,6 +15,7 @@ interface Selection { candidate: PlanningOrder; pause: PauseOffer | null; }
 @Component({ selector: 'app-repair-attention', imports: [RouterLink, ConfirmDialog, ManualContactDialog, DashboardPager],
   templateUrl: './repair-attention.html', styleUrl: './repair-attention.scss' })
 export class RepairAttention {
+  protected readonly t = t;
   private readonly api = inject(RepairPlanningApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly confirmation = viewChild.required(ConfirmDialog);
@@ -46,7 +48,7 @@ export class RepairAttention {
     this.loading.set(true); this.error.set('');
     this.api.overview().pipe(finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: result => this.overview.set({ ...result, overdue: result.overdue ?? [], pauseOffers: result.pauseOffers ?? [], pauseBufferDays: result.pauseBufferDays ?? 2 }),
-      error: () => { this.overview.set(null); this.error.set('Не вдалося перевірити завантаження та пропозиції.'); },
+      error: () => { this.overview.set(null); this.error.set(t('Не вдалося перевірити завантаження та пропозиції.')); },
     });
   }
 
@@ -63,9 +65,9 @@ export class RepairAttention {
     this.api.setPauseBuffer(days).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false); this.overview.set(null);
-        this.notice.set('Запас збережено.'); this.load();
+        this.notice.set(t('Запас збережено.')); this.load();
       },
-      error: () => { control.value = String(current.pauseBufferDays); this.error.set('Не вдалося зберегти запас. Спробуйте ще раз.'); },
+      error: () => { control.value = String(current.pauseBufferDays); this.error.set(t('Не вдалося зберегти запас. Спробуйте ще раз.')); },
     });
   }
 
@@ -74,16 +76,16 @@ export class RepairAttention {
     if (this.saving() || this.loading()) return;
     this.saving.set(true); this.error.set(''); this.notice.set('');
     this.api.dismiss(candidate, pause).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.saving.set(false); this.notice.set('Погоджений план залишено без змін.'); this.load(); },
-      error: () => { this.error.set('Пропозиція змінилася або її не вдалося приховати. Оновіть дані.'); },
+      next: () => { this.saving.set(false); this.notice.set(t('Погоджений план залишено без змін.')); this.load(); },
+      error: () => { this.error.set(t('Пропозиція змінилася або її не вдалося приховати. Оновіть дані.')); },
     });
   }
   decline(candidate: PlanningOrder, pause: PauseOffer) {
     if (this.saving() || this.loading()) return;
     this.saving.set(true); this.error.set(''); this.notice.set('');
     this.api.decline(pause.pauseId, candidate.id).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.saving.set(false); this.overview.set(null); this.notice.set('Відмову зафіксовано.'); this.load(); },
-      error: () => { this.overview.set(null); this.error.set('Пропозиція змінилася або відмову не збережено. Оновіть дані.'); },
+      next: () => { this.saving.set(false); this.overview.set(null); this.notice.set(t('Відмову зафіксовано.')); this.load(); },
+      error: () => { this.overview.set(null); this.error.set(t('Пропозиція змінилася або відмову не збережено. Оновіть дані.')); },
     });
   }
   requestAccept(candidate: PlanningOrder, pause: PauseOffer | null) {
@@ -97,12 +99,12 @@ export class RepairAttention {
     const { candidate, pause } = selected;
     this.api.accept(candidate, pause?.pauseId ?? null, pause?.bufferDays ?? null, pause?.expectedReturn ?? null)
       .pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: () => { this.saving.set(false); this.overview.set(null); this.notice.set('Погоджену дату збережено.'); this.load(); },
+        next: () => { this.saving.set(false); this.overview.set(null); this.notice.set(t('Погоджену дату збережено.')); this.load(); },
         error: (error: unknown) => {
           this.overview.set(null);
           this.error.set(error instanceof HttpErrorResponse && error.status === 409
-            ? 'Зайнятість або замовлення змінилися. Оновіть пропозиції та перевірте знову.'
-            : 'Не вдалося зберегти дату. Оновіть пропозиції та спробуйте ще раз.');
+            ? t('Зайнятість або замовлення змінилися. Оновіть пропозиції та перевірте знову.')
+            : t('Не вдалося зберегти дату. Оновіть пропозиції та спробуйте ще раз.'));
         },
       });
   }

@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { AdminShell } from '../../../layout/admin-shell/admin-shell';
 import { DOCUMENT, Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -21,13 +22,14 @@ import { InspectionCalendarApi } from '../inspection-calendar/inspection-calenda
 const exactPrice: ValidatorFn = control => decimalLiteral(String(control.value ?? '')) === null ? { invalidAmount: true } : null;
 
 const contactLabels: Record<ContactReason, string> = {
-  NewAppointment: 'Новий запис', ScheduleConflictOrReschedule: 'Конфлікт або перенесення огляду',
-  Agreement: 'Узгодження ремонту', ReadyForPayment: 'Готовність до оплати та видачі',
-  RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження',
+  get NewAppointment() { return t('Новий запис'); }, get ScheduleConflictOrReschedule() { return t('Конфлікт або перенесення огляду'); },
+  get Agreement() { return t('Узгодження ремонту'); }, get ReadyForPayment() { return t('Готовність до оплати та видачі'); },
+  get RepairDateConflict() { return t('Конфлікт дати ремонту'); }, get AwaitingAgreement() { return t('Очікує погодження'); },
 };
 
 @Component({ selector: 'app-admin-appointment-details', imports: [RouterLink, ReactiveFormsModule, AdminShell, ConfirmDialog, ManualContactDialog, RepairOffer], templateUrl: './appointment-details.html', styleUrl: './appointment-details.scss' })
 export class AppointmentDetailsAdmin {
+  protected readonly t = t;
   private readonly api = inject(AdminAppointmentApi);
   private readonly capacityApi = inject(RepairCapacityApi);
   private readonly planningApi = inject(RepairPlanningApi);
@@ -161,7 +163,7 @@ export class AppointmentDetailsAdmin {
     const pending = this.pendingInspection();
     if (!pending || pending.id !== this.id || this.saving()) return;
     const request = pending.performed ? this.api.clearInspection(pending.id, pending.version) : this.api.recordInspection(pending.id, pending.version);
-    this.run(request, pending.performed ? 'Позначку скасовано.' : 'Огляд проведено. Очікує погодження.');
+    this.run(request, pending.performed ? t('Позначку скасовано.') : t('Огляд проведено. Очікує погодження.'));
     this.pendingInspection.set(null);
   }
   readonly kyivDate = kyivNumeric;
@@ -187,15 +189,15 @@ export class AppointmentDetailsAdmin {
     const item = this.item();
     const car = item ? ` ${item.make} ${item.model}` : '';
     const message: Record<ContactReason, string> = {
-      NewAppointment: `щодо запису на огляд автомобіля${car}`,
-      ScheduleConflictOrReschedule: `щодо узгодження часу огляду автомобіля${car}`,
-      Agreement: `щодо узгодження ремонту автомобіля${car}`,
-      ReadyForPayment: `щодо оплати та видачі автомобіля${car}`,
-      RepairDateConflict: `щодо перенесення ремонту автомобіля${car}`,
-      AwaitingAgreement: `щодо погодження ремонту автомобіля${car}`,
+      NewAppointment: t('щодо запису на огляд автомобіля{0}', car),
+      ScheduleConflictOrReschedule: t('щодо узгодження часу огляду автомобіля{0}', car),
+      Agreement: t('щодо узгодження ремонту автомобіля{0}', car),
+      ReadyForPayment: t('щодо оплати та видачі автомобіля{0}', car),
+      RepairDateConflict: t('щодо перенесення ремонту автомобіля{0}', car),
+      AwaitingAgreement: t('щодо погодження ремонту автомобіля{0}', car),
     };
     const reason = this.contactForm.controls.reason.value;
-    return `Вітаємо! Будь ласка, зв’яжіться з автосервісом ${message[reason]}.`;
+    return t('Вітаємо! Будь ласка, зв’яжіться з автосервісом {0}.', message[reason]);
   }
 
   constructor() {
@@ -205,7 +207,7 @@ export class AppointmentDetailsAdmin {
         if (current.start !== request.start || current.durationDays !== request.duration) return;
         this.availability.set(result); this.availabilityError.set('');
         if (request.recommend && result.nearestStart && result.nearestStart !== current.start) this.scheduleForm.controls.start.setValue(result.nearestStart);
-      }), catchError(() => { this.availability.set(null); this.availabilityError.set('Не вдалося перевірити доступність. Перевірте дату та тривалість.'); return of(null); }),
+      }), catchError(() => { this.availability.set(null); this.availabilityError.set(t('Не вдалося перевірити доступність. Перевірте дату та тривалість.')); return of(null); }),
     )), takeUntilDestroyed(this.destroyRef)).subscribe();
     this.repairMoveForm.controls.start.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.repairMovePreview.set(null); this.repairMoveForm.controls.customerAgreed.setValue(false);
@@ -252,20 +254,20 @@ export class AppointmentDetailsAdmin {
   loadRescheduleSlots() {
     const date = this.rescheduleForm.controls.date.value; const id = this.id;
     this.rescheduleForm.controls.slot.setValue(''); this.rescheduleSlots.set([]);
-    if (!date || date < this.today || date > this.latestInspection) { this.rescheduleMessage.set('Оберіть дату в поточному або наступному місяці.'); return; }
-    this.rescheduleMessage.set('Перевіряємо вільний час…');
+    if (!date || date < this.today || date > this.latestInspection) { this.rescheduleMessage.set(t('Оберіть дату в поточному або наступному місяці.')); return; }
+    this.rescheduleMessage.set(t('Перевіряємо вільний час…'));
     this.calendarApi.available(date).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: result => {
       if (id !== this.id || date !== this.rescheduleForm.controls.date.value) return;
       this.rescheduleSlots.set(result.slots);
-      this.rescheduleMessage.set(result.slots.length ? 'Оберіть новий вільний час.' : 'На цю дату вільного часу немає.');
-    }, error: () => { if (id === this.id && date === this.rescheduleForm.controls.date.value) this.rescheduleMessage.set('Не вдалося завантажити вільний час.'); } });
+      this.rescheduleMessage.set(result.slots.length ? t('Оберіть новий вільний час.') : t('На цю дату вільного часу немає.'));
+    }, error: () => { if (id === this.id && date === this.rescheduleForm.controls.date.value) this.rescheduleMessage.set(t('Не вдалося завантажити вільний час.')); } });
   }
   saveReschedule() {
     const item = this.item(); const value = this.rescheduleForm.getRawValue();
     if (!item || this.saving() || this.rescheduleForm.invalid || !this.rescheduleSlots().some(s => s.startUtc === value.slot)) {
-      this.rescheduleMessage.set('Оберіть доступний час огляду.'); return;
+      this.rescheduleMessage.set(t('Оберіть доступний час огляду.')); return;
     }
-    this.run(this.api.rescheduleInspection(item.id, item.version, value.slot), 'Огляд перенесено.', () => this.rescheduling.set(false), () => this.loadRescheduleSlots());
+    this.run(this.api.rescheduleInspection(item.id, item.version, value.slot), t('Огляд перенесено.'), () => this.rescheduling.set(false), () => this.loadRescheduleSlots());
   }
   editPlan() {
     if ((this.terminal() && !this.canReviseCancelledPlan()) || this.saving()) return;
@@ -281,7 +283,7 @@ export class AppointmentDetailsAdmin {
     this.availability.set(null);
     if (start && Number.isSafeInteger(durationDays) && durationDays > 0) {
       this.availabilityError.set(''); this.previewRequests.next({ start, duration: durationDays, recommend: false });
-    } else this.availabilityError.set('Оберіть дату та додатну цілу тривалість.');
+    } else this.availabilityError.set(t('Оберіть дату та додатну цілу тривалість.'));
   }
   useNearest() { const date = this.availability()?.nearestStart; if (date) this.scheduleForm.controls.start.setValue(date); }
   selectTab(tab: 'actions' | 'contact' | 'history', focus = false) {
@@ -308,35 +310,35 @@ export class AppointmentDetailsAdmin {
     const vin = data.vin.trim().toUpperCase();
     if (this.detailsForm.invalid || !data.make.trim() || !data.model.trim() || !data.problemDescription.trim() ||
         (vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) || (item.isGuest && (!data.customerName.trim() || !data.customerPhone.trim()))) {
-      this.detailsError.set('Перевірте дані автомобіля, VIN, опис проблеми та контактні дані.'); return;
+      this.detailsError.set(t('Перевірте дані автомобіля, VIN, опис проблеми та контактні дані.')); return;
     }
     const body = { version: item.version, make: data.make.trim(), model: data.model.trim(), vin: vin || null,
       registrationNumber: data.registrationNumber.trim() || null, problemDescription: data.problemDescription.trim(),
       ...(item.isGuest ? { customerName: data.customerName.trim(), customerPhone: data.customerPhone.trim() } : {}) };
     this.detailsError.set('');
-    this.run(this.api.correctDetails(this.id, body), 'Дані замовлення збережено.', () => this.editingDetails.set(false),
+    this.run(this.api.correctDetails(this.id, body), t('Дані замовлення збережено.'), () => this.editingDetails.set(false),
       () => this.detailsConflict.set(true), message => this.detailsError.set(message));
   }
   editRegistration() { this.registrationError.set(''); this.registrationConflict.set(false); this.registrationNumber.setValue(this.item()?.registrationNumber ?? ''); this.editingRegistration.set(true); }
   closeRegistration() { this.editingRegistration.set(false); this.registrationError.set(''); if (this.registrationConflict()) this.conflict.set(false); this.registrationConflict.set(false); }
   saveRegistration() {
     const item = this.item(); if (!item || this.saving()) return;
-    if (this.registrationNumber.invalid || /[\x00-\x1f\x7f-\x9f]/.test(this.registrationNumber.value)) { this.registrationError.set('Перевірте номер автомобіля (до 32 символів, без керівних символів).'); return; }
+    if (this.registrationNumber.invalid || /[\x00-\x1f\x7f-\x9f]/.test(this.registrationNumber.value)) { this.registrationError.set(t('Перевірте номер автомобіля (до 32 символів, без керівних символів).')); return; }
     this.registrationError.set('');
-    this.run(this.api.setRegistrationNumber(this.id, item.version, this.registrationNumber.value.trim() || null), 'Номер автомобіля збережено.', () => this.editingRegistration.set(false), () => this.registrationConflict.set(true), message => this.registrationError.set(message));
+    this.run(this.api.setRegistrationNumber(this.id, item.version, this.registrationNumber.value.trim() || null), t('Номер автомобіля збережено.'), () => this.editingRegistration.set(false), () => this.registrationConflict.set(true), message => this.registrationError.set(message));
   }
   schedule() {
     const item = this.item(); if (!item || this.saving()) return;
     this.scheduleForm.markAllAsTouched();
     const data = this.scheduleForm.getRawValue(); const amount = decimalLiteral(data.price);
     if (this.scheduleForm.invalid || !Number.isSafeInteger(data.durationDays) || !amount || (!item.inspectionPerformed && (!data.inspectionPerformed || !data.inspectionPerformedOn || data.inspectionPerformedOn > this.today)) || !this.availability()?.fits) {
-      this.planError.set('Перевірте доступність, тривалість, вартість і підтвердження огляду.'); return;
+      this.planError.set(t('Перевірте доступність, тривалість, вартість і підтвердження огляду.')); return;
     }
     this.planError.set('');
     const changed = !!item.repairPlan && decimalLiteral(item.repairPlan.agreedPriceExact) !== amount;
-    if (changed && (!this.priceReason.value.trim() || this.priceReason.invalid)) { this.planError.set('Вкажіть причину зміни вартості.'); return; }
+    if (changed && (!this.priceReason.value.trim() || this.priceReason.invalid)) { this.planError.set(t('Вкажіть причину зміни вартості.')); return; }
     const { inspectionPerformedOn, ...rest } = data;
-    this.run(this.api.schedule(this.id, { ...rest, version: item.version, price: amount, ...(!item.inspectionPerformed ? { inspectionPerformedOn } : {}), ...(changed ? { priceReason: this.priceReason.value.trim() } : {}) }), 'Ремонт заплановано.');
+    this.run(this.api.schedule(this.id, { ...rest, version: item.version, price: amount, ...(!item.inspectionPerformed ? { inspectionPerformedOn } : {}), ...(changed ? { priceReason: this.priceReason.value.trim() } : {}) }), t('Ремонт заплановано.'));
   }
   openPause() {
     const item = this.item(); if (!item || item.status !== 'InProgress' || item.activePause || this.saving()) return;
@@ -361,12 +363,12 @@ export class AppointmentDetailsAdmin {
     const item = this.item(); if (!item || item.status !== 'InProgress' || this.saving()) return;
     const value = this.pauseForm.getRawValue(); this.pauseForm.markAllAsTouched();
     if (this.pauseForm.invalid || !value.reason.trim() || value.start < this.today || value.expectedReturn <= value.start || value.remainingWorkDays === null || !this.pauseFinish()) {
-      this.actionError.set('Вкажіть причину, майбутню дату відновлення та додатний цілий залишок роботи.'); return;
+      this.actionError.set(t('Вкажіть причину, майбутню дату відновлення та додатний цілий залишок роботи.')); return;
     }
-    this.run(this.api.pause(this.id, { ...value, workplaceReleased: value.start === this.today && value.workplaceReleased, remainingWorkDays: value.remainingWorkDays, reason: value.reason.trim(), version: item.version }), value.start > this.today ? 'Паузу заплановано.' : 'Ремонт призупинено.', () => this.editingPause.set(false));
+    this.run(this.api.pause(this.id, { ...value, workplaceReleased: value.start === this.today && value.workplaceReleased, remainingWorkDays: value.remainingWorkDays, reason: value.reason.trim(), version: item.version }), value.start > this.today ? t('Паузу заплановано.') : t('Ремонт призупинено.'), () => this.editingPause.set(false));
   }
-  cancelScheduledPause() { const item = this.item(); if (item?.activePause?.isScheduled && !this.saving()) this.run(this.api.cancelScheduledPause(this.id, item.version), 'Заплановану паузу скасовано.'); }
-  releasePauseWorkplace() { const item = this.item(); if (item?.status === 'Paused' && item.activePause && !item.activePause.workplaceReleased && !this.saving()) this.run(this.api.releasePauseWorkplace(this.id, item.version), 'Робоче місце звільнено.'); }
+  cancelScheduledPause() { const item = this.item(); if (item?.activePause?.isScheduled && !this.saving()) this.run(this.api.cancelScheduledPause(this.id, item.version), t('Заплановану паузу скасовано.')); }
+  releasePauseWorkplace() { const item = this.item(); if (item?.status === 'Paused' && item.activePause && !item.activePause.workplaceReleased && !this.saving()) this.run(this.api.releasePauseWorkplace(this.id, item.version), t('Робоче місце звільнено.')); }
   openPauseReturn() {
     const pause = this.item()?.activePause; if (!pause || this.saving()) return;
     this.actionError.set(''); this.pauseReturn.setValue(pause.expectedReturn < this.today ? this.today : pause.expectedReturn);
@@ -376,9 +378,9 @@ export class AppointmentDetailsAdmin {
     const item = this.item(), pause = item?.activePause, date = this.pauseReturn.value;
     if (!item || !pause || this.saving()) return;
     if (!date || date < this.today || date <= pause.startedOn || !addCalendarDays(date, 0)) {
-      this.actionError.set('Оберіть дату відновлення не раніше сьогодні та після початку паузи.'); return;
+      this.actionError.set(t('Оберіть дату відновлення не раніше сьогодні та після початку паузи.')); return;
     }
-    this.run(this.api.changePauseReturn(this.id, item.version, date), 'Дату відновлення змінено.', () => this.editingPauseReturn.set(false));
+    this.run(this.api.changePauseReturn(this.id, item.version, date), t('Дату відновлення змінено.'), () => this.editingPauseReturn.set(false));
   }
   resumeMinimum(): string | null {
     const item = this.item(), pause = item?.activePause, plan = item?.repairPlan;
@@ -414,10 +416,10 @@ export class AppointmentDetailsAdmin {
       error: (error: unknown) => {
         if (id !== this.id) return;
         if (error instanceof HttpErrorResponse && error.status === 409) {
-          this.repairMoveError.set('Конфлікт уже усунуто або замовлення змінилося.');
-          this.actionError.set('Конфлікт уже усунуто або замовлення змінилося. Дані оновлено.');
+          this.repairMoveError.set(t('Конфлікт уже усунуто або замовлення змінилося.'));
+          this.actionError.set(t('Конфлікт уже усунуто або замовлення змінилося. Дані оновлено.'));
           this.load(true);
-        } else this.repairMoveError.set('Не вдалося перевірити доступність. Спробуйте ще раз.');
+        } else this.repairMoveError.set(t('Не вдалося перевірити доступність. Спробуйте ще раз.'));
       },
     });
   }
@@ -425,11 +427,11 @@ export class AppointmentDetailsAdmin {
     const item = this.item(), preview = this.repairMovePreview(), value = this.repairMoveForm.getRawValue();
     if (!item || this.saving()) return;
     if (!preview || preview.version !== item.version || !preview.fits || preview.selectedStart !== value.start || !value.customerAgreed) {
-      this.repairMoveError.set('Перевірте обрану дату та підтвердіть згоду клієнта.'); return;
+      this.repairMoveError.set(t('Перевірте обрану дату та підтвердіть згоду клієнта.')); return;
     }
-    this.run(this.planningApi.reschedule(this.id, item.version, value.start), 'Узгоджену дату ремонту змінено.',
+    this.run(this.planningApi.reschedule(this.id, item.version, value.start), t('Узгоджену дату ремонту змінено.'),
       () => { this.editingRepairConflict.set(false); this.repairMovePreview.set(null); },
-      () => { this.repairMoveForm.controls.customerAgreed.setValue(false); this.repairMovePreview.set(null); this.repairMoveError.set('Доступність змінилася. Перевірте оновлений варіант і знову погодьте дату з клієнтом.'); });
+      () => { this.repairMoveForm.controls.customerAgreed.setValue(false); this.repairMovePreview.set(null); this.repairMoveError.set(t('Доступність змінилася. Перевірте оновлений варіант і знову погодьте дату з клієнтом.')); });
   }
   previewDelay() {
     const finish = this.delayFinish.value, id = this.id;
@@ -437,13 +439,13 @@ export class AppointmentDetailsAdmin {
     this.delayPreview.set(null); this.actionError.set(''); this.delayLoading.set(true);
     this.planningApi.delayPreview(id, finish).pipe(finalize(() => this.delayLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: result => { if (this.id === id && this.delayFinish.value === finish) this.delayPreview.set(result); },
-      error: () => this.actionError.set('Не вдалося перевірити затримку. Нова дата має бути пізнішою.'),
+      error: () => this.actionError.set(t('Не вдалося перевірити затримку. Нова дата має бути пізнішою.')),
     });
   }
   saveDelay() {
     const item = this.item(), preview = this.delayPreview();
     if (!item || !preview || preview.finish !== this.delayFinish.value || this.saving()) return;
-    this.run(this.planningApi.delay(this.id, item.version, preview), 'Затримку збережено. Перевірте конфлікти та зв’яжіться з клієнтами.');
+    this.run(this.planningApi.delay(this.id, item.version, preview), t('Затримку збережено. Перевірте конфлікти та зв’яжіться з клієнтами.'));
     this.delayPreview.set(null);
   }
   closePlan() { this.editingPlan.set(false); this.planError.set(''); if (this.item()) this.fillPlan(this.item()!); }
@@ -454,9 +456,9 @@ export class AppointmentDetailsAdmin {
     const startLocal = `${data.start}T00:00`, finishLocal = `${data.finish}T00:00`;
     const start = kyivLocalToUtc(startLocal, kyivOffsets(startLocal)[0] ?? ''), finish = kyivLocalToUtc(finishLocal, kyivOffsets(finishLocal)[0] ?? '');
     const amount = decimalLiteral(data.price);
-    if (amount === null) { this.planError.set('Вкажіть невід’ємну вартість, яку можна точно зберегти. Перевірте кількість цифр.'); return; }
+    if (amount === null) { this.planError.set(t('Вкажіть невід’ємну вартість, яку можна точно зберегти. Перевірте кількість цифр.')); return; }
     if (this.planForm.invalid || !start || !finish || Date.parse(finish) < Date.parse(start)) {
-      this.planError.set('Перевірте дати за Києвом; завершення не може бути раніше початку.'); return;
+      this.planError.set(t('Перевірте дати за Києвом; завершення не може бути раніше початку.')); return;
     }
     const old = item.repairPlan;
     const calendarChanged = !!old && (data.start !== kyivDateKey(old.plannedStartUtc) || data.finish !== kyivDateKey(old.estimatedFinishUtc));
@@ -464,11 +466,11 @@ export class AppointmentDetailsAdmin {
     const estimatedFinishUtc = old && !calendarChanged ? old.estimatedFinishUtc : finish;
     const datesChanged = !!old && (Date.parse(plannedStartUtc) !== Date.parse(old.plannedStartUtc) || Date.parse(estimatedFinishUtc) !== Date.parse(old.estimatedFinishUtc));
     const priceChanged = !!old && decimalLiteral(old.agreedPriceExact) !== amount;
-    if (priceChanged && (!this.priceReason.value.trim() || this.priceReason.invalid)) { this.planError.set('Вкажіть причину зміни вартості.'); return; }
-    if ((item.status === 'Scheduled' || item.status === 'Cancelled') && datesChanged && !this.customerAgreed.value) { this.planError.set('Підтвердіть, що нові дати погоджено з клієнтом.'); return; }
+    if (priceChanged && (!this.priceReason.value.trim() || this.priceReason.invalid)) { this.planError.set(t('Вкажіть причину зміни вартості.')); return; }
+    if ((item.status === 'Scheduled' || item.status === 'Cancelled') && datesChanged && !this.customerAgreed.value) { this.planError.set(t('Підтвердіть, що нові дати погоджено з клієнтом.')); return; }
     this.run(this.api.plan(this.id, { version: item.version, price: amount,
       plannedStartUtc, estimatedFinishUtc,
-      inspectionPerformed: data.inspectionPerformed, ...(calendarChanged ? { calendarDatesOnly: true } : {}), ...(priceChanged ? { priceReason: this.priceReason.value.trim() } : {}), ...((item.status === 'Scheduled' || item.status === 'Cancelled') && datesChanged ? { customerAgreed: true } : {}) }), 'Узгоджені дані збережено.');
+      inspectionPerformed: data.inspectionPerformed, ...(calendarChanged ? { calendarDatesOnly: true } : {}), ...(priceChanged ? { priceReason: this.priceReason.value.trim() } : {}), ...((item.status === 'Scheduled' || item.status === 'Cancelled') && datesChanged ? { customerAgreed: true } : {}) }), t('Узгоджені дані збережено.'));
   }
   openCorrection() {
     const item = this.item(); if (!item || !this.correctionTargets().length) return;
@@ -477,28 +479,28 @@ export class AppointmentDetailsAdmin {
     if (item.status === 'Cancelled' && !item.inspectionPerformed) {
       const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(item.inspectionStartUtc));
       if (date >= this.today && date <= this.latestInspection) { this.correctionForm.controls.date.setValue(date); this.loadCorrectionSlots(); }
-      else this.slotMessage.set('Попередній час уже недоступний. Оберіть іншу дату та вільний час.');
+      else this.slotMessage.set(t('Попередній час уже недоступний. Оберіть іншу дату та вільний час.'));
     }
   }
   loadCorrectionSlots() {
     const date = this.correctionForm.controls.date.value; this.correctionForm.controls.slot.setValue(''); this.correctionSlots.set([]);
-    if (!date || date < this.today || date > this.latestInspection) { this.slotMessage.set('Оберіть дату в поточному або наступному місяці.'); return; }
-    this.slotMessage.set('Перевіряємо вільний час…');
+    if (!date || date < this.today || date > this.latestInspection) { this.slotMessage.set(t('Оберіть дату в поточному або наступному місяці.')); return; }
+    this.slotMessage.set(t('Перевіряємо вільний час…'));
     this.calendarApi.available(date).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: result => {
       if (this.correctionForm.controls.date.value !== date) return;
       this.correctionSlots.set(result.slots);
       const old = this.item()?.inspectionStartUtc;
-      if (old && result.slots.some(s => Date.parse(s.startUtc) === Date.parse(old))) { this.correctionForm.controls.slot.setValue(result.slots.find(s => Date.parse(s.startUtc) === Date.parse(old))!.startUtc); this.slotMessage.set('Попередній час вільний.'); }
-      else this.slotMessage.set(result.slots.length ? 'Попередній час недоступний. Оберіть інший вільний час.' : 'На цю дату вільного часу немає. Оберіть іншу дату.');
-    }, error: () => this.slotMessage.set('Не вдалося перевірити вільний час.') });
+      if (old && result.slots.some(s => Date.parse(s.startUtc) === Date.parse(old))) { this.correctionForm.controls.slot.setValue(result.slots.find(s => Date.parse(s.startUtc) === Date.parse(old))!.startUtc); this.slotMessage.set(t('Попередній час вільний.')); }
+      else this.slotMessage.set(result.slots.length ? t('Попередній час недоступний. Оберіть інший вільний час.') : t('На цю дату вільного часу немає. Оберіть іншу дату.'));
+    }, error: () => this.slotMessage.set(t('Не вдалося перевірити вільний час.')) });
   }
   requestCorrection() {
     const item = this.item(), value = this.correctionForm.getRawValue();
     if (item?.status === 'Scheduled' && value.target === 'InProgress' && !item.registrationNumber) {
-      this.actionError.set('Перед поверненням у роботу додайте номер автомобіля в деталях замовлення.'); return;
+      this.actionError.set(t('Перед поверненням у роботу додайте номер автомобіля в деталях замовлення.')); return;
     }
     if (!item || !value.target || !this.correctionTargets().includes(value.target) || !value.reason.trim() || this.correctionForm.invalid || (item.status === 'Cancelled' && !item.inspectionPerformed && !value.slot)) {
-      this.actionError.set('Оберіть допустимий етап, вкажіть причину та, для відновлення, вільний час огляду.'); return;
+      this.actionError.set(t('Оберіть допустимий етап, вкажіть причину та, для відновлення, вільний час огляду.')); return;
     }
     this.actionError.set(''); this.correctionDialog()?.open();
   }
@@ -506,29 +508,29 @@ export class AppointmentDetailsAdmin {
     const item = this.item(), value = this.correctionForm.getRawValue();
     if (!item || !value.target || this.saving()) return;
     this.run(this.api.correctStatus(this.id, { version: item.version, target: value.target, reason: value.reason.trim(), confirmed: true,
-      ...(item.status === 'Cancelled' && !item.inspectionPerformed ? { inspectionStartUtc: value.slot } : {}) }), 'Етап виправлено.', () => this.correcting.set(false));
+      ...(item.status === 'Cancelled' && !item.inspectionPerformed ? { inspectionStartUtc: value.slot } : {}) }), t('Етап виправлено.'), () => this.correcting.set(false));
   }
   advance() {
     const item = this.item(), target = this.nextStatus(); if (!item || !target || this.saving()) return;
     const facts = this.transitionForm.getRawValue();
     if (target === 'Scheduled') { this.editPlan(); return; }
-    if (target === 'Completed' && (!facts.paymentReceived || !facts.vehicleHandedOver)) { this.actionError.set('Підтвердіть оплату і передачу автомобіля клієнту.'); return; }
+    if (target === 'Completed' && (!facts.paymentReceived || !facts.vehicleHandedOver)) { this.actionError.set(t('Підтвердіть оплату і передачу автомобіля клієнту.')); return; }
     if (item.status === 'Scheduled' && target === 'InProgress' && !item.registrationNumber && (!facts.registrationNumber.trim() || this.transitionForm.controls.registrationNumber.invalid)) {
-      this.actionError.set('Вкажіть номер автомобіля перед початком ремонту.'); return;
+      this.actionError.set(t('Вкажіть номер автомобіля перед початком ремонту.')); return;
     }
     const command: TransitionChange = { version: item.version, target, inspectionPerformed: facts.inspectionPerformed, paymentReceived: facts.paymentReceived, vehicleHandedOver: facts.vehicleHandedOver,
       ...(item.status === 'Scheduled' && !item.registrationNumber ? { registrationNumber: facts.registrationNumber.trim() } : {}) };
-    this.run(item.status === 'Paused' ? this.api.resume(this.id, item.version, this.resumeMinimum() ? this.resumeFinish.value : undefined) : this.api.transition(this.id, command), item.status === 'Paused' ? 'Роботу відновлено.' : 'Статус замовлення оновлено.');
+    this.run(item.status === 'Paused' ? this.api.resume(this.id, item.version, this.resumeMinimum() ? this.resumeFinish.value : undefined) : this.api.transition(this.id, command), item.status === 'Paused' ? t('Роботу відновлено.') : t('Статус замовлення оновлено.'));
   }
   requestAdvance() {
     const target = this.nextStatus(), item = this.item();
     if (!item || !target || this.saving()) return;
     if (item.status === 'Scheduled' && !item.registrationNumber && (!this.transitionForm.controls.registrationNumber.value.trim() || this.transitionForm.controls.registrationNumber.invalid)) {
-      this.actionError.set('Вкажіть номер автомобіля перед початком ремонту.'); return;
+      this.actionError.set(t('Вкажіть номер автомобіля перед початком ремонту.')); return;
     }
     const resumeMinimum = item.status === 'Paused' ? this.resumeMinimum() : null;
     if (resumeMinimum && (!addCalendarDays(this.resumeFinish.value, 0) || this.resumeFinish.value < resumeMinimum)) {
-      this.actionError.set(`Уточніть прогноз готовності: не раніше ${calendarDate(resumeMinimum)}.`); return;
+      this.actionError.set(t('Уточніть прогноз готовності: не раніше {0}.', calendarDate(resumeMinimum))); return;
     }
     if (target === 'InProgress' || target === 'AwaitingPayment') {
       this.resumeCapacityWarning.set('');
@@ -539,11 +541,11 @@ export class AppointmentDetailsAdmin {
           next: load => {
             if (this.id !== id || this.item()?.version !== item.version) return;
             if (load.workplaces !== null && load.inProgress >= load.workplaces)
-              this.resumeCapacityWarning.set('Після відновлення кількість зайнятих місць перевищить кількість робочих місць.');
+              this.resumeCapacityWarning.set(t('Після відновлення кількість зайнятих місць перевищить кількість робочих місць.'));
             this.pendingTransition.set({ id, version: item.version, target });
             this.transitionDialog()?.open();
           },
-          error: () => this.actionError.set('Не вдалося перевірити зайнятість робочих місць. Спробуйте ще раз.'),
+          error: () => this.actionError.set(t('Не вдалося перевірити зайнятість робочих місць. Спробуйте ще раз.')),
         });
       } else {
         this.pendingTransition.set({ id: this.id, version: item.version, target });
@@ -555,7 +557,7 @@ export class AppointmentDetailsAdmin {
   confirmAdvance() {
     const pending = this.pendingTransition(); this.pendingTransition.set(null);
     if (!pending || this.id !== pending.id || this.item()?.version !== pending.version || this.nextStatus() !== pending.target) {
-      this.actionError.set('Замовлення змінилося. Перевірте актуальний стан.'); return;
+      this.actionError.set(t('Замовлення змінилося. Перевірте актуальний стан.')); return;
     }
     this.advance();
   }
@@ -564,27 +566,27 @@ export class AppointmentDetailsAdmin {
   confirmCancel() {
     const item = this.item(); if (!item || !this.canCancel() || this.saving()) return;
     this.cancelForm.markAllAsTouched(); const value = this.cancelForm.getRawValue(); const reason = value.reason.trim();
-    if (!reason || reason.length > 500) { this.cancelError.set('Вкажіть причину (до 500 символів).'); return; }
+    if (!reason || reason.length > 500) { this.cancelError.set(t('Вкажіть причину (до 500 символів).')); return; }
     const active = item.status === 'InProgress' || item.status === 'Paused';
-    if (active && !value.outcome) { this.cancelError.set('Оберіть результат для ремонту.'); return; }
-    if (active && !value.workplaceReleased) { this.cancelError.set('Підтвердіть, що автомобіль прибрано з робочого місця.'); return; }
+    if (active && !value.outcome) { this.cancelError.set(t('Оберіть результат для ремонту.')); return; }
+    if (active && !value.workplaceReleased) { this.cancelError.set(t('Підтвердіть, що автомобіль прибрано з робочого місця.')); return; }
     if (active && value.outcome === 'terminate') {
       const amount = decimalLiteral(value.amount);
-      if (!amount || !/[1-9]/.test(amount)) { this.cancelError.set('Вкажіть додатну точну погоджену вартість виконаних робіт.'); return; }
-      this.closeCancel(); this.run(this.api.terminate(this.id, item.version, amount, reason), 'Ремонт припинено. Замовлення очікує оплати.');
+      if (!amount || !/[1-9]/.test(amount)) { this.cancelError.set(t('Вкажіть додатну точну погоджену вартість виконаних робіт.')); return; }
+      this.closeCancel(); this.run(this.api.terminate(this.id, item.version, amount, reason), t('Ремонт припинено. Замовлення очікує оплати.'));
       return;
     }
-    this.closeCancel(); this.run(this.api.cancel(this.id, item.version, reason, active && value.workplaceReleased), 'Замовлення скасовано.');
+    this.closeCancel(); this.run(this.api.cancel(this.id, item.version, reason, active && value.workplaceReleased), t('Замовлення скасовано.'));
   }
   markContact() {
     if (!this.item() || this.terminal() || this.saving()) return;
     this.contactDialog().open(this.id, this.contactForm.getRawValue().reason, this.item()!);
   }
-  contactRecorded() { this.notice.set('Ручний контакт зафіксовано.'); this.load(true); }
+  contactRecorded() { this.notice.set(t('Ручний контакт зафіксовано.')); this.load(true); }
   async copy(value: string, location: 'phone' | 'text') {
     this.copyLocation.set(location);
-    try { await navigator.clipboard.writeText(value); this.copyMessage.set('Скопійовано.'); }
-    catch { this.copyMessage.set('Не вдалося скопіювати. Виділіть текст і скопіюйте вручну.'); }
+    try { await navigator.clipboard.writeText(value); this.copyMessage.set(t('Скопійовано.')); }
+    catch { this.copyMessage.set(t('Не вдалося скопіювати. Виділіть текст і скопіюйте вручну.')); }
   }
   private run(action: Observable<void>, message: string, onSuccess?: () => void, onConflict?: () => void, onError?: (message: string) => void) {
     const id = this.id; this.saving.set(true); this.actionError.set(''); this.notice.set(''); this.conflict.set(false); this.registrationConflict.set(false);
@@ -602,10 +604,10 @@ export class AppointmentDetailsAdmin {
         if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) {
           this.item.set(null); this.error.set(this.loadError(error)); return;
         }
-        const errorMessage = error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ заборонено.' :
-          error instanceof HttpErrorResponse && error.status === 404 ? 'Не вдалося виконати дію. Перевірте доступність сервісу та повторіть спробу.' :
-          error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.' :
-          error instanceof HttpErrorResponse && error.status === 400 ? 'Перевірте введені дані.' : 'Не вдалося виконати дію. Перевірте стан замовлення та з’єднання.';
+        const errorMessage = error instanceof HttpErrorResponse && error.status === 403 ? t('Доступ заборонено.') :
+          error instanceof HttpErrorResponse && error.status === 404 ? t('Не вдалося виконати дію. Перевірте доступність сервісу та повторіть спробу.') :
+          error instanceof HttpErrorResponse && error.status === 401 ? t('Сесію завершено. Увійдіть знову.') :
+          error instanceof HttpErrorResponse && error.status === 400 ? t('Перевірте введені дані.') : t('Не вдалося виконати дію. Перевірте стан замовлення та з’єднання.');
         if (onError) onError(errorMessage); else this.actionError.set(errorMessage);
         if (error instanceof HttpErrorResponse && error.status === 404) this.load(true);
       },

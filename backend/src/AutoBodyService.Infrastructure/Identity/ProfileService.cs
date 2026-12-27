@@ -14,7 +14,7 @@ public sealed class ProfileService(UserManager<ApplicationUser> users, SignInMan
     public async Task<OwnProfile?> GetAsync(string userId)
     {
         var user = await users.FindByIdAsync(userId);
-        return user is null || user.IsBlocked ? null : new OwnProfile(user.Name, user.PhoneNormalized);
+        return user is null || user.IsBlocked ? null : new OwnProfile(user.Name, user.PhoneNormalized, user.Language);
     }
 
     public async Task<ProfileUpdateResult> UpdateNameAsync(string userId, string name)
@@ -22,6 +22,16 @@ public sealed class ProfileService(UserManager<ApplicationUser> users, SignInMan
         var user = await users.FindByIdAsync(userId);
         if (user is null || user.IsBlocked) return ProfileUpdateResult.NotFound;
         user.Name = name;
+        var result = await users.UpdateAsync(user);
+        return result.Succeeded ? ProfileUpdateResult.Success : ProfileUpdateResult.Conflict;
+    }
+
+    public async Task<ProfileUpdateResult> UpdateLanguageAsync(string userId, string language)
+    {
+        var user = await users.FindByIdAsync(userId);
+        if (user is null || user.IsBlocked) return ProfileUpdateResult.NotFound;
+        if (user.Language == language) return ProfileUpdateResult.Success;
+        user.Language = language;
         var result = await users.UpdateAsync(user);
         return result.Succeeded ? ProfileUpdateResult.Success : ProfileUpdateResult.Conflict;
     }
@@ -74,8 +84,8 @@ public sealed class ProfileService(UserManager<ApplicationUser> users, SignInMan
         if (result.Succeeded)
         {
             var eventId = Guid.NewGuid();
-            NotificationEvents.Add(db, userId, null, NotificationAudience.Personal, "PasswordChanged", "Пароль змінено",
-                "Пароль вашого облікового запису змінено. Якщо це були не ви, зв’яжіться з адміністрацією.",
+            NotificationEvents.Add(db, userId, null, NotificationAudience.Personal, "PasswordChanged", new NotificationText("Пароль змінено", "Пароль изменён"),
+                new NotificationText("Пароль вашого облікового запису змінено. Якщо це були не ви, зв’яжіться з адміністрацією.", "Пароль вашего аккаунта изменён. Если вы его не меняли, свяжитесь с администрацией."),
                 clock.GetUtcNow(), $"password-change:{eventId}:{userId}");
             var recipients = NotificationDispatch.PendingRecipients(db);
             await db.SaveChangesAsync();

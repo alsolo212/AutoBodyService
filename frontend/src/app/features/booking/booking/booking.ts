@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -22,6 +23,7 @@ export const formatInspection = kyivTime;
 
 @Component({ selector: 'app-booking', imports: [ReactiveFormsModule, AccountHeader, AdminShell, AvailabilityCalendar, NgTemplateOutlet, RouterLink], templateUrl: './booking.html', styleUrl: './booking.scss' })
 export class Booking {
+  protected readonly t = t;
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -93,7 +95,7 @@ export class Booking {
       next: result => { if (this.guestMode) { this.guestCreated.set(result.id); this.focus('[data-success-heading]'); } else void this.router.navigate(['/account/book/success'], { state: { inspectionStartUtc: result.inspectionStartUtc } }); },
       error: (error: HttpErrorResponse) => {
         if (error.status === 409) { this.conflict.set(true); this.step.set(1); this.calendarRevision.update(value => value + 1); this.refresh(); this.focus('[data-step-heading]'); }
-        else { this.submitError.set(error.status === 429 ? 'За сьогодні вже створено 10 заявок. Спробуйте завтра за київським часом.' : error.status === 400 ? 'Перевірте введені дані та спробуйте ще раз.' : 'Не вдалося створити запис. Перевірте з’єднання та спробуйте ще раз.'); this.focus('[data-submit-error]'); }
+        else { this.submitError.set(error.status === 429 ? t('За сьогодні вже створено 10 заявок. Спробуйте завтра за київським часом.') : error.status === 400 ? t('Перевірте введені дані та спробуйте ще раз.') : t('Не вдалося створити запис. Перевірте з’єднання та спробуйте ще раз.')); this.focus('[data-submit-error]'); }
       },
     });
   }

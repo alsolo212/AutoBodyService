@@ -1,16 +1,16 @@
 <app-account-shell>
-  <p class="eyebrow"><span class="eyebrow__line"></span> ОСОБИСТИЙ КАБІНЕТ</p><h1>Мої записи</h1><p class="profile-intro">Ваші записи на огляд та перебіг ремонту. Час указано за Києвом.</p>
-  <div class="list-heading"><h2>Записи</h2><a class="button button--primary" routerLink="/account/book">Записатися на огляд</a></div>
-  <div class="filters" role="group" aria-label="Фільтр записів">@for (filter of filters; track filter.value) { <button type="button" class="filter" [class.filter--selected]="category() === filter.value" [attr.aria-pressed]="category() === filter.value" (click)="select(filter.value)">{{ filter.label }}</button> }</div>
+  <p class="eyebrow"><span class="eyebrow__line"></span> {{ t('ОСОБИСТИЙ КАБІНЕТ') }}</p><h1>{{ t('Мої записи') }}</h1><p class="profile-intro">{{ t('Ваші записи на огляд та перебіг ремонту. Час указано за Києвом.') }}</p>
+  <div class="list-heading"><h2>{{ t('Записи') }}</h2><a class="button button--primary" routerLink="/account/book">{{ t('Записатися на огляд') }}</a></div>
+  <div class="filters" role="group" [attr.aria-label]="t('Фільтр записів')">@for (filter of filters; track filter.value) { <button type="button" class="filter" [class.filter--selected]="category() === filter.value" [attr.aria-pressed]="category() === filter.value" (click)="select(filter.value)">{{ filter.label }}</button> }</div>
   @if (message()) { <p class="profile-success" role="status">{{ message() }}</p> }
-  @if (loading()) { <p class="profile-panel" role="status">Завантажуємо записи…</p> }
-  @else if (error()) { <div class="profile-panel" role="alert"><p>Не вдалося завантажити записи. Перевірте з’єднання та спробуйте ще раз.</p><button type="button" class="button button--secondary" (click)="select(category())">Спробувати ще раз</button></div> }
+  @if (loading()) { <p class="profile-panel" role="status">{{ t('Завантажуємо записи…') }}</p> }
+  @else if (error()) { <div class="profile-panel" role="alert"><p>{{ t('Не вдалося завантажити записи. Перевірте з’єднання та спробуйте ще раз.') }}</p><button type="button" class="button button--secondary" (click)="select(category())">{{ t('Спробувати ще раз') }}</button></div> }
   @else if (!items().length) { <div class="profile-panel" role="status">
     @switch (category()) {
-      @case ('active') { <h2>Активних записів поки немає</h2><p>Тут з’являться ваші майбутні огляди та замовлення в роботі.</p><a class="text-link" routerLink="/account/book">Записатися на огляд →</a> }
-      @case ('completed') { <h2>Завершених записів поки немає</h2><p>Тут з’явиться історія завершених замовлень.</p><button class="text-link empty-action" type="button" (click)="select('all')">Переглянути всі записи →</button> }
-      @case ('cancelled') { <h2>Скасованих записів поки немає</h2><p>Скасовані записи зберігатимуться тут.</p><button class="text-link empty-action" type="button" (click)="select('all')">Переглянути всі записи →</button> }
-      @default { <h2>У вас поки немає записів</h2><p>Запишіться на огляд, і ви зможете відстежувати замовлення тут.</p><a class="text-link" routerLink="/account/book">Записатися на огляд →</a> }
+      @case ('active') { <h2>{{ t('Активних записів поки немає') }}</h2><p>{{ t('Тут з’являться ваші майбутні огляди та замовлення в роботі.') }}</p><a class="text-link" routerLink="/account/book">{{ t('Записатися на огляд →') }}</a> }
+      @case ('completed') { <h2>{{ t('Завершених записів поки немає') }}</h2><p>{{ t('Тут з’явиться історія завершених замовлень.') }}</p><button class="text-link empty-action" type="button" (click)="select('all')">{{ t('Переглянути всі записи →') }}</button> }
+      @case ('cancelled') { <h2>{{ t('Скасованих записів поки немає') }}</h2><p>{{ t('Скасовані записи зберігатимуться тут.') }}</p><button class="text-link empty-action" type="button" (click)="select('all')">{{ t('Переглянути всі записи →') }}</button> }
+      @default { <h2>{{ t('У вас поки немає записів') }}</h2><p>{{ t('Запишіться на огляд, і ви зможете відстежувати замовлення тут.') }}</p><a class="text-link" routerLink="/account/book">{{ t('Записатися на огляд →') }}</a> }
     }
   </div> }
   @else {
@@ -20,25 +20,25 @@
           <div class="card-heading">
             <div class="card-vehicle">
               <h2><a [routerLink]="['/account/appointments', item.id]">{{ item.make }} {{ item.model }}</a></h2>
-              @if (item.registrationNumber) { <span class="vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + item.registrationNumber"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span> }
+              @if (item.registrationNumber) { <span class="vehicle-plate" [attr.aria-label]="t('Номер автомобіля: ') + item.registrationNumber"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span> }
             </div>
             <app-cancel-appointment [id]="item.id" [status]="item.status" [inspectionStartUtc]="item.inspectionStartUtc" [inspectionPerformed]="!!item.inspectionPerformed" [isOwn]="true" [vehicle]="item.make + ' ' + item.model" [showView]="true" (cancelled)="onCancelled()" (contactRequested)="openContact($event)" />
           </div>
           <div class="card-badges">
-            <span class="status" [class.status--paused]="item.status === 'Paused'" [class.status--cancelled]="item.status === 'Cancelled'">{{ item.status === 'AwaitingInspection' && item.inspectionPerformed ? 'Очікує погодження' : statusLabel(item.status) }}</span>
-            @if (item.repairTerminated) { <span class="status">Ремонт припинено</span> }
-            @if (item.status === 'Paused' && item.pauseExpectedReturn) { <span class="pause-return">Орієнтовне відновлення: {{ pauseDate(item.pauseExpectedReturn) }}</span> }
+            <span class="status" [class.status--paused]="item.status === 'Paused'" [class.status--cancelled]="item.status === 'Cancelled'">{{ item.status === 'AwaitingInspection' && item.inspectionPerformed ? t('Очікує погодження') : statusLabel(item.status) }}</span>
+            @if (item.repairTerminated) { <span class="status">{{ t('Ремонт припинено') }}</span> }
+            @if (item.status === 'Paused' && item.pauseExpectedReturn) { <span class="pause-return">{{ t('Орієнтовне відновлення: {0}', pauseDate(item.pauseExpectedReturn)) }}</span> }
           </div>
-          @if (item.status === 'AwaitingInspection' && item.inspectionPerformed) { <p>Огляд проведено. Ремонт ще не заплановано.</p> }
+          @if (item.status === 'AwaitingInspection' && item.inspectionPerformed) { <p>{{ t('Огляд проведено. Ремонт ще не заплановано.') }}</p> }
           <dl>
             @if (item.status === 'AwaitingInspection' && !item.inspectionPerformed) {
-              <div><dt>Час огляду</dt><dd>{{ kyivTime(item.inspectionStartUtc) }}</dd></div>
-              <div><dt>Дата огляду</dt><dd>{{ date(item.inspectionStartUtc) }}</dd></div>
+              <div><dt>{{ t('Час огляду') }}</dt><dd>{{ kyivTime(item.inspectionStartUtc) }}</dd></div>
+              <div><dt>{{ t('Дата огляду') }}</dt><dd>{{ date(item.inspectionStartUtc) }}</dd></div>
             }
             @if (!(item.status === 'AwaitingInspection' && item.inspectionPerformed) && item.repairPlan; as plan) {
-              <div><dt>Узгоджена вартість</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
+              <div><dt>{{ t('Узгоджена вартість') }}</dt><dd>{{ price(plan.agreedPriceExact, plan.currency) }}</dd></div>
               @if (repairPeriod(item); as period) {
-                <div><dt>Дати ремонту</dt><dd [attr.aria-label]="(item.status === 'Scheduled' || item.status === 'AwaitingInspection' ? 'Погоджений початок: ' : 'Фактичний початок: ') + period.start + '; ' + (item.status === 'AwaitingPayment' || item.status === 'Completed' ? 'Фактичне завершення: ' : 'Орієнтовна готовність: ') + period.finish">{{ period.start }} — {{ period.finish }}</dd></div>
+                <div><dt>{{ t('Дати ремонту') }}</dt><dd [attr.aria-label]="(item.status === 'Scheduled' || item.status === 'AwaitingInspection' ? t('Погоджений початок: ') : t('Фактичний початок: ')) + period.start + '; ' + (item.status === 'AwaitingPayment' || item.status === 'Completed' ? t('Фактичне завершення: ') : t('Орієнтовна готовність: ')) + period.finish">{{ period.start }} — {{ period.finish }}</dd></div>
               }
             }
           </dl>
@@ -47,9 +47,9 @@
     </div>
   }
   <dialog #contactDialog class="confirm-dialog" aria-labelledby="service-contact-title" (close)="contactClosed()">
-    <h2 id="service-contact-title">Зв’язатися з сервісом</h2>
+    <h2 id="service-contact-title">{{ t('Зв’язатися з сервісом') }}</h2>
     @if (contactOpen()) { <app-public-contacts [phoneOnly]="true" /> }
-    <div class="dialog-actions"><button class="button button--secondary" type="button" (click)="closeContact()">Закрити</button></div>
+    <div class="dialog-actions"><button class="button button--secondary" type="button" (click)="closeContact()">{{ t('Закрити') }}</button></div>
   </dialog>
   <app-api-status />
 </app-account-shell>

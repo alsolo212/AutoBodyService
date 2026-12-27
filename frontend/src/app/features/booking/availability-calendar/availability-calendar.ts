@@ -1,3 +1,5 @@
+import { displayLocale } from '../../../core/i18n/locale';
+import { t } from '../../../core/i18n/locale';
 import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -13,11 +15,12 @@ const dateOf = (value: string) => new Date(`${value}T12:00:00Z`);
 const dateString = (date: Date) => date.toISOString().slice(0, 10);
 const addDays = (value: string, count: number) => { const date = dateOf(value); date.setUTCDate(date.getUTCDate() + count); return dateString(date); };
 const addMonths = (value: string, count: number) => { const date = dateOf(`${value.slice(0, 7)}-01`); date.setUTCMonth(date.getUTCMonth() + count); return dateString(date).slice(0, 7); };
-const dayFormat = new Intl.DateTimeFormat('uk-UA', { timeZone: 'UTC', dateStyle: 'full' });
-const monthFormat = new Intl.DateTimeFormat('uk-UA', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+const dayFormat = () => new Intl.DateTimeFormat(displayLocale(), { timeZone: 'UTC', dateStyle: 'full' });
+const monthFormat = () => new Intl.DateTimeFormat(displayLocale(), { timeZone: 'UTC', month: 'long', year: 'numeric' });
 
 @Component({ selector: 'app-availability-calendar', imports: [PublicContacts], templateUrl: './availability-calendar.html', styleUrl: './availability-calendar.scss' })
 export class AvailabilityCalendar implements OnInit, OnChanges {
+  protected readonly t = t;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly requests = new Subject<Request>();
@@ -33,7 +36,7 @@ export class AvailabilityCalendar implements OnInit, OnChanges {
   readonly error = signal(false);
   readonly searchExhausted = signal(false);
   readonly searching = signal(false);
-  readonly weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+  readonly weekdays = [t('Пн'), t('Вт'), t('Ср'), t('Чт'), t('Пт'), t('Сб'), t('Нд')];
   private lastRequest: Request | null = null;
 
   constructor() {
@@ -90,7 +93,7 @@ export class AvailabilityCalendar implements OnInit, OnChanges {
     this.focused.set(`${next}-01`);
     this.load({ month: next, search: false, remaining: 0 });
   }
-  get monthLabel(): string { return monthFormat.format(dateOf(`${this.month()}-01`)); }
+  get monthLabel(): string { return monthFormat().format(dateOf(`${this.month()}-01`)); }
   get leadingDays(): number[] { return Array((dateOf(`${this.month()}-01`).getUTCDay() + 6) % 7).fill(0); }
   private makeDays(month: string, availability: DayAvailability[], failed = false): void {
     const states = new Map(availability.map(day => [day.date, day.available]));
@@ -99,8 +102,8 @@ export class AvailabilityCalendar implements OnInit, OnChanges {
     this.days.set(Array.from({ length: count }, (_, index) => {
       const date = `${month}-${String(index + 1).padStart(2, '0')}`;
       const status = date < this.today ? 'past' : !states.has(date) ? failed ? 'unknown' : 'loading' : states.get(date) ? 'available' : 'unavailable';
-      const description = { past: 'минула дата', available: 'є вільний час', unavailable: 'немає вільного часу', loading: 'доступність завантажується', unknown: 'доступність невідома' }[status];
-      return { date, number: index + 1, status, label: `${dayFormat.format(dateOf(date))}, ${description}` };
+      const description = { past: t('минула дата'), available: t('є вільний час'), unavailable: t('немає вільного часу'), loading: t('доступність завантажується'), unknown: t('доступність невідома') }[status];
+      return { date, number: index + 1, status, label: `${dayFormat().format(dateOf(date))}, ${description}` };
     }));
   }
   select(date: string): void {

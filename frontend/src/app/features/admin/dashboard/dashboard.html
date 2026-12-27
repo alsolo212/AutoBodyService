@@ -1,72 +1,72 @@
 <div class="workspace-heading dashboard-heading">
-  <h1 class="workspace-page-title">Робочий простір</h1>
+  <h1 class="workspace-page-title">{{ t('Робочий простір') }}</h1>
   <div class="heading-actions">
     <section class="capacity-card" aria-labelledby="capacity-title" [attr.aria-busy]="capacityLoading()">
       <a id="capacity-title" routerLink="/admin/prices" [queryParams]="{ tab: 'workplaces' }">
-        <span>Робочі місця:</span>
-        @if (capacityLoading()) { <span role="status">Завантажуємо зайнятість…</span> }
+        <span>{{ t('Робочі місця:') }}</span>
+        @if (capacityLoading()) { <span role="status">{{ t('Завантажуємо зайнятість…') }}</span> }
         @else if (capacity(); as load) {
-          @if (load.workplaces === null) { <span><span class="visually-hidden">Фактично зайнято </span>{{ load.inProgress }} / — · Не налаштовано</span> }
-          @else if (load.inProgress > load.workplaces) { <span role="alert"><span class="visually-hidden">Фактично зайнято </span>{{ load.inProgress }} / {{ load.workplaces }} · Перевищено</span> }
-          @else { <span><span class="visually-hidden">Зайнято </span>{{ load.inProgress }} / {{ load.workplaces }} · Вільно {{ load.workplaces - load.inProgress }}</span> }
+          @if (load.workplaces === null) { <span><span class="visually-hidden">{{ t('Фактично зайнято') }} </span>{{ t('{0} / — · Не налаштовано', load.inProgress) }}</span> }
+          @else if (load.inProgress > load.workplaces) { <span role="alert"><span class="visually-hidden">{{ t('Фактично зайнято') }} </span>{{ t('{0} / {1} · Перевищено', load.inProgress, load.workplaces) }}</span> }
+          @else { <span><span class="visually-hidden">{{ t('Зайнято') }} </span>{{ t('{0} / {1} · Вільно {2}', load.inProgress, load.workplaces, load.workplaces - load.inProgress) }}</span> }
         }
         <span aria-hidden="true">↗</span>
       </a>
-      @if (capacityError()) { <p role="alert">{{ capacityError() }} <button type="button" class="retry" (click)="loadCapacity()">Повторити</button></p> }
-      <span class="visually-hidden">Фактична зайнятість включає паузи без звільнення місця. Планова зайнятість за датами показана в налаштуваннях.</span>
+      @if (capacityError()) { <p role="alert">{{ capacityError() }} <button type="button" class="retry" (click)="loadCapacity()">{{ t('Повторити') }}</button></p> }
+      <span class="visually-hidden">{{ t('Фактична зайнятість включає паузи без звільнення місця. Планова зайнятість за датами показана в налаштуваннях.') }}</span>
     </section>
-    <a class="button button--primary booking-link" routerLink="/admin/appointments/new">Записати клієнта</a>
+    <a class="button button--primary booking-link" routerLink="/admin/appointments/new">{{ t('Записати клієнта') }}</a>
   </div>
 </div>
-@if (loading()) { <p class="dashboard-state" role="status">Завантажуємо огляд…</p> }
-@if (error()) { <div class="auth-alert" role="alert">{{ error() }} <button type="button" class="retry" (click)="reload()">Спробувати ще раз</button></div> }
+@if (loading()) { <p class="dashboard-state" role="status">{{ t('Завантажуємо огляд…') }}</p> }
+@if (error()) { <div class="auth-alert" role="alert">{{ error() }} <button type="button" class="retry" (click)="reload()">{{ t('Спробувати ще раз') }}</button></div> }
 @if (notice()) { <p class="auth-success" role="status">{{ notice() }}</p> }
 @if (data(); as dashboard) {
   @if (!loading()) {
-    <section class="summary workspace-first-section" aria-label="Поточний стан замовлень">
+    <section class="summary workspace-first-section" [attr.aria-label]="t('Поточний стан замовлень')">
       <div class="summary-grid">
-        <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingInspection', onlyUninspected: 'true' }"><span>Очікують огляду</span><strong>{{ dashboard.counts.awaitingInspection }}</strong></a>
-        <a routerLink="/admin/appointments" [queryParams]="{ status: 'Scheduled' }"><span>Заплановано</span><strong>{{ dashboard.counts.scheduled }}</strong></a>
-        <a routerLink="/admin/appointments" [queryParams]="{ status: 'InProgress' }"><span>У роботі</span><strong>{{ dashboard.counts.inProgress }}</strong></a>
-        <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingPayment' }"><span>Очікує оплати</span><strong>{{ dashboard.counts.awaitingPayment }}</strong></a>
+        <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingInspection', onlyUninspected: 'true' }"><span>{{ t('Очікують огляду') }}</span><strong>{{ dashboard.counts.awaitingInspection }}</strong></a>
+        <a routerLink="/admin/appointments" [queryParams]="{ status: 'Scheduled' }"><span>{{ t('Заплановано') }}</span><strong>{{ dashboard.counts.scheduled }}</strong></a>
+        <a routerLink="/admin/appointments" [queryParams]="{ status: 'InProgress' }"><span>{{ t('У роботі') }}</span><strong>{{ dashboard.counts.inProgress }}</strong></a>
+        <a routerLink="/admin/appointments" [queryParams]="{ status: 'AwaitingPayment' }"><span>{{ t('Очікує оплати') }}</span><strong>{{ dashboard.counts.awaitingPayment }}</strong></a>
       </div>
     </section>
     <div class="dashboard-grid">
       <section class="dashboard-panel inspections-panel" aria-labelledby="upcoming-title">
-        <div class="section-heading"><h2 id="upcoming-title">Огляди сьогодні @if (inspections(); as items) { · {{ items.length }} }</h2><a class="section-action" routerLink="/admin/inspection-calendar">Календар →</a></div>
-        @if (inspectionsLoading()) { <p class="empty" role="status">Завантажуємо огляди…</p> }
-        @else if (inspectionsError()) { <p class="empty" role="alert">{{ inspectionsError() }} <button type="button" class="retry" (click)="loadToday()" [disabled]="slotsLoading()">Спробувати ще раз</button></p> }
+        <div class="section-heading"><h2 id="upcoming-title">{{ t('Огляди сьогодні') }} @if (inspections(); as items) { · {{ items.length }} }</h2><a class="section-action" routerLink="/admin/inspection-calendar">{{ t('Календар →') }}</a></div>
+        @if (inspectionsLoading()) { <p class="empty" role="status">{{ t('Завантажуємо огляди…') }}</p> }
+        @else if (inspectionsError()) { <p class="empty" role="alert">{{ inspectionsError() }} <button type="button" class="retry" (click)="loadToday()" [disabled]="slotsLoading()">{{ t('Спробувати ще раз') }}</button></p> }
         @else if (inspections(); as items) {
           <ul class="entries inspection-entries">@for (item of items; track item.id) {
             <li class="entry inspection-entry"><time [attr.datetime]="item.inspectionStartUtc">{{ formatTime(item.inspectionStartUtc) }}</time><a [routerLink]="['/admin/appointments', item.id]">{{ item.make }} {{ item.model }}<span class="visually-hidden">, {{ item.customerName }}</span></a></li>
-          } @empty { <li class="empty">Сьогодні немає замовлень, що очікують огляду.</li> }</ul>
+          } @empty { <li class="empty">{{ t('Сьогодні немає замовлень, що очікують огляду.') }}</li> }</ul>
         }
         <div class="free-slots">
-          @if (slotsLoading()) { <p role="status">Завантажуємо вільний час…</p> }
-          @else if (slotsError()) { <p role="alert">{{ slotsError() }} <button type="button" class="retry" (click)="loadToday()" [disabled]="inspectionsLoading()">Спробувати ще раз</button></p> }
-          @else if (slots()) { <p><strong>Вільний час:</strong> @for (range of slotRanges(); track range.start; let last = $last) { <time [attr.datetime]="range.start">{{ formatTime(range.start) }}</time>@if (range.last !== range.start) { – <time [attr.datetime]="range.last">{{ formatTime(range.last) }}</time> }@if (!last) { <span aria-hidden="true"> · </span> } } @empty { на сьогодні немає. }</p> }
+          @if (slotsLoading()) { <p role="status">{{ t('Завантажуємо вільний час…') }}</p> }
+          @else if (slotsError()) { <p role="alert">{{ slotsError() }} <button type="button" class="retry" (click)="loadToday()" [disabled]="inspectionsLoading()">{{ t('Спробувати ще раз') }}</button></p> }
+          @else if (slots()) { <p><strong>{{ t('Вільний час:') }}</strong> @for (range of slotRanges(); track range.start; let last = $last) { <time [attr.datetime]="range.start">{{ formatTime(range.start) }}</time>@if (range.last !== range.start) { – <time [attr.datetime]="range.last">{{ formatTime(range.last) }}</time> }@if (!last) { <span aria-hidden="true"> · </span> } } @empty { {{ t('на сьогодні немає.') }} }</p> }
         </div>
       </section>
       <section class="dashboard-panel" aria-labelledby="contacts-title">
-        <div class="section-heading"><h2 id="contacts-title">Зв’язок із клієнтами</h2><button type="button" class="retry section-action" (click)="reload()">Оновити</button></div>
+        <div class="section-heading"><h2 id="contacts-title">{{ t('Зв’язок із клієнтами') }}</h2><button type="button" class="retry section-action" (click)="reload()">{{ t('Оновити') }}</button></div>
         <ul class="entries">@for (task of contacts().items; track task.appointmentId + task.reason) {
-          <li class="entry contact-entry"><div class="contact-description"><span>{{ reason(task.reason) }}</span><span aria-hidden="true"> · </span><a [routerLink]="['/admin/appointments', task.appointmentId]">{{ task.make }} {{ task.model }}<span class="visually-hidden">, {{ task.customerName }}</span></a></div><button class="contact-action" type="button" [attr.aria-label]="'Зв’язатися з клієнтом: ' + task.customerName + ', ' + task.make + ' ' + task.model + ', ' + reason(task.reason)" (click)="markContact(task)">Зв’язатися →</button></li>
-        } @empty { <li class="empty">{{ contacts().offset ? 'На цій сторінці завдань немає. Перевірте попередні.' : 'Наразі немає завдань для зв’язку.' }}</li> }</ul>
-        <app-dashboard-pager label="Сторінки завдань зв’язку" [offset]="contacts().offset" [count]="contacts().items.length" [hasMore]="contacts().hasMore" [loading]="contacts().loading" [error]="contacts().error" [retryOffset]="contacts().retryOffset" (requested)="loadContacts($event)" />
+          <li class="entry contact-entry"><div class="contact-description"><span>{{ reason(task.reason) }}</span><span aria-hidden="true"> · </span><a [routerLink]="['/admin/appointments', task.appointmentId]">{{ task.make }} {{ task.model }}<span class="visually-hidden">, {{ task.customerName }}</span></a></div><button class="contact-action" type="button" [attr.aria-label]="t('Зв’язатися з клієнтом: ') + task.customerName + ', ' + task.make + ' ' + task.model + ', ' + reason(task.reason)" (click)="markContact(task)">{{ t('Зв’язатися →') }}</button></li>
+        } @empty { <li class="empty">{{ contacts().offset ? t('На цій сторінці завдань немає. Перевірте попередні.') : t('Наразі немає завдань для зв’язку.') }}</li> }</ul>
+        <app-dashboard-pager [label]="t('Сторінки завдань зв’язку')" [offset]="contacts().offset" [count]="contacts().items.length" [hasMore]="contacts().hasMore" [loading]="contacts().loading" [error]="contacts().error" [retryOffset]="contacts().retryOffset" (requested)="loadContacts($event)" />
       </section>
     </div>
     <app-repair-attention (contactRecorded)="contactRecorded()" />
   }
 }
 @if (data() && !loading()) {
-    <section class="events" aria-labelledby="events-title"><h2 id="events-title">Останні події</h2><div class="events-grid">
-      <section class="event-list" aria-labelledby="new-title"><h3 id="new-title">Останні записи</h3>
-        <ul class="entries">@for (item of recent().items; track item.id) { <li class="entry event-entry"><a [routerLink]="['/admin/appointments', item.id]">{{ item.make }} {{ item.model }}<span class="visually-hidden">, {{ item.customerName }}, {{ statusLabel(item.status) }}</span></a><time [attr.datetime]="item.occurredAtUtc"><span class="visually-hidden">Створено: </span>{{ format(item.occurredAtUtc) }}</time></li> } @empty { <li class="empty">{{ recent().offset ? 'На цій сторінці записів немає. Перевірте попередні.' : 'Нових записів немає.' }}</li> }</ul>
-        <app-dashboard-pager label="Сторінки нових записів" [offset]="recent().offset" [count]="recent().items.length" [hasMore]="recent().hasMore" [loading]="recent().loading" [error]="recent().error" [retryOffset]="recent().retryOffset" (requested)="loadItems('new', $event)" />
+    <section class="events" aria-labelledby="events-title"><h2 id="events-title">{{ t('Останні події') }}</h2><div class="events-grid">
+      <section class="event-list" aria-labelledby="new-title"><h3 id="new-title">{{ t('Останні записи') }}</h3>
+        <ul class="entries">@for (item of recent().items; track item.id) { <li class="entry event-entry"><a [routerLink]="['/admin/appointments', item.id]">{{ item.make }} {{ item.model }}<span class="visually-hidden">, {{ item.customerName }}, {{ statusLabel(item.status) }}</span></a><time [attr.datetime]="item.occurredAtUtc"><span class="visually-hidden">{{ t('Створено:') }} </span>{{ format(item.occurredAtUtc) }}</time></li> } @empty { <li class="empty">{{ recent().offset ? t('На цій сторінці записів немає. Перевірте попередні.') : t('Нових записів немає.') }}</li> }</ul>
+        <app-dashboard-pager [label]="t('Сторінки нових записів')" [offset]="recent().offset" [count]="recent().items.length" [hasMore]="recent().hasMore" [loading]="recent().loading" [error]="recent().error" [retryOffset]="recent().retryOffset" (requested)="loadItems('new', $event)" />
       </section>
-      <section class="event-list" aria-labelledby="cancel-title"><h3 id="cancel-title">Скасування</h3>
-        <ul class="entries">@for (item of cancellations().items; track item.eventId ?? item.id + item.occurredAtUtc) { <li class="entry event-entry"><a [routerLink]="['/admin/appointments', item.id]">{{ item.make }} {{ item.model }}<span class="visually-hidden">, {{ item.customerName }}</span></a><time [attr.datetime]="item.occurredAtUtc" [attr.aria-label]="'Скасовано: ' + format(item.occurredAtUtc)" [attr.title]="format(item.occurredAtUtc)">{{ formatCancellation(item.occurredAtUtc) }}</time></li> } @empty { <li class="empty">{{ cancellations().offset ? 'На цій сторінці скасувань немає. Перевірте попередні.' : 'Скасувань немає.' }}</li> }</ul>
-        <app-dashboard-pager label="Сторінки скасувань" [offset]="cancellations().offset" [count]="cancellations().items.length" [hasMore]="cancellations().hasMore" [loading]="cancellations().loading" [error]="cancellations().error" [retryOffset]="cancellations().retryOffset" (requested)="loadItems('cancellations', $event)" />
+      <section class="event-list" aria-labelledby="cancel-title"><h3 id="cancel-title">{{ t('Скасування') }}</h3>
+        <ul class="entries">@for (item of cancellations().items; track item.eventId ?? item.id + item.occurredAtUtc) { <li class="entry event-entry"><a [routerLink]="['/admin/appointments', item.id]">{{ item.make }} {{ item.model }}<span class="visually-hidden">, {{ item.customerName }}</span></a><time [attr.datetime]="item.occurredAtUtc" [attr.aria-label]="t('Скасовано: ') + format(item.occurredAtUtc)" [attr.title]="format(item.occurredAtUtc)">{{ formatCancellation(item.occurredAtUtc) }}</time></li> } @empty { <li class="empty">{{ cancellations().offset ? t('На цій сторінці скасувань немає. Перевірте попередні.') : t('Скасувань немає.') }}</li> }</ul>
+        <app-dashboard-pager [label]="t('Сторінки скасувань')" [offset]="cancellations().offset" [count]="cancellations().items.length" [hasMore]="cancellations().hasMore" [loading]="cancellations().loading" [error]="cancellations().error" [retryOffset]="cancellations().retryOffset" (requested)="loadItems('cancellations', $event)" />
       </section>
     </div></section>
 }

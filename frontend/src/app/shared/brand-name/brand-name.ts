@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/locale';
 import { Component, computed, inject, input } from '@angular/core';
 import { LandingBrand, PublicLanding } from '../../core/landing';
 
@@ -8,7 +9,7 @@ import { LandingBrand, PublicLanding } from '../../core/landing';
     @if (showTagline() && value().tagline) {
       <small class="brand-tagline" [attr.aria-hidden]="homeLink() || null">{{ value().tagline }}</small>
     }
-    @if (homeLink()) { <span class="home-label"> — головна</span> }
+    @if (homeLink()) { <span class="home-label"> {{ t('— головна') }}</span> }
   `,
   styles: `
     :host { display: block; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
@@ -20,6 +21,7 @@ import { LandingBrand, PublicLanding } from '../../core/landing';
   `,
 })
 export class BrandName {
+  protected readonly t = t;
   private readonly published = inject(PublicLanding);
   readonly brand = input<LandingBrand>();
   readonly showTagline = input(true);

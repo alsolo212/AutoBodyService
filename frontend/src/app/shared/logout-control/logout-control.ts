@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/locale';
 import { Component, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -6,6 +7,7 @@ import { ConfirmDialog } from '../confirm-dialog/confirm-dialog';
 
 @Component({ selector: 'app-logout-control', imports: [ConfirmDialog], templateUrl: './logout-control.html', styleUrl: './logout-control.scss' })
 export class LogoutControl {
+  protected readonly t = t;
   private static nextId = 0;
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -19,7 +21,7 @@ export class LogoutControl {
     this.loggingOut.set(true); this.error.set('');
     this.auth.logout().pipe(finalize(() => this.loggingOut.set(false))).subscribe({
       next: () => void this.router.navigateByUrl('/login'),
-      error: () => this.error.set('Не вдалося вийти. Перевірте з’єднання та спробуйте ще раз.'),
+      error: () => this.error.set(t('Не вдалося вийти. Перевірте з’єднання та спробуйте ще раз.')),
     });
   }
 }

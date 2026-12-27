@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using AutoBodyService.Infrastructure;
 using AutoBodyService.Api.Security;
+using AutoBodyService.Api.Localization;
 using AutoBodyService.Api.Configuration;
 using Microsoft.AspNetCore.Mvc;
 using AutoBodyService.Infrastructure.Identity;
@@ -18,10 +19,15 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<NotificationConnections>();
 builder.Services.AddScoped<INotificationRealtimePublisher, NotificationRealtimePublisher>();
 builder.Services.Configure<PublicContactsOptions>(builder.Configuration.GetSection("PublicContacts"));
-builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()))
+builder.Services.AddControllersWithViews(options =>
+    {
+        options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+        options.Filters.Add(new LocalizedProblems());
+    })
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails =
+    context => LocalizedProblems.Translate(context.HttpContext, context.ProblemDetails));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 

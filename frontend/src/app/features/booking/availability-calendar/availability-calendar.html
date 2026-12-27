@@ -1,11 +1,11 @@
 <section class="calendar" aria-labelledby="calendar-title">
-  <h3 id="calendar-title" class="visually-hidden">Календар доступних дат</h3>
-  <p id="calendar-help" class="visually-hidden" tabindex="0">Оберіть день. Стрілки переміщують фокус календарем, Enter або пробіл обирають доступну дату.</p>
-  <div class="calendar__legend" aria-label="Позначення днів"><span class="legend-available">Є вільний час</span><span class="legend-unavailable">Немає вільного часу</span><span class="legend-past">Минула дата</span></div>
+  <h3 id="calendar-title" class="visually-hidden">{{ t('Календар доступних дат') }}</h3>
+  <p id="calendar-help" class="visually-hidden" tabindex="0">{{ t('Оберіть день. Стрілки переміщують фокус календарем, Enter або пробіл обирають доступну дату.') }}</p>
+  <div class="calendar__legend" [attr.aria-label]="t('Позначення днів')"><span class="legend-available">{{ t('Є вільний час') }}</span><span class="legend-unavailable">{{ t('Немає вільного часу') }}</span><span class="legend-past">{{ t('Минула дата') }}</span></div>
   <div class="calendar__heading">
-    <button type="button" class="calendar__arrow" aria-label="Попередній місяць" (click)="moveMonth(-1)" [disabled]="month() <= today.slice(0, 7)">‹</button>
+    <button type="button" class="calendar__arrow" [attr.aria-label]="t('Попередній місяць')" (click)="moveMonth(-1)" [disabled]="month() <= today.slice(0, 7)">‹</button>
     <strong aria-live="polite">{{ monthLabel }}</strong>
-    <button type="button" class="calendar__arrow" aria-label="Наступний місяць" (click)="moveMonth(1)" [disabled]="month() >= maxMonth">›</button>
+    <button type="button" class="calendar__arrow" [attr.aria-label]="t('Наступний місяць')" (click)="moveMonth(1)" [disabled]="month() >= maxMonth">›</button>
   </div>
   <div class="calendar__grid" role="group" aria-labelledby="calendar-title" aria-describedby="calendar-help" [attr.aria-busy]="loading()">
     <div class="calendar__week" aria-hidden="true">@for (weekday of weekdays; track weekday) { <span>{{ weekday }}</span> }</div>
@@ -16,8 +16,8 @@
       }
     </div>
   </div>
-  @if (searching()) { <p role="status">Шукаємо найближчу доступну дату…</p> }
-  @else if (loading()) { <p role="status">Завантажуємо доступність дат…</p> }
-  @if (error()) { <p role="alert">Не вдалося завантажити доступність дат.</p><button type="button" class="button button--secondary" (click)="retry()">Спробувати ще раз</button> }
-  @if (searchExhausted()) { <p role="status">До кінця наступного місяця вільних дат немає. Зв’яжіться з майстернею.</p><app-public-contacts /><button type="button" class="button button--secondary" (click)="returnToCurrent()">До поточного місяця</button> }
+  @if (searching()) { <p role="status">{{ t('Шукаємо найближчу доступну дату…') }}</p> }
+  @else if (loading()) { <p role="status">{{ t('Завантажуємо доступність дат…') }}</p> }
+  @if (error()) { <p role="alert">{{ t('Не вдалося завантажити доступність дат.') }}</p><button type="button" class="button button--secondary" (click)="retry()">{{ t('Спробувати ще раз') }}</button> }
+  @if (searchExhausted()) { <p role="status">{{ t('До кінця наступного місяця вільних дат немає. Зв’яжіться з майстернею.') }}</p><app-public-contacts /><button type="button" class="button button--secondary" (click)="returnToCurrent()">{{ t('До поточного місяця') }}</button> }
 </section>

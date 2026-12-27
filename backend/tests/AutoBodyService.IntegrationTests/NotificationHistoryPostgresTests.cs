@@ -59,6 +59,32 @@ public sealed class NotificationHistoryPostgresTests(PostgresIdentityFixture fix
     };
 
     [PostgresFact]
+    public async Task PasswordChangeReturnsBothTranslationsAndPreservesOlderHistory()
+    {
+        var user = await User("User");
+        var legacy = Item(user.Id, "Legacy", null, DateTimeOffset.UtcNow.AddDays(-1));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Notifications.Add(legacy);
+            await db.SaveChangesAsync();
+        }
+
+        using var client = await Login(user.Phone);
+        using var changed = await client.PostAsJsonAsync("/api/auth/change-password",
+            new { currentPassword = Password, newPassword = "Another-password-456!" });
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+
+        var notifications = (await client.GetFromJsonAsync<JsonElement[]>("/api/notifications"))!;
+        var recent = Assert.Single(notifications, item => item.GetProperty("type").GetString() == "PasswordChanged");
+        Assert.Equal("Пароль змінено", recent.GetProperty("title").GetString());
+        Assert.Equal("Пароль изменён", recent.GetProperty("titleRu").GetString());
+        var older = Assert.Single(notifications, item => item.GetProperty("id").GetGuid() == legacy.Id);
+        Assert.Equal(legacy.Message, older.GetProperty("message").GetString());
+        Assert.Equal(JsonValueKind.Null, older.GetProperty("messageRu").ValueKind);
+    }
+
+    [PostgresFact]
     public async Task NotificationPagesCountAllVisibleUnreadAndRetainOlderHistory()
     {
         var owner = await User("User"); var other = await User("User");

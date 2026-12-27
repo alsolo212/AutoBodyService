@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/locale';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { switchMap } from 'rxjs';
@@ -38,14 +39,14 @@ export function formatForecast(plan: RepairPlan): string {
 export function repairPeriod(item: { status: AppointmentStatus; repairPlan: RepairPlan | null; actualRepairStartedOn?: string | null; actualRepairFinishedOn?: string | null }): { start: string; finish: string } | null {
   const plan = item.repairPlan;
   if (!plan || item.status === 'Cancelled') return null;
-  const actualStart = item.actualRepairStartedOn ? calendarDate(item.actualRepairStartedOn) : 'Дата невідома';
+  const actualStart = item.actualRepairStartedOn ? calendarDate(item.actualRepairStartedOn) : t('Дата невідома');
   if (item.status === 'AwaitingPayment' || item.status === 'Completed')
-    return { start: actualStart, finish: item.actualRepairFinishedOn ? calendarDate(item.actualRepairFinishedOn) : 'Дата невідома' };
+    return { start: actualStart, finish: item.actualRepairFinishedOn ? calendarDate(item.actualRepairFinishedOn) : t('Дата невідома') };
   return { start: item.status === 'InProgress' || item.status === 'Paused' ? actualStart : kyivNumeric(plan.plannedStartUtc), finish: formatForecast(plan) };
 }
 
-const labels: Record<AppointmentStatus, string> = { AwaitingInspection: 'Очікує огляду', Scheduled: 'Заплановано', InProgress: 'У роботі', Paused: 'Призупинено', AwaitingPayment: 'Очікує оплати', Completed: 'Завершено', Cancelled: 'Скасовано' };
-export function statusLabel(status: AppointmentStatus): string { return labels[status] ?? 'Невідомий статус'; }
+const labels: Record<AppointmentStatus, string> = { get AwaitingInspection() { return t('Очікує огляду'); }, get Scheduled() { return t('Заплановано'); }, get InProgress() { return t('У роботі'); }, get Paused() { return t('Призупинено'); }, get AwaitingPayment() { return t('Очікує оплати'); }, get Completed() { return t('Завершено'); }, get Cancelled() { return t('Скасовано'); } };
+export function statusLabel(status: AppointmentStatus): string { return labels[status] ?? t('Невідомий статус'); }
 export { kyivTime } from '../../shared/time/kyiv-time';
 export function price(value: string, currency: string): string {
   const amount = formatUah(value);

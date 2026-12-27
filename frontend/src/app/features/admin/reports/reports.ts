@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -48,6 +49,7 @@ export class ReportsContext {
 
 @Component({ selector: 'app-reports', imports: [ReactiveFormsModule, RouterLink, AuditLog], templateUrl: './reports.html', styleUrl: './reports.scss' })
 export class Reports {
+  protected readonly t = t;
   private readonly api = inject(ReportsApi);
   private readonly context = inject(ReportsContext);
   private readonly auth = inject(AuthService);
@@ -65,7 +67,7 @@ export class Reports {
   readonly filterForm = this.fb.group({ fromDate: [''], toDate: [''], minAmount: ['', optionalDecimal], maxAmount: ['', optionalDecimal], sort: ['date'], direction: ['desc'] });
   readonly expenseSortForm = this.fb.group({ sort: ['date'], direction: ['desc'] });
   readonly expenseForm = this.fb.group({ amount: ['', positiveDecimal], description: ['', [Validators.maxLength(500), descriptionValidator]] });
-  readonly months = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'];
+  readonly months = [t('Січень'), t('Лютий'), t('Березень'), t('Квітень'), t('Травень'), t('Червень'), t('Липень'), t('Серпень'), t('Вересень'), t('Жовтень'), t('Листопад'), t('Грудень')];
   readonly report = signal<FinanceReport | null>(null);
   readonly expenses = signal<ExpensePage | null>(null);
   readonly loading = signal(false); readonly expensesLoading = signal(false); readonly saving = signal(false);
@@ -128,10 +130,10 @@ export class Reports {
     this.rangeError.set('');
     if (this.filterForm.invalid) return;
     const raw = this.filterForm.getRawValue();
-    if (!!raw.fromDate !== !!raw.toDate) { this.rangeError.set('Вкажіть обидві дати або залиште обидві порожніми.'); return; }
+    if (!!raw.fromDate !== !!raw.toDate) { this.rangeError.set(t('Вкажіть обидві дати або залиште обидві порожніми.')); return; }
     if (raw.fromDate && (!/^\d{4}-\d{2}-\d{2}$/.test(raw.fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(raw.toDate) ||
         raw.fromDate > raw.toDate || raw.fromDate < '0002-01-01' || raw.toDate > '9998-12-31')) {
-      this.rangeError.set('Перевірте порядок дат і допустимі роки: від 2 до 9998.'); return;
+      this.rangeError.set(t('Перевірте порядок дат і допустимі роки: від 2 до 9998.')); return;
     }
     this.filters.set({ ...raw, minAmount: raw.minAmount.trim() ? decimalLiteral(raw.minAmount)! : '', maxAmount: raw.maxAmount.trim() ? decimalLiteral(raw.maxAmount)! : '' });
     this.orderPage = 1; this.load();
@@ -159,7 +161,7 @@ export class Reports {
       next: report => { if (current()) this.report.set(report); },
       error: (error: unknown) => {
         if (!current()) return;
-        this.loadError.set(this.message(error, 'Не вдалося завантажити звіт.')); this.checkAuthorization(error);
+        this.loadError.set(this.message(error, t('Не вдалося завантажити звіт.'))); this.checkAuthorization(error);
       },
     });
     this.expenseRequest = this.api.expenses(period.year, period.month, this.expenseSort.sort, this.expenseSort.direction, this.expensePage).pipe(
@@ -168,7 +170,7 @@ export class Reports {
       next: expenses => { if (current()) this.expenses.set(expenses); },
       error: (error: unknown) => {
         if (!current()) return;
-        this.expensesError.set(this.message(error, 'Не вдалося завантажити витрати.')); this.checkAuthorization(error);
+        this.expensesError.set(this.message(error, t('Не вдалося завантажити витрати.'))); this.checkAuthorization(error);
       },
     });
   }
@@ -191,13 +193,13 @@ export class Reports {
       next: item => {
         if (key !== actorKey(this.auth.session()) || sessionVersion !== this.auth.sessionVersion()) return;
         this.cancelEdit();
-        this.notice.set(current ? `Витрату виправлено. Вона залишається за ${this.months[item.recordedMonth - 1].toLowerCase()} ${item.recordedYear} року.`
-          : `Витрату додано за ${this.months[item.recordedMonth - 1].toLowerCase()} ${item.recordedYear} року за часом сервера.`);
+        this.notice.set(current ? t('Витрату виправлено. Вона залишається за {0} {1} року.', this.months[item.recordedMonth - 1].toLowerCase(), item.recordedYear)
+          : t('Витрату додано за {0} {1} року за часом сервера.', this.months[item.recordedMonth - 1].toLowerCase(), item.recordedYear));
         this.load();
       },
       error: (error: unknown) => {
         if (key !== actorKey(this.auth.session()) || sessionVersion !== this.auth.sessionVersion()) return;
-        this.actionError.set(this.message(error, 'Не вдалося зберегти витрату. Результат може бути невідомим; оновіть список.'));
+        this.actionError.set(this.message(error, t('Не вдалося зберегти витрату. Результат може бути невідомим; оновіть список.')));
         this.checkAuthorization(error);
         if (error instanceof HttpErrorResponse && (error.status === 409 || error.status === 404)) { this.conflict.set(true); this.load(); }
       },
@@ -213,12 +215,12 @@ export class Reports {
   }
   private message(error: unknown, fallback: string): string {
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 401) return 'Сесію завершено. Увійдіть знову.';
-      if (error.status === 403) return 'Доступ до фінансового звіту заборонено.';
-      if (error.status === 400) return 'Перевірте суму, дати та інші введені параметри.';
-      if (error.status === 422) return 'Фінансові підсумки перевищують підтримуваний діапазон. Перевірте та виправте витрати або замовлення.';
-      if (error.status === 409) return 'Витрату змінено. Оберіть її з оновленого списку та повторіть виправлення.';
-      if (error.status === 404) return 'Витрату не знайдено. Оновіть список.';
+      if (error.status === 401) return t('Сесію завершено. Увійдіть знову.');
+      if (error.status === 403) return t('Доступ до фінансового звіту заборонено.');
+      if (error.status === 400) return t('Перевірте суму, дати та інші введені параметри.');
+      if (error.status === 422) return t('Фінансові підсумки перевищують підтримуваний діапазон. Перевірте та виправте витрати або замовлення.');
+      if (error.status === 409) return t('Витрату змінено. Оберіть її з оновленого списку та повторіть виправлення.');
+      if (error.status === 404) return t('Витрату не знайдено. Оновіть список.');
     }
     return fallback;
   }

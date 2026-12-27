@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/locale';
 import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, inject, Injectable, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -38,22 +39,23 @@ export class PublicContactInfo {
   selector: 'app-public-contacts',
   providers: [PublicContactInfo],
   template: `
-    @if (info.loading()) { <p>Завантажуємо контактні дані…</p> }
+    @if (info.loading()) { <p>{{ t('Завантажуємо контактні дані…') }}</p> }
     @else if (info.failed()) {
-      <p role="alert">Контактні дані тимчасово недоступні.</p>
-      <button type="button" (click)="info.load()">Спробувати ще раз</button>
+      <p role="alert">{{ t('Контактні дані тимчасово недоступні.') }}</p>
+      <button type="button" (click)="info.load()">{{ t('Спробувати ще раз') }}</button>
     } @else if (info.contacts(); as contact) {
-      @if (contact.phone) { <p>Телефон: <a [href]="'tel:' + contact.phone">{{ contact.phone }}</a></p> }
-      @else { <p>{{ unconfiguredPhone }}</p> }
+      @if (contact.phone) { <p>{{ t('Телефон:') }} <a [href]="'tel:' + contact.phone">{{ contact.phone }}</a></p> }
+      @else { <p>{{ t(unconfiguredPhone) }}</p> }
       @if (!phoneOnly()) {
-        @if (contact.address) { <p>Адреса: {{ contact.address }}</p> }
-        @if (contact.workingHours) { <p>Години роботи: {{ contact.workingHours }}</p> }
+        @if (contact.address) { <p>{{ t('Адреса: {0}', contact.address) }}</p> }
+        @if (contact.workingHours) { <p>{{ t('Години роботи: {0}', contact.workingHours) }}</p> }
       }
     }
   `,
   styles: `:host { display: block; overflow-wrap: anywhere; } a { color: inherit; text-decoration: underline; } button { cursor: pointer; font: inherit; }`,
 })
 export class PublicContacts {
+  protected readonly t = t;
   readonly phoneOnly = input(false);
   protected readonly info = inject(PublicContactInfo);
   protected readonly unconfiguredPhone = unconfiguredPhone;

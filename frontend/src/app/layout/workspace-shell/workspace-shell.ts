@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/locale';
 import { Component, inject, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiStatus } from '../../core/api-status/api-status';
@@ -16,20 +17,21 @@ import { AdminShell } from '../admin-shell/admin-shell';
   imports: [RouterLink, ApiStatus, Dashboard, Employees, AssignmentBoard, WorkshopSettings, NotificationInbox, Users, Reports, AdminShell],
   template: `
     <app-admin-shell>
-      <nav class="breadcrumbs" aria-label="Шлях сторінки">@if (section) { <a routerLink="/admin">Панель керування</a><span aria-hidden="true">/</span><span aria-current="page">{{ section === 'Звіти' ? 'Контроль та звітність' : section }}</span> } @else { <span aria-current="page">Панель керування</span> }</nav>
+      <nav class="breadcrumbs" [attr.aria-label]="t('Шлях сторінки')">@if (section) { <a routerLink="/admin">{{ t('Панель керування') }}</a><span aria-hidden="true">/</span><span aria-current="page">{{ section === 'Звіти' ? t('Контроль та звітність') : t(section) }}</span> } @else { <span aria-current="page">{{ t('Панель керування') }}</span> }</nav>
       @if (!section) { <app-admin-dashboard /> }
-      @else if (section === 'Розподіл робіт') { @defer (on immediate) { <app-assignment-board /> } @placeholder { <p role="status">Завантажуємо розподіл робіт…</p> } }
+      @else if (section === 'Розподіл робіт') { @defer (on immediate) { <app-assignment-board /> } @placeholder { <p role="status">{{ t('Завантажуємо розподіл робіт…') }}</p> } }
       @else if (section === 'Налаштування') { <app-workshop-settings /> }
       @else if (section === 'Сповіщення') { <app-notification-inbox [showEyebrow]="false" /> }
       @else if (section === 'Працівники') { <app-employees /> }
       @else if (section === 'Користувачі') { <app-users /> }
-      @else if (section === 'Звіти' && isSuperAdmin()) { @defer (on immediate) { <app-reports /> } @placeholder { <p role="status">Завантажуємо звіти…</p> } }
-      @else if (section === 'Звіти') { <p role="alert">Доступ до звітності обмежено.</p> }
+      @else if (section === 'Звіти' && isSuperAdmin()) { @defer (on immediate) { <app-reports /> } @placeholder { <p role="status">{{ t('Завантажуємо звіти…') }}</p> } }
+      @else if (section === 'Звіти') { <p role="alert">{{ t('Доступ до звітності обмежено.') }}</p> }
       <app-api-status />
     </app-admin-shell>
   `,
 })
 export class WorkspaceShell {
+  protected readonly t = t;
   private readonly settings = viewChild(WorkshopSettings);
   private readonly auth = inject(AuthService);
   readonly section = inject(ActivatedRoute).snapshot.data['section'] as string | undefined;

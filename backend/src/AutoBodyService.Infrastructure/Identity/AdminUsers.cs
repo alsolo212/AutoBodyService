@@ -109,7 +109,7 @@ public sealed class AdminUsers(ApplicationDbContext db, UserManager<ApplicationU
         var eventId = Guid.NewGuid().ToString("N");
         var now = clock.GetUtcNow();
         NotificationEvents.Add(db, target.Id, null, NotificationAudience.Personal, action,
-            "Зміна безпеки облікового запису", "Адміністрація змінила параметри безпеки вашого облікового запису.", now, $"{eventId}:target");
+            new NotificationText("Зміна безпеки облікового запису", "Изменение настроек безопасности аккаунта"), new NotificationText("Адміністрація змінила параметри безпеки вашого облікового запису.", "Администрация изменила настройки безопасности вашего аккаунта."), now, $"{eventId}:target");
         var superIds = await (from u in db.Users.AsNoTracking()
                               join m in db.UserRoles on u.Id equals m.UserId
                               join r in db.Roles on m.RoleId equals r.Id
@@ -117,7 +117,7 @@ public sealed class AdminUsers(ApplicationDbContext db, UserManager<ApplicationU
                               select u.Id).Distinct().ToListAsync(ct);
         foreach (var recipient in superIds)
             NotificationEvents.Add(db, recipient, null, NotificationAudience.SuperAdministrator, action,
-                "Адміністративна дія з обліковим записом", "Виконано дію з безпекою облікового запису. Деталі доступні в журналі аудиту.", now, $"{eventId}:super:{recipient}");
+                new NotificationText("Адміністративна дія з обліковим записом", "Действие администратора с аккаунтом"), new NotificationText("Виконано дію з безпекою облікового запису. Деталі доступні в журналі аудиту.", "Выполнено действие, связанное с безопасностью аккаунта. Подробности доступны в журнале аудита."), now, $"{eventId}:super:{recipient}");
         var recipients = NotificationDispatch.PendingRecipients(db);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

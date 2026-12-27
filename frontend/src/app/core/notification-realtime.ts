@@ -1,5 +1,7 @@
+import { t } from './i18n/locale';
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { DestroyRef, Injectable, InjectionToken, effect, inject, signal } from '@angular/core';
+import { localizedText } from './i18n/locale';
+import { computed, DestroyRef, Injectable, InjectionToken, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HubConnection, HubConnectionBuilder, HubConnectionState, HttpTransportType, LogLevel } from '@microsoft/signalr';
 import { Observable, Subject, Subscription, catchError, finalize, forkJoin, map, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
@@ -14,10 +16,16 @@ export interface NotificationItem {
   type: string;
   title: string;
   message: string;
+  titleRu?: string | null;
+  messageRu?: string | null;
   createdAtUtc: string;
   readAtUtc: string | null;
   link: string | null;
   appointmentLabel?: string | null;
+}
+
+function localizeNotification(item: NotificationItem): NotificationItem {
+  return { ...item, title: localizedText(item.title, item.titleRu), message: localizedText(item.message, item.messageRu) };
 }
 
 export const NOTIFICATION_HUB_FACTORY = new InjectionToken<() => HubConnection>('notification hub factory', {
@@ -37,9 +45,10 @@ export class NotificationRealtime {
   private readonly createConnection = inject(NOTIFICATION_HUB_FACTORY);
   private readonly refreshRequests = new Subject<number>();
   private readonly items = signal<NotificationItem[]>([]);
-  readonly history = this.items.asReadonly();
+  readonly history = computed(() => this.items().map(localizeNotification));
   readonly unreadCount = signal(0);
-  readonly inboxItems = signal<NotificationItem[]>([]);
+  private readonly inbox = signal<NotificationItem[]>([]);
+  readonly inboxItems = computed(() => this.inbox().map(localizeNotification));
   readonly inboxTotal = signal(0);
   readonly inboxPage = signal(1);
   private inboxUnread = false;
@@ -70,9 +79,9 @@ export class NotificationRealtime {
           if (generation === this.generation && sessionRevision === this.auth.sessionVersion()) {
             if (error.status === 401 || error.status === 403) {
               if (this.auth.passwordChanging() || passwordRevision !== this.auth.passwordChangeRevision()) return of(null);
-              this.items.set([]); this.inboxItems.set([]); this.unreadCount.set(0); this.auth.invalidateSession();
-              this.error.set('Сесію завершено. Увійдіть знову.');
-            } else this.error.set('Не вдалося завантажити сповіщення. Спробуйте ще раз.');
+              this.items.set([]); this.inbox.set([]); this.unreadCount.set(0); this.auth.invalidateSession();
+              this.error.set(t('Сесію завершено. Увійдіть знову.'));
+            } else this.error.set(t('Не вдалося завантажити сповіщення. Спробуйте ще раз.'));
           }
           return of(null);
         }),
@@ -93,7 +102,7 @@ export class NotificationRealtime {
       this.inboxTotal.set(total);
       const maxPage = Math.max(1, Math.ceil(total / 15));
       if (result.page > maxPage) { this.inboxPage.set(maxPage); this.refresh(); return; }
-      this.inboxItems.set(current);
+      this.inbox.set(current);
       this.loaded.set(true);
     });
     effect(() => {
@@ -105,7 +114,7 @@ export class NotificationRealtime {
       const previous = this.connection;
       this.connection = null;
       this.sessionCheck?.unsubscribe();
-      this.items.set([]); this.inboxItems.set([]); this.inboxTotal.set(0); this.unreadCount.set(0); this.inboxPage.set(1); this.loading.set(false); this.loaded.set(false); this.error.set('');
+      this.items.set([]); this.inbox.set([]); this.inboxTotal.set(0); this.unreadCount.set(0); this.inboxPage.set(1); this.loading.set(false); this.loaded.set(false); this.error.set('');
       this.refreshRequests.next(generation);
       if (previous) void previous.stop();
       if (account && !this.auth.passwordChanging()) void this.connect(generation);
@@ -128,7 +137,7 @@ export class NotificationRealtime {
 
   refresh(): void { if (this.account !== null && !this.auth.passwordChanging()) this.refreshRequests.next(this.generation); }
 
-  openInbox(): void { this.inboxActive = true; this.inboxUnread = false; this.inboxPage.set(1); this.inboxItems.set(this.items()); this.inboxTotal.set(0); this.loaded.set(false); this.refresh(); }
+  openInbox(): void { this.inboxActive = true; this.inboxUnread = false; this.inboxPage.set(1); this.inbox.set(this.items()); this.inboxTotal.set(0); this.loaded.set(false); this.refresh(); }
   closeInbox(): void { this.inboxActive = false; this.inboxUnread = false; this.inboxPage.set(1); }
   showInboxPage(page: number, unread: boolean): void {
     this.inboxUnread = unread;
@@ -176,11 +185,12 @@ export class NotificationRealtime {
     if (this.auth.passwordChanging()) return;
     const passwordRevision = this.auth.passwordChangeRevision();
     const sessionRevision = this.auth.sessionVersion();
+    const languageRevision = this.auth.languageVersion();
     this.sessionCheck?.unsubscribe();
     this.sessionCheck = this.http.get<AuthSession>('/api/auth/session').subscribe({
       next: session => {
         if (generation !== this.generation || passwordRevision !== this.auth.passwordChangeRevision() || sessionRevision !== this.auth.sessionVersion()) return;
-        this.auth.session.set(session);
+        this.auth.acceptSession(session, languageRevision);
         if (accountKey(session) !== this.account) return;
         if (resume && (!this.connection || this.connection.state === HubConnectionState.Disconnected)) { void this.connect(generation); return; }
         if (sync) this.refresh();

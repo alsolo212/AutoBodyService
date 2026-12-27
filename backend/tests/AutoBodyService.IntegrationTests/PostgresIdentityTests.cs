@@ -400,7 +400,7 @@ public sealed class PostgresIdentityTests(PostgresIdentityFixture fixture) : IDi
         using var session = await client.GetAsync("/api/auth/session");
         Assert.Equal(HttpStatusCode.OK, session.StatusCode);
         var body = await session.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(new[] { "mustChangePassword", "name", "phone", "roles" }, body.EnumerateObject().Select(p => p.Name).OrderBy(n => n).ToArray());
+        Assert.Equal(new[] { "language", "mustChangePassword", "name", "phone", "roles" }, body.EnumerateObject().Select(p => p.Name).OrderBy(n => n).ToArray());
         Assert.Equal(phone, body.GetProperty("phone").GetString());
     }
 

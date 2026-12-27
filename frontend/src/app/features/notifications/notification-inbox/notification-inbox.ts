@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -9,6 +10,7 @@ import { kyivTime } from '../../../shared/time/kyiv-time';
 
 @Component({ selector: 'app-notification-inbox', imports: [RouterLink], templateUrl: './notification-inbox.html', styleUrl: './notification-inbox.scss' })
 export class NotificationInbox {
+  protected readonly t = t;
   readonly showEyebrow = input(true);
   readonly notifications = inject(NotificationRealtime);
   readonly auth = inject(AuthService);
@@ -75,6 +77,6 @@ export class NotificationInbox {
   }
   private errorMessage(error: unknown) {
     return error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403)
-      ? 'Сесію завершено. Увійдіть знову.' : 'Не вдалося оновити сповіщення. Спробуйте ще раз.';
+      ? t('Сесію завершено. Увійдіть знову.') : t('Не вдалося оновити сповіщення. Спробуйте ще раз.');
   }
 }

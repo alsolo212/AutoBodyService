@@ -20,7 +20,24 @@ public sealed class ProfileController(IProfileService profiles, UserManager<Appl
         var id = users.GetUserId(User);
         if (id is null) return Unauthorized();
         var profile = await profiles.GetAsync(id);
-        return profile is null ? Unauthorized() : Ok(new ProfileResponse(profile.Name, profile.Phone));
+        return profile is null ? Unauthorized() : Ok(new ProfileResponse(profile.Name, profile.Phone, profile.Language));
+    }
+
+    /// <summary>Changes the signed-in account's interface language.</summary>
+    [HttpPut("language")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateLanguage(UpdateProfileLanguageRequest request)
+    {
+        if (request.Language is not ("uk" or "ru"))
+            return Problem(statusCode: 400, title: "Виберіть українську або російську мову.");
+        var id = users.GetUserId(User);
+        if (id is null) return Unauthorized();
+        return await profiles.UpdateLanguageAsync(id, request.Language) switch
+        {
+            ProfileUpdateResult.Success => NoContent(),
+            ProfileUpdateResult.NotFound => Unauthorized(),
+            _ => Problem(statusCode: 409, title: "Дані профілю змінилися. Спробуйте ще раз.")
+        };
     }
 
     [HttpPatch]
@@ -40,7 +57,14 @@ public sealed class ProfileController(IProfileService profiles, UserManager<Appl
 }
 
 /// <summary>Non-secret details of the current user's profile.</summary>
-public sealed record ProfileResponse(string Name, string Phone);
+public sealed record ProfileResponse(string Name, string Phone, string Language);
+
+/// <summary>The preferred interface language for the current account.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UpdateProfileLanguageRequest
+{
+    [Required, StringLength(2)] public required string Language { get; init; }
+}
 
 /// <summary>The new name for the current user's profile.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

@@ -1,90 +1,90 @@
-<div class="workspace-heading"><div><h1 class="workspace-page-title">Контроль та звітність</h1><p class="workspace-page-intro">Статистика завершених ремонтів, загальні витрати та історія адміністративних дій.</p></div></div>
-<div class="report-tabs workspace-first-section" role="tablist" aria-label="Розділи звітності" (keydown)="tabKey($event)">
-  <button class="report-tab" [class.report-tab--active]="activeTab() === 'finance'" role="tab" type="button" [attr.aria-selected]="activeTab() === 'finance'" [attr.tabindex]="activeTab() === 'finance' ? 0 : -1" aria-controls="finance-panel" id="finance-tab" (click)="selectTab('finance')">Фінансова статистика</button>
-  <button class="report-tab" [class.report-tab--active]="activeTab() === 'audit'" role="tab" type="button" [attr.aria-selected]="activeTab() === 'audit'" [attr.tabindex]="activeTab() === 'audit' ? 0 : -1" aria-controls="audit-panel" id="audit-tab" (click)="selectTab('audit')">Журнал адміністративних дій</button>
+<div class="workspace-heading"><div><h1 class="workspace-page-title">{{ t('Контроль та звітність') }}</h1><p class="workspace-page-intro">{{ t('Статистика завершених ремонтів, загальні витрати та історія адміністративних дій.') }}</p></div></div>
+<div class="report-tabs workspace-first-section" role="tablist" [attr.aria-label]="t('Розділи звітності')" (keydown)="tabKey($event)">
+  <button class="report-tab" [class.report-tab--active]="activeTab() === 'finance'" role="tab" type="button" [attr.aria-selected]="activeTab() === 'finance'" [attr.tabindex]="activeTab() === 'finance' ? 0 : -1" aria-controls="finance-panel" id="finance-tab" (click)="selectTab('finance')">{{ t('Фінансова статистика') }}</button>
+  <button class="report-tab" [class.report-tab--active]="activeTab() === 'audit'" role="tab" type="button" [attr.aria-selected]="activeTab() === 'audit'" [attr.tabindex]="activeTab() === 'audit' ? 0 : -1" aria-controls="audit-panel" id="audit-tab" (click)="selectTab('audit')">{{ t('Журнал адміністративних дій') }}</button>
 </div>
 <section id="finance-panel" role="tabpanel" aria-labelledby="finance-tab" [hidden]="activeTab() !== 'finance'">
   <section class="workspace-panel workspace-panel--tab-first period-panel" aria-labelledby="period-title">
     <div class="period-layout">
-    <div class="panel-heading period-heading"><div><p class="panel-eyebrow">ПЕРІОД ЗВІТУ</p><h2 id="period-title">Оберіть місяць</h2></div></div>
+    <div class="panel-heading period-heading"><div><p class="panel-eyebrow">{{ t('ПЕРІОД ЗВІТУ') }}</p><h2 id="period-title">{{ t('Оберіть місяць') }}</h2></div></div>
     <form class="period-form" [formGroup]="periodForm" (ngSubmit)="applyPeriod()">
-      <div class="field"><select id="report-month" class="field__input" aria-label="Місяць" formControlName="month">@for (month of months; track month; let i = $index) { <option [ngValue]="i + 1">{{ month }}</option> }</select></div>
-      <div class="field"><input id="report-year" class="field__input" aria-label="Рік" type="number" min="2" max="9998" step="1" formControlName="year" [attr.aria-invalid]="periodForm.controls.year.touched && periodForm.controls.year.invalid" /></div>
-      <button class="button button--primary" type="submit" [disabled]="saving()">Показати</button>
+      <div class="field"><select id="report-month" class="field__input" [attr.aria-label]="t('Місяць')" formControlName="month">@for (month of months; track month; let i = $index) { <option [ngValue]="i + 1">{{ month }}</option> }</select></div>
+      <div class="field"><input id="report-year" class="field__input" [attr.aria-label]="t('Рік')" type="number" min="2" max="9998" step="1" formControlName="year" [attr.aria-invalid]="periodForm.controls.year.touched && periodForm.controls.year.invalid" /></div>
+      <button class="button button--primary" type="submit" [disabled]="saving()">{{ t('Показати') }}</button>
     </form>
     </div>
-    @if (periodForm.touched && periodForm.invalid) { <p class="field__error" role="alert">Вкажіть коректний місяць та рік.</p> }
+    @if (periodForm.touched && periodForm.invalid) { <p class="field__error" role="alert">{{ t('Вкажіть коректний місяць та рік.') }}</p> }
   </section>
-  @if (loading()) { <p class="report-state" role="status">Завантажуємо фінансові дані…</p> }
-  @if (loadError()) { <div class="auth-alert report-state" role="alert">{{ loadError() }} <button class="text-button" type="button" (click)="load()">Спробувати ще раз</button></div> }
+  @if (loading()) { <p class="report-state" role="status">{{ t('Завантажуємо фінансові дані…') }}</p> }
+  @if (loadError()) { <div class="auth-alert report-state" role="alert">{{ loadError() }} <button class="text-button" type="button" (click)="load()">{{ t('Спробувати ще раз') }}</button></div> }
   @if (report(); as data) {
-    <h2 class="summary-title">Показники за {{ monthLabel() }}</h2>
-    <section aria-label="Показники місяця" class="summary-grid">
-      <article class="summary-card"><p>Завершено замовлень</p><strong>{{ data.completedCount }}</strong><span>за фактом видачі</span></article>
-      <article class="summary-card"><p>Виручка</p><strong>{{ money(data.revenueExact) }}</strong><span>оплата і видача підтверджені</span></article>
-      <article class="summary-card"><p>Загальні витрати</p><strong>{{ money(data.expensesExact) }}</strong><span>за обраний місяць</span></article>
-      <article class="summary-card summary-card--result"><p>Фінансовий результат</p><strong>{{ money(data.resultExact) }}</strong><span>виручка мінус витрати</span></article>
+    <h2 class="summary-title">{{ t('Показники за {0}', monthLabel()) }}</h2>
+    <section [attr.aria-label]="t('Показники місяця')" class="summary-grid">
+      <article class="summary-card"><p>{{ t('Завершено замовлень') }}</p><strong>{{ data.completedCount }}</strong><span>{{ t('за фактом видачі') }}</span></article>
+      <article class="summary-card"><p>{{ t('Виручка') }}</p><strong>{{ money(data.revenueExact) }}</strong><span>{{ t('оплата і видача підтверджені') }}</span></article>
+      <article class="summary-card"><p>{{ t('Загальні витрати') }}</p><strong>{{ money(data.expensesExact) }}</strong><span>{{ t('за обраний місяць') }}</span></article>
+      <article class="summary-card summary-card--result"><p>{{ t('Фінансовий результат') }}</p><strong>{{ money(data.resultExact) }}</strong><span>{{ t('виручка мінус витрати') }}</span></article>
     </section>
   }
     <section class="workspace-panel" aria-labelledby="completed-title">
-      <div class="panel-heading completed-heading"><div><p class="panel-eyebrow">ОПЛАЧЕНО ТА ВИДАНО</p><h2 id="completed-title">Завершені замовлення · {{ orderPeriod() }}</h2></div>
+      <div class="panel-heading completed-heading"><div><p class="panel-eyebrow">{{ t('ОПЛАЧЕНО ТА ВИДАНО') }}</p><h2 id="completed-title">{{ t('Завершені замовлення · {0}', orderPeriod()) }}</h2></div>
         <button class="button button--secondary filter-toggle" type="button" aria-controls="order-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">
           <svg class="filter-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
-          Фільтри <span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>@if (hasFilters()) { <span class="filter-indicator" aria-hidden="true"></span> }
+          {{ t('Фільтри') }} <span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>@if (hasFilters()) { <span class="filter-indicator" aria-hidden="true"></span> }
         </button>
       </div>
-      @if (hasFilters()) { <p class="filter-status" role="status">Фільтри застосовано</p> }
+      @if (hasFilters()) { <p class="filter-status" role="status">{{ t('Фільтри застосовано') }}</p> }
       <form class="filters" [formGroup]="filterForm" (ngSubmit)="applyFilters()">
         <div class="filter-fields" id="order-filters" [hidden]="!filtersExpanded()">
-        <p class="range-hint" id="order-range-hint">Вкажіть обидві дати включно. Якщо обидві порожні, показано обраний місяць.</p>
-        <div class="field"><label class="field__label" for="order-from">З дати</label><input id="order-from" class="field__input" type="date" min="0002-01-01" max="9998-12-31" formControlName="fromDate" aria-describedby="order-range-hint" [attr.aria-invalid]="!!rangeError()" /></div>
-        <div class="field"><label class="field__label" for="order-to">До дати</label><input id="order-to" class="field__input" type="date" min="0002-01-01" max="9998-12-31" formControlName="toDate" aria-describedby="order-range-hint" [attr.aria-invalid]="!!rangeError()" /></div>
-        <div class="field"><label class="field__label" for="order-min">Сума від, ₴</label><input id="order-min" class="field__input" inputmode="decimal" formControlName="minAmount" /></div>
-        <div class="field"><label class="field__label" for="order-max">Сума до, ₴</label><input id="order-max" class="field__input" inputmode="decimal" formControlName="maxAmount" /></div>
-        <div class="field"><label class="field__label" for="order-sort">Сортувати за</label><select id="order-sort" class="field__input" formControlName="sort"><option value="date">Датою завершення</option><option value="amount">Сумою</option></select></div>
-        <div class="field"><label class="field__label" for="order-direction">Порядок</label><select id="order-direction" class="field__input" formControlName="direction"><option value="desc">За спаданням</option><option value="asc">За зростанням</option></select></div>
-        <div class="filter-actions"><button class="button button--secondary" type="submit" [disabled]="saving()">Застосувати фільтри</button><button class="button button--secondary" type="button" [disabled]="saving()" (click)="resetFilters()">Скинути фільтри</button></div>
+        <p class="range-hint" id="order-range-hint">{{ t('Вкажіть обидві дати включно. Якщо обидві порожні, показано обраний місяць.') }}</p>
+        <div class="field"><label class="field__label" for="order-from">{{ t('З дати') }}</label><input id="order-from" class="field__input" type="date" min="0002-01-01" max="9998-12-31" formControlName="fromDate" aria-describedby="order-range-hint" [attr.aria-invalid]="!!rangeError()" /></div>
+        <div class="field"><label class="field__label" for="order-to">{{ t('До дати') }}</label><input id="order-to" class="field__input" type="date" min="0002-01-01" max="9998-12-31" formControlName="toDate" aria-describedby="order-range-hint" [attr.aria-invalid]="!!rangeError()" /></div>
+        <div class="field"><label class="field__label" for="order-min">{{ t('Сума від, ₴') }}</label><input id="order-min" class="field__input" inputmode="decimal" formControlName="minAmount" /></div>
+        <div class="field"><label class="field__label" for="order-max">{{ t('Сума до, ₴') }}</label><input id="order-max" class="field__input" inputmode="decimal" formControlName="maxAmount" /></div>
+        <div class="field"><label class="field__label" for="order-sort">{{ t('Сортувати за') }}</label><select id="order-sort" class="field__input" formControlName="sort"><option value="date">{{ t('Датою завершення') }}</option><option value="amount">{{ t('Сумою') }}</option></select></div>
+        <div class="field"><label class="field__label" for="order-direction">{{ t('Порядок') }}</label><select id="order-direction" class="field__input" formControlName="direction"><option value="desc">{{ t('За спаданням') }}</option><option value="asc">{{ t('За зростанням') }}</option></select></div>
+        <div class="filter-actions"><button class="button button--secondary" type="submit" [disabled]="saving()">{{ t('Застосувати фільтри') }}</button><button class="button button--secondary" type="button" [disabled]="saving()" (click)="resetFilters()">{{ t('Скинути фільтри') }}</button></div>
         </div>
       </form>
-      @if (filterForm.touched && filterForm.invalid) { <p class="field__error" role="alert">Вкажіть коректні невід’ємні суми.</p> }
+      @if (filterForm.touched && filterForm.invalid) { <p class="field__error" role="alert">{{ t('Вкажіть коректні невід’ємні суми.') }}</p> }
       @if (rangeError()) { <p class="field__error" role="alert">{{ rangeError() }}</p> }
-      <p class="report-note">Дати завершення — за київським часом. Показники та витрати стосуються обраного місяця.</p>
+      <p class="report-note">{{ t('Дати завершення — за київським часом. Показники та витрати стосуються обраного місяця.') }}</p>
       @if (report(); as data) {
-      @if (!data.orders.length) { <p class="empty">Завершених замовлень за цими умовами немає.</p> }
-      @else { <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця завершених замовлень"><table><thead><tr><th scope="col">Замовлення</th><th scope="col">Завершено</th><th scope="col">Сума</th></tr></thead><tbody>
-        @for (order of data.orders; track order.id) { <tr><td data-label="Замовлення"><a [routerLink]="['/admin/appointments', order.id]">{{ order.make }} {{ order.model }}</a></td><td data-label="Завершено">{{ date(order.completedAtUtc) }}</td><td data-label="Сума">{{ money(order.amountExact) }}</td></tr> }
+      @if (!data.orders.length) { <p class="empty">{{ t('Завершених замовлень за цими умовами немає.') }}</p> }
+      @else { <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="t('Таблиця завершених замовлень')"><table><thead><tr><th scope="col">{{ t('Замовлення') }}</th><th scope="col">{{ t('Завершено') }}</th><th scope="col">{{ t('Сума') }}</th></tr></thead><tbody>
+        @for (order of data.orders; track order.id) { <tr><td [attr.data-label]="t('Замовлення')"><a [routerLink]="['/admin/appointments', order.id]">{{ order.make }} {{ order.model }}</a></td><td [attr.data-label]="t('Завершено')">{{ date(order.completedAtUtc) }}</td><td [attr.data-label]="t('Сума')">{{ money(order.amountExact) }}</td></tr> }
       </tbody></table></div> }
-      <div class="pagination" aria-label="Сторінки замовлень"><span>Знайдено: {{ data.filteredCount }}</span><button class="button button--secondary" type="button" (click)="changeOrderPage(-1)" [disabled]="data.page <= 1 || saving()">Попередня</button><span>Сторінка {{ data.page }}</span><button class="button button--secondary" type="button" (click)="changeOrderPage(1)" [disabled]="data.page * data.pageSize >= data.filteredCount || saving()">Наступна</button></div>
+      <div class="pagination" [attr.aria-label]="t('Сторінки замовлень')"><span>{{ t('Знайдено: {0}', data.filteredCount) }}</span><button class="button button--secondary" type="button" (click)="changeOrderPage(-1)" [disabled]="data.page <= 1 || saving()">{{ t('Попередня') }}</button><span>{{ t('Сторінка {0}', data.page) }}</span><button class="button button--secondary" type="button" (click)="changeOrderPage(1)" [disabled]="data.page * data.pageSize >= data.filteredCount || saving()">{{ t('Наступна') }}</button></div>
       }
     </section>
   <section class="workspace-panel" aria-labelledby="expense-form-title">
-    <div class="panel-heading expense-heading"><div><p class="panel-eyebrow">ЗАГАЛЬНІ ВИТРАТИ</p><h2 id="expense-form-title">{{ editing() ? 'Виправити витрату' : 'Додати витрату' }}</h2></div></div>
-    @if (editing(); as expense) { <p class="report-note expense-note">Ця витрата залишиться за {{ months[expense.recordedMonth - 1].toLowerCase() }} {{ expense.recordedYear }} року.</p> }
-    @else { <p class="report-note expense-note">Нову витрату сервер запише в поточний місяць за київським часом, незалежно від місяця перегляду.</p> }
+    <div class="panel-heading expense-heading"><div><p class="panel-eyebrow">{{ t('ЗАГАЛЬНІ ВИТРАТИ') }}</p><h2 id="expense-form-title">{{ editing() ? t('Виправити витрату') : t('Додати витрату') }}</h2></div></div>
+    @if (editing(); as expense) { <p class="report-note expense-note">{{ t('Ця витрата залишиться за {0} {1} року.', months[expense.recordedMonth - 1].toLowerCase(), expense.recordedYear) }}</p> }
+    @else { <p class="report-note expense-note">{{ t('Нову витрату сервер запише в поточний місяць за київським часом, незалежно від місяця перегляду.') }}</p> }
     @if (actionError()) { <div class="auth-alert" role="alert">{{ actionError() }}</div> }
     @if (notice()) { <p class="success" role="status">{{ notice() }}</p> }
     <form class="expense-form" [formGroup]="expenseForm" (ngSubmit)="save()" novalidate>
-      <div class="field"><label class="field__label" for="expense-amount">Сума, ₴</label><input id="expense-amount" class="field__input" type="text" inputmode="decimal" formControlName="amount" [attr.aria-invalid]="expenseForm.controls.amount.touched && expenseForm.controls.amount.invalid" aria-describedby="expense-amount-help" /><p id="expense-amount-help" class="field__hint">Введіть додатну суму, наприклад 125,50.</p></div>
-      <div class="field"><label class="field__label" for="expense-description">Опис (необов’язково)</label><input id="expense-description" class="field__input" maxlength="500" formControlName="description" [attr.aria-invalid]="expenseForm.controls.description.touched && expenseForm.controls.description.invalid" /></div>
-      @if (expenseForm.touched && expenseForm.invalid) { <p class="field__error" role="alert">Перевірте додатну суму та опис до 500 символів.</p> }
-      <div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving() || expensesLoading() || !!expensesError() || conflict()">{{ saving() ? 'Зберігаємо…' : editing() ? 'Зберегти виправлення' : 'Додати витрату' }}</button>@if (editing()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="cancelEdit()">Скасувати</button> }</div>
+      <div class="field"><label class="field__label" for="expense-amount">{{ t('Сума, ₴') }}</label><input id="expense-amount" class="field__input" type="text" inputmode="decimal" formControlName="amount" [attr.aria-invalid]="expenseForm.controls.amount.touched && expenseForm.controls.amount.invalid" aria-describedby="expense-amount-help" /><p id="expense-amount-help" class="field__hint">{{ t('Введіть додатну суму, наприклад 125,50.') }}</p></div>
+      <div class="field"><label class="field__label" for="expense-description">{{ t('Опис (необов’язково)') }}</label><input id="expense-description" class="field__input" maxlength="500" formControlName="description" [attr.aria-invalid]="expenseForm.controls.description.touched && expenseForm.controls.description.invalid" /></div>
+      @if (expenseForm.touched && expenseForm.invalid) { <p class="field__error" role="alert">{{ t('Перевірте додатну суму та опис до 500 символів.') }}</p> }
+      <div class="form-actions"><button class="button button--primary" type="submit" [disabled]="saving() || expensesLoading() || !!expensesError() || conflict()">{{ saving() ? t('Зберігаємо…') : editing() ? t('Зберегти виправлення') : t('Додати витрату') }}</button>@if (editing()) { <button class="button button--secondary" type="button" [disabled]="saving()" (click)="cancelEdit()">{{ t('Скасувати') }}</button> }</div>
     </form>
   </section>
-  @if (expensesLoading()) { <p class="report-state" role="status">Завантажуємо витрати…</p> }
-  @if (expensesError()) { <div class="auth-alert report-state" role="alert">{{ expensesError() }} <button class="text-button" type="button" (click)="load()">Спробувати ще раз</button></div> }
+  @if (expensesLoading()) { <p class="report-state" role="status">{{ t('Завантажуємо витрати…') }}</p> }
+  @if (expensesError()) { <div class="auth-alert report-state" role="alert">{{ expensesError() }} <button class="text-button" type="button" (click)="load()">{{ t('Спробувати ще раз') }}</button></div> }
   @if (expenses(); as expenseData) {
     <section class="workspace-panel" aria-labelledby="expenses-title">
-      <div class="panel-heading"><div><p class="panel-eyebrow">ОБРАНИЙ МІСЯЦЬ</p><h2 id="expenses-title">Список витрат · {{ monthLabel() }}</h2></div></div>
+      <div class="panel-heading"><div><p class="panel-eyebrow">{{ t('ОБРАНИЙ МІСЯЦЬ') }}</p><h2 id="expenses-title">{{ t('Список витрат · {0}', monthLabel()) }}</h2></div></div>
       <form class="sort-form" [formGroup]="expenseSortForm" (ngSubmit)="applyExpenseSort()">
-        <div class="field"><label class="field__label" for="expense-sort">Сортувати витрати за</label><select id="expense-sort" class="field__input" formControlName="sort"><option value="date">Датою</option><option value="amount">Сумою</option></select></div>
-        <div class="field"><label class="field__label" for="expense-direction">Порядок витрат</label><select id="expense-direction" class="field__input" formControlName="direction"><option value="desc">За спаданням</option><option value="asc">За зростанням</option></select></div>
-        <button class="button button--secondary" type="submit" [disabled]="saving()">Сортувати</button>
+        <div class="field"><label class="field__label" for="expense-sort">{{ t('Сортувати витрати за') }}</label><select id="expense-sort" class="field__input" formControlName="sort"><option value="date">{{ t('Датою') }}</option><option value="amount">{{ t('Сумою') }}</option></select></div>
+        <div class="field"><label class="field__label" for="expense-direction">{{ t('Порядок витрат') }}</label><select id="expense-direction" class="field__input" formControlName="direction"><option value="desc">{{ t('За спаданням') }}</option><option value="asc">{{ t('За зростанням') }}</option></select></div>
+        <button class="button button--secondary" type="submit" [disabled]="saving()">{{ t('Сортувати') }}</button>
       </form>
-      @if (!expenseData.items.length) { <p class="empty">За цей місяць витрат немає.</p> }
-      @else { <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця витрат"><table><thead><tr><th scope="col">Дата запису</th><th scope="col">Опис</th><th scope="col">Сума</th><th scope="col">Дія</th></tr></thead><tbody>
-        @for (expense of expenseData.items; track expense.id) { <tr><td data-label="Дата запису">{{ date(expense.recordedAtUtc) }}</td><td data-label="Опис">{{ expense.description || '—' }}</td><td data-label="Сума">{{ money(expense.amountExact) }}</td><td data-label="Дія"><button class="text-button" type="button" [disabled]="saving()" [attr.aria-label]="'Виправити витрату від ' + date(expense.recordedAtUtc) + ', ' + money(expense.amountExact)" (click)="edit(expense)">Виправити</button></td></tr> }
+      @if (!expenseData.items.length) { <p class="empty">{{ t('За цей місяць витрат немає.') }}</p> }
+      @else { <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="t('Таблиця витрат')"><table><thead><tr><th scope="col">{{ t('Дата запису') }}</th><th scope="col">{{ t('Опис') }}</th><th scope="col">{{ t('Сума') }}</th><th scope="col">{{ t('Дія') }}</th></tr></thead><tbody>
+        @for (expense of expenseData.items; track expense.id) { <tr><td [attr.data-label]="t('Дата запису')">{{ date(expense.recordedAtUtc) }}</td><td [attr.data-label]="t('Опис')">{{ expense.description || '—' }}</td><td [attr.data-label]="t('Сума')">{{ money(expense.amountExact) }}</td><td [attr.data-label]="t('Дія')"><button class="text-button" type="button" [disabled]="saving()" [attr.aria-label]="t('Виправити витрату від ') + date(expense.recordedAtUtc) + ', ' + money(expense.amountExact)" (click)="edit(expense)">{{ t('Виправити') }}</button></td></tr> }
       </tbody></table></div> }
-      <div class="pagination" aria-label="Сторінки витрат"><span>Записів: {{ expenseData.total }}</span><button class="button button--secondary" type="button" (click)="changeExpensePage(-1)" [disabled]="expenseData.page <= 1 || saving()">Попередня</button><span>Сторінка {{ expenseData.page }}</span><button class="button button--secondary" type="button" (click)="changeExpensePage(1)" [disabled]="expenseData.page * expenseData.pageSize >= expenseData.total || saving()">Наступна</button></div>
+      <div class="pagination" [attr.aria-label]="t('Сторінки витрат')"><span>{{ t('Записів: {0}', expenseData.total) }}</span><button class="button button--secondary" type="button" (click)="changeExpensePage(-1)" [disabled]="expenseData.page <= 1 || saving()">{{ t('Попередня') }}</button><span>{{ t('Сторінка {0}', expenseData.page) }}</span><button class="button button--secondary" type="button" (click)="changeExpensePage(1)" [disabled]="expenseData.page * expenseData.pageSize >= expenseData.total || saving()">{{ t('Наступна') }}</button></div>
     </section>
   }
 </section>

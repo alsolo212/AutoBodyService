@@ -46,6 +46,23 @@ describe('NotificationRealtime', () => {
     http.expectOne('/api/notifications').flush([item('older', '2030-01-01T00:00:00Z'), item('newer', '2030-01-02T00:00:00Z')]);
     expect(service.history()).toHaveLength(2);
   });
+  it('switches already loaded bilingual notifications and keeps legacy text', async () => {
+    await signIn();
+    const legacy = item('старе', '2030-01-01T00:00:00Z');
+    const newer = { ...item('нове', '2030-01-02T00:00:00Z'), titleRu: 'новое', messageRu: 'Сообщение' };
+    mock.connections[0].handlers['NotificationsChanged']();
+    http.expectOne('/api/notifications').flush([newer, legacy]);
+    expect(service.history().map(entry => entry.title)).toEqual(['нове', 'старе']);
+    try {
+      auth.applySavedLanguage('ru', auth.sessionVersion());
+      expect(service.history().map(entry => entry.title)).toEqual(['новое', 'старе']);
+      expect(service.history().map(entry => entry.message)).toEqual(['Сообщение', 'Текст']);
+      expect(service.unreadCount()).toBe(2);
+      http.expectNone('/api/notifications');
+    } finally {
+      auth.applySavedLanguage('uk', auth.sessionVersion());
+    }
+  });
   it('loads a bounded inbox page while keeping recent notifications and the global unread count', async () => {
     await signIn(); service.openInbox();
     http.expectOne('/api/notifications').flush([item('latest', '2030-01-03T00:00:00Z')], { headers: { 'X-Total-Count': '32', 'X-Unread-Count': '22' } });

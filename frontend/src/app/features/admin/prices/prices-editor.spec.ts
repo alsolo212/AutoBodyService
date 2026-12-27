@@ -25,7 +25,7 @@ describe('PricesEditor', () => {
     editor.save(); expect(editor.form.invalid).toBe(true); http.expectNone('/api/auth/antiforgery');
     expect(fixture.nativeElement.textContent).toContain('Нова послуга одразу буде опублікована');
     expect(fixture.nativeElement.querySelector('[formControlName="isPublished"]')).toBeNull();
-    editor.form.setValue({ name: ' Послуга ', description: ' Опис ', price: '12345678901234567890,12345678', sortOrder: 5, isFrom: true, isPublished: false });
+    editor.form.setValue({ name: ' Послуга ', description: ' Опис ', nameRu: '', descriptionRu: '', price: '12345678901234567890,12345678', sortOrder: 5, isFrom: true, isPublished: false });
     editor.save(); http.expectOne('/api/auth/antiforgery').flush(null);
     const req = http.expectOne('/api/admin/prices');
     expect(req.request.method).toBe('POST'); expect(req.request.body).toContain('"price":12345678901234567890.12345678');

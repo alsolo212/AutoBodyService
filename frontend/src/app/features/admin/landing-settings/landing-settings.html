@@ -1,20 +1,28 @@
-<section class="landing-settings workspace-panel--tab-first" aria-label="Налаштування головної сторінки">
+<section class="landing-settings workspace-panel--tab-first" [attr.aria-label]="t('Налаштування головної сторінки')">
   @if (pending() === 'all') {
-    <p class="settings-state" role="status">Завантажуємо налаштування головної сторінки…</p>
+    <p class="settings-state" role="status">{{ t('Завантажуємо налаштування головної сторінки…') }}</p>
   } @else if (initialError()) {
     <div class="settings-state">
       <p class="auth-alert" role="alert">{{ initialError() }}</p>
-      <button type="button" class="button button--secondary" (click)="load()">Спробувати ще раз</button>
+      <button type="button" class="button button--secondary" (click)="load()">{{ t('Спробувати ще раз') }}</button>
     </div>
   } @else if (saved(); as published) {
-    <p class="settings-intro">Зберігайте кожен розділ окремо. Чернетки видно лише в попередньому перегляді.</p>
+    <p class="settings-intro">{{ t('Зберігайте кожен розділ окремо. Чернетки видно лише в попередньому перегляді.') }}</p>
+    <fieldset class="landing-language">
+      <legend>{{ t('Мова текстів') }}</legend>
+      <label><input type="radio" name="landing-language" value="uk" [checked]="!editingRussian()" (change)="contentLanguage.set('uk')" /><span lang="uk">Українська</span></label>
+      <label><input type="radio" name="landing-language" value="ru" [checked]="editingRussian()" (change)="contentLanguage.set('ru')" /><span lang="ru">Русский</span></label>
+    </fieldset>
+    @if (editingRussian()) {
+      <p class="settings-intro">{{ t('Порожні поля показуватимуть український текст.') }}</p>
+    }
     <div class="settings-list">
       @for (section of sections; track section.key) {
         @let message = feedback()[section.key];
         <details #details class="settings-item" (toggle)="refreshPreview(section.key, details)">
           <summary>
             <h2>{{ section.label }}</h2>
-            @if (hasChanges(section.key)) { <span class="draft-status">Незбережені зміни</span> }
+            @if (hasChanges(section.key)) { <span class="draft-status">{{ t('Незбережені зміни') }}</span> }
             <span class="notification-chevron" aria-hidden="true"></span>
           </summary>
           <form [formGroup]="form.controls[section.key]" (ngSubmit)="save(section.key)" novalidate
@@ -26,134 +34,133 @@
                   @case ('brand') {
                     <div class="fields">
                       <fieldset class="word-fields">
-                        <legend class="field__label">Слова назви сервісу</legend>
+                        <legend class="field__label">{{ t('Слова назви сервісу') }}</legend>
                         <p class="hint" id="landing-brand-word-hint">
-                          Додавайте слова окремо. У назві вони відображаються разом, зі збереженням регістру.
-                          До {{ maxBrandNameLength }} символів у всій назві.
+                          {{ t('Додавайте слова окремо. У назві вони відображаються разом, зі збереженням регістру. До {0} символів у всій назві.', maxBrandNameLength) }}
                         </p>
-                        @for (word of words.controls; track word; let index = $index) {
+                        @for (word of words().controls; track word; let index = $index) {
                           <div class="word-field">
-                            <label class="visually-hidden" [for]="'landing-brand-word-' + index">Слово {{ index + 1 }}</label>
+                            <label class="visually-hidden" [for]="'landing-brand-word-' + index">{{ t('Слово {0}', index + 1) }}</label>
                             <input class="field__input" [id]="'landing-brand-word-' + index" [formControl]="word"
                               [maxlength]="limits.word" required aria-describedby="landing-brand-word-hint"
                               [attr.aria-invalid]="word.touched && word.invalid" />
                             <button class="button button--secondary" type="button"
-                              [attr.aria-label]="'Видалити слово ' + (index + 1)" (click)="removeWord(index)"
-                              [disabled]="words.length === 1">Видалити</button>
+                              [attr.aria-label]="t('Видалити слово ') + (index + 1)" (click)="removeWord(index)"
+                              [disabled]="!editingRussian() && words().length === 1">{{ t('Видалити') }}</button>
                             @if (word.touched && word.invalid) {
-                              <p class="field__error">Введіть одне слово без пробілів, до {{ limits.word }} символів.</p>
+                              <p class="field__error">{{ t('Введіть одне слово без пробілів, до {0} символів.', limits.word) }}</p>
                             }
                           </div>
                         }
-                        @if (words.hasError('combinedLength')) {
-                          <p class="field__error">Назва має містити до {{ maxBrandNameLength }} символів.</p>
+                        @if (words().hasError('combinedLength')) {
+                          <p class="field__error">{{ t('Назва має містити до {0} символів.', maxBrandNameLength) }}</p>
                         }
                         <button class="button button--secondary" type="button" (click)="addWord()"
-                          [disabled]="words.length >= maxNameWords">Додати слово</button>
+                          [disabled]="words().length >= maxNameWords">{{ t('Додати слово') }}</button>
                       </fieldset>
                       <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                        control: form.controls.brand.controls.tagline, id: 'landing-tagline', label: 'Підпис (необов’язково)', max: limits.tagline
+                        control: brandText().tagline, id: 'landing-tagline', label: t('Підпис (необов’язково)'), max: limits.tagline
                       }" />
                       <div class="field">
-                        <label class="field__label" for="landing-brand-style">Колір назви</label>
+                        <label class="field__label" for="landing-brand-style">{{ t('Колір назви') }}</label>
                         <select class="field__input" id="landing-brand-style" [formControl]="form.controls.brand.controls.style">
                           @for (option of brandStyles; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
                         </select>
                       </div>
                       <div class="field">
-                        <label class="field__label" for="landing-favicon">Значок вкладки браузера</label>
+                        <label class="field__label" for="landing-favicon">{{ t('Значок вкладки браузера') }}</label>
                         <select class="field__input" id="landing-favicon" [formControl]="form.controls.brand.controls.favicon">
                           @for (option of faviconStyles; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
                         </select>
                       </div>
                       @if (draft().brand.favicon === 'custom') {
                         <div class="field">
-                          <label class="field__label" for="landing-favicon-file">Завантажити власний значок</label>
+                          <label class="field__label" for="landing-favicon-file">{{ t('Завантажити власний значок') }}</label>
                           <input #faviconFile class="file-input" id="landing-favicon-file" type="file" accept="image/png,.png"
                             aria-describedby="landing-favicon-hint" (change)="chooseFile('brand', faviconFile)" />
-                          <p class="hint" id="landing-favicon-hint">PNG до 512 КіБ, розміри до 512 × 512 пікселів.</p>
+                          <p class="hint" id="landing-favicon-hint">{{ t('PNG до 512 КіБ, розміри до 512 × 512 пікселів.') }}</p>
                           @if (media().brand?.file; as file) {
-                            <p class="hint">Вибрано {{ file.name }}</p>
-                            <button type="button" class="text-button" (click)="clearFaviconFile()">Скасувати вибір файла</button>
+                            <p class="hint">{{ t('Вибрано {0}', file.name) }}</p>
+                            <button type="button" class="text-button" (click)="clearFaviconFile()">{{ t('Скасувати вибір файла') }}</button>
                           }
                         </div>
                       }
                     </div>
                     <div class="preview">
-                      <h3>Попередній перегляд</h3>
+                      <h3>{{ t('Попередній перегляд') }}</h3>
                       <div class="brand-preview">
                         <app-brand-name [brand]="previewBrand()" />
                       </div>
                       <div class="browser-preview">
                         @let icon = previewFavicon();
                         @if (icon && icon !== failedFavicon()) { <img [src]="icon" width="18" height="18" alt="" (error)="failedFavicon.set(icon)" /> }
-                        <span>{{ draft().brand.nameWords.join('') }}</span>
+                        <span>{{ previewBrand().nameWords.join('') }}</span>
                       </div>
                     </div>
                   }
                   @case ('hero') {
-                    @let content = draft().hero;
-                    @let controls = form.controls.hero.controls;
+                    @let content = previewHero();
+                    @let controls = heroText();
                     <div class="fields">
                       <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                        control: controls.eyebrow, id: 'landing-hero-eyebrow', label: 'Надпис над заголовком', max: limits.eyebrow, required: true
+                        control: controls.eyebrow, id: 'landing-hero-eyebrow', label: t('Надпис над заголовком'), max: limits.eyebrow, required: !editingRussian()
                       }" />
                       <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                        control: controls.title, id: 'landing-hero-title', label: 'Заголовок', max: limits.title, required: true
+                        control: controls.title, id: 'landing-hero-title', label: t('Заголовок'), max: limits.title, required: !editingRussian()
                       }" />
                       <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                        control: controls.highlight, id: 'landing-hero-highlight', label: 'Виділений текст заголовка (необов’язково)', max: limits.highlight
+                        control: controls.highlight, id: 'landing-hero-highlight', label: t('Виділений текст заголовка (необов’язково)'), max: limits.highlight
                       }" />
                       <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                        control: controls.description, id: 'landing-hero-description', label: 'Опис', max: limits.description, rows: 5, required: true
+                        control: controls.description, id: 'landing-hero-description', label: t('Опис'), max: limits.description, rows: 5, required: !editingRussian()
                       }" />
                     </div>
                     <div class="preview">
-                      <h3>Попередній перегляд</h3>
+                      <h3>{{ t('Попередній перегляд') }}</h3>
                       <div class="block-preview">
                         <p class="eyebrow"><span class="eyebrow__line"></span>{{ content.eyebrow }}</p>
                         <p class="preview-title">{{ content.title }} <em>{{ content.highlight }}</em></p>
                         <p class="preview-description">{{ content.description }}</p>
-                        <div class="preview-actions"><span>Записатися на огляд ↗</span><span>Як це працює ↓</span></div>
+                        <div class="preview-actions"><span>{{ t('Записатися на огляд ↗') }}</span><span>{{ t('Як це працює ↓') }}</span></div>
                       </div>
-                      <ng-container [ngTemplateOutlet]="photoEditor" [ngTemplateOutletContext]="{ section: 'hero', controls: controls.photo.controls }" />
+                      <ng-container [ngTemplateOutlet]="photoEditor" [ngTemplateOutletContext]="{ section: 'hero', controls: form.controls.hero.controls.photo.controls }" />
                     </div>
                   }
                   @case ('about') {
-                    @let content = draft().about;
-                    @let controls = form.controls.about.controls;
+                    @let content = previewAbout();
+                    @let controls = aboutText();
                     <div class="fields">
                       <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                        control: controls.eyebrow, id: 'landing-about-eyebrow', label: 'Надпис над заголовком', max: limits.eyebrow, required: true
+                        control: controls.eyebrow, id: 'landing-about-eyebrow', label: t('Надпис над заголовком'), max: limits.eyebrow, required: !editingRussian()
                       }" />
                       <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                        control: controls.title, id: 'landing-about-title', label: 'Заголовок', max: limits.title, required: true
+                        control: controls.title, id: 'landing-about-title', label: t('Заголовок'), max: limits.title, required: !editingRussian()
                       }" />
                       <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                        control: controls.description, id: 'landing-about-description', label: 'Опис', max: limits.description, rows: 5, required: true
+                        control: controls.description, id: 'landing-about-description', label: t('Опис'), max: limits.description, rows: 5, required: !editingRussian()
                       }" />
-                      @for (advantage of advantages.controls; track advantage; let index = $index) {
+                      @for (advantage of advantages().controls; track $index; let index = $index) {
                         <fieldset class="advantage">
-                          <legend class="field__label">Перевага {{ index + 1 }}</legend>
+                          <legend class="field__label">{{ t('Перевага {0}', index + 1) }}</legend>
                           <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                            control: advantage.controls.title, id: 'landing-advantage-title-' + index, label: 'Заголовок переваги',
-                            max: limits.advantageTitle, required: true
+                            control: advantage.controls.title, id: 'landing-advantage-title-' + index, label: t('Заголовок переваги'),
+                            max: limits.advantageTitle, required: !editingRussian()
                           }" />
                           <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                            control: advantage.controls.description, id: 'landing-advantage-description-' + index, label: 'Опис переваги',
-                            max: limits.advantageDescription, rows: 2, required: true
+                            control: advantage.controls.description, id: 'landing-advantage-description-' + index, label: t('Опис переваги'),
+                            max: limits.advantageDescription, rows: 2, required: !editingRussian()
                           }" />
                         </fieldset>
                       }
                     </div>
                     <div class="preview">
-                      <h3>Попередній перегляд</h3>
+                      <h3>{{ t('Попередній перегляд') }}</h3>
                       <div class="block-preview">
                         <p class="eyebrow"><span class="eyebrow__line"></span>{{ content.eyebrow }}</p>
                         <p class="preview-title">{{ content.title }}</p>
                         <p class="preview-description">{{ content.description }}</p>
                       </div>
-                      <ng-container [ngTemplateOutlet]="photoEditor" [ngTemplateOutletContext]="{ section: 'about', controls: controls.photo.controls }" />
+                      <ng-container [ngTemplateOutlet]="photoEditor" [ngTemplateOutletContext]="{ section: 'about', controls: form.controls.about.controls.photo.controls }" />
                       <ul class="preview-advantages">
                         @for (advantage of content.advantages; track $index) {
                           <li><strong>{{ advantage.title }}</strong><p class="preview-description">{{ advantage.description }}</p></li>
@@ -163,26 +170,26 @@
                   }
                   @case ('contacts') {
                     <div class="block-preview">
-                      <p class="eyebrow"><span class="eyebrow__line"></span>ЗВ’ЯЗОК З НАМИ</p>
-                      <p class="preview-title">Контакти</p>
-                      <p>Завітайте на огляд або зателефонуйте, якщо маєте запитання.</p>
+                      <p class="eyebrow"><span class="eyebrow__line"></span>{{ t('ЗВ’ЯЗОК З НАМИ') }}</p>
+                      <p class="preview-title">{{ t('Контакти') }}</p>
+                      <p>{{ t('Завітайте на огляд або зателефонуйте, якщо маєте запитання.') }}</p>
                       @if (contactInfo.contacts(); as contacts) {
                         <dl class="contact-preview">
-                          <div><dt>Телефон</dt><dd>{{ contacts.phone ? formatPhone(contacts.phone) : 'Телефон ще не налаштовано' }}</dd></div>
-                          @if (contacts.address) { <div><dt>Адреса</dt><dd>{{ contacts.address }}</dd></div> }
+                          <div><dt>{{ t('Телефон') }}</dt><dd>{{ contacts.phone ? formatPhone(contacts.phone) : t('Телефон ще не налаштовано') }}</dd></div>
+                          @if (contacts.address) { <div><dt>{{ t('Адреса') }}</dt><dd>{{ contacts.address }}</dd></div> }
                         </dl>
                       }
                       @if (weeklyHours().length) {
-                        <p class="hours-preview-title">Години роботи · київський час</p>
+                        <p class="hours-preview-title">{{ t('Години роботи · київський час') }}</p>
                         <dl class="hours-preview">
                           @for (day of weeklyHours(); track day.label; let last = $last) {
-                            <div><dt [attr.aria-label]="day.accessibleLabel">{{ day.label }}</dt><dd>{{ day.intervals.join(', ') || 'вихідний' }}</dd>@if (!last) { <span aria-hidden="true">·</span> }</div>
+                            <div><dt [attr.aria-label]="day.accessibleLabel">{{ day.label }}</dt><dd>{{ day.intervals.join(', ') || t('вихідний') }}</dd>@if (!last) { <span aria-hidden="true">·</span> }</div>
                           }
                         </dl>
                       }
                     </div>
                     <div class="preview">
-                      <h3>Попередній перегляд фото</h3>
+                      <h3>{{ t('Попередній перегляд фото') }}</h3>
                       <ng-container [ngTemplateOutlet]="photoEditor" [ngTemplateOutletContext]="{
                         section: 'contacts', controls: form.controls.contacts.controls.photo.controls
                       }" />
@@ -191,28 +198,28 @@
                   @case ('footer') {
                     <div class="fields">
                       <ng-container [ngTemplateOutlet]="textField" [ngTemplateOutletContext]="{
-                        control: form.controls.footer.controls.description, id: 'landing-footer-description',
-                        label: 'Коротка фраза про сервіс', max: limits.footer, rows: 4, required: true
+                        control: footerText().description, id: 'landing-footer-description',
+                        label: t('Коротка фраза про сервіс'), max: limits.footer, rows: 4, required: !editingRussian()
                       }" />
                     </div>
                     <div class="preview">
-                      <h3>Попередній перегляд</h3>
+                      <h3>{{ t('Попередній перегляд') }}</h3>
                       <div class="footer-preview">
                         <div class="footer-preview-content">
                           <div>
-                            <app-brand-name [brand]="published.brand" [showTagline]="false" />
-                            <p class="preview-description">{{ draft().footer.description }}</p>
+                            <app-brand-name [brand]="previewPublishedBrand(published.brand)" [showTagline]="false" />
+                            <p class="preview-description">{{ previewFooter() }}</p>
                           </div>
-                          <div class="footer-preview-nav"><span>Про нас</span><span>Як це працює</span><span>Ціни</span></div>
+                          <div class="footer-preview-nav"><span>{{ t('Про нас') }}</span><span>{{ t('Як це працює') }}</span><span>{{ t('Ціни') }}</span></div>
                           <div class="footer-preview-contacts">
-                            <strong>Контакти</strong>
+                            <strong>{{ t('Контакти') }}</strong>
                             @if (contactInfo.contacts(); as contacts) {
                               @if (contacts.phone) { <p>{{ contacts.phone }}</p> }
                               @if (contacts.address) { <p>{{ contacts.address }}</p> }
                             }
                           </div>
                         </div>
-                        <div class="footer-preview-end"><span>© {{ currentYear }} {{ published.brand.nameWords.join('') }}</span><span>На початок ↑</span></div>
+                        <div class="footer-preview-end"><span>© {{ currentYear }} {{ previewPublishedBrand(published.brand).nameWords.join('') }}</span><span>{{ t('На початок ↑') }}</span></div>
                       </div>
                     </div>
                   }
@@ -222,14 +229,14 @@
               @else if (message) { <p class="auth-alert" role="alert">{{ message.text }}</p> }
               <div class="editor-actions">
                 @if (message?.kind === 'conflict') {
-                  <button class="button button--primary" type="button" (click)="load(section.key)" [disabled]="saving()">Оновити розділ</button>
+                  <button class="button button--primary" type="button" (click)="load(section.key)" [disabled]="saving()">{{ t('Оновити розділ') }}</button>
                 } @else {
                   <button class="button button--primary" type="submit" [disabled]="saving() || !hasChanges(section.key)">
-                    {{ pending() === section.key ? 'Зберігаємо…' : 'Зберегти' }}
+                    {{ pending() === section.key ? t('Зберігаємо…') : t('Зберегти') }}
                   </button>
                 }
                 @if (hasChanges(section.key)) {
-                  <button class="button button--secondary" type="button" (click)="discard(section.key)">Скасувати зміни</button>
+                  <button class="button button--secondary" type="button" (click)="discard(section.key)">{{ t('Скасувати зміни') }}</button>
                 }
               </div>
             </fieldset>
@@ -256,8 +263,8 @@
     }
     @if (invalid) {
       <p class="field__error" [id]="id + '-error'">
-        {{ control.hasError('required') ? 'Заповніть це поле.' : control.hasError('maxlength')
-          ? 'Скоротіть текст до ' + max + ' символів.' : 'Видаліть недопустимі символи.' }}
+        {{ control.hasError('required') ? t('Заповніть це поле.') : control.hasError('maxlength')
+          ? t('Скоротіть текст до ') + max + t(' символів.') : t('Видаліть недопустимі символи.') }}
       </p>
     }
   </div>
@@ -267,36 +274,36 @@
   @let photo = photoPreview(section);
   <div class="photo-editor">
     <app-landing-photo [variant]="section" [url]="photo.url" [positionX]="photo.positionX" [positionY]="photo.positionY"
-      [alt]="'Попередній перегляд фото'" />
+      [alt]="t('Попередній перегляд фото')" />
     <div class="field">
-      <label class="field__label" [for]="'landing-' + section + '-photo'">{{ photo.url ? 'Замінити фото' : 'Завантажити фото' }}</label>
+      <label class="field__label" [for]="'landing-' + section + '-photo'">{{ photo.url ? t('Замінити фото') : t('Завантажити фото') }}</label>
       <input #photoFile class="file-input" [id]="'landing-' + section + '-photo'" type="file"
         accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" (change)="chooseFile(section, photoFile)"
         [attr.aria-describedby]="'landing-' + section + '-photo-hint'" />
       <p class="hint" [id]="'landing-' + section + '-photo-hint'">
-        JPEG, PNG або WebP до 5 МіБ, до 4096 пікселів з кожного боку і до 12 мегапікселів.
+        {{ t('JPEG, PNG або WebP до 5 МіБ, до 4096 пікселів з кожного боку і до 12 мегапікселів.') }}
       </p>
-      @if (photo.file; as file) { <p class="hint">Вибрано {{ file.name }}</p> }
+      @if (photo.file; as file) { <p class="hint">{{ t('Вибрано {0}', file.name) }}</p> }
     </div>
     @if (photo.url) {
       <fieldset class="position">
-        <legend class="field__label">Положення фото в рамці</legend>
+        <legend class="field__label">{{ t('Положення фото в рамці') }}</legend>
         <div>
-          <label [for]="'landing-' + section + '-x'">Горизонталь</label>
+          <label [for]="'landing-' + section + '-x'">{{ t('Горизонталь') }}</label>
           <output [attr.for]="'landing-' + section + '-x'">{{ photo.positionX }}%</output>
           <input type="range" min="0" max="100" [id]="'landing-' + section + '-x'" [formControl]="controls.positionX"
             [attr.aria-valuetext]="photo.positionX + '%'" />
         </div>
         <div>
-          <label [for]="'landing-' + section + '-y'">Вертикаль</label>
+          <label [for]="'landing-' + section + '-y'">{{ t('Вертикаль') }}</label>
           <output [attr.for]="'landing-' + section + '-y'">{{ photo.positionY }}%</output>
           <input type="range" min="0" max="100" [id]="'landing-' + section + '-y'" [formControl]="controls.positionY"
             [attr.aria-valuetext]="photo.positionY + '%'" />
         </div>
       </fieldset>
-      <button type="button" class="text-button" (click)="removePhoto(section)">Видалити фото</button>
+      <button type="button" class="text-button" (click)="removePhoto(section)">{{ t('Видалити фото') }}</button>
     } @else if (photo.removed) {
-      <p class="hint">Фото буде видалено після збереження.</p>
+      <p class="hint">{{ t('Фото буде видалено після збереження.') }}</p>
     }
   </div>
 </ng-template>

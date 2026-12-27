@@ -33,11 +33,12 @@ public sealed class AdminPricesController(IPriceCatalog prices) : ControllerBase
     [HttpPost]
     public async Task<ActionResult<AdminPriceItem>> Create(CreatePriceRequest request, CancellationToken cancellationToken)
     {
-        if (!PriceListItem.ValidName(request.Name) || !PriceListItem.ValidDescription(request.Description) || !ExactDecimal.TryNonnegative(request.Price, out var price)) return Invalid();
+        if (!PriceListItem.ValidName(request.Name) || !PriceListItem.ValidDescription(request.Description) || !PriceListItem.ValidOptionalName(request.NameRu) ||
+            !PriceListItem.ValidDescription(request.DescriptionRu) || !ExactDecimal.TryNonnegative(request.Price, out var price)) return Invalid();
         var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actorId is null) return Unauthorized();
         var item = await prices.CreateAsync(request.Name!, request.Description, price, request.IsFrom!.Value,
-            request.SortOrder!.Value, actorId, cancellationToken);
+            request.SortOrder!.Value, actorId, cancellationToken, request.NameRu, request.DescriptionRu);
         return CreatedAtAction(nameof(Get), new { id = item.Id }, item);
     }
 
@@ -46,16 +47,18 @@ public sealed class AdminPricesController(IPriceCatalog prices) : ControllerBase
     public async Task<ActionResult<AdminPriceItem>> Update(Guid id, UpdatePriceRequest request, CancellationToken cancellationToken)
     {
         if (!Text(request.Name, true, out var name) || !Text(request.Description, false, out var description) ||
+            !Text(request.NameRu, false, out var nameRu) || !PriceListItem.ValidOptionalName(nameRu) ||
+            !Text(request.DescriptionRu, false, out var descriptionRu) ||
             !Decimal(request.Price, out var price) || !Bool(request.IsFrom, out var isFrom) || !Integer(request.SortOrder, out var sortOrder) ||
             !Bool(request.IsPublished, out var isPublished) || !Bool(request.IsArchived, out var isArchived) ||
-            (request.Name.ValueKind == JsonValueKind.Undefined && request.Description.ValueKind == JsonValueKind.Undefined &&
+            (name is null && description is null && nameRu is null && descriptionRu is null &&
              request.Price.ValueKind == JsonValueKind.Undefined && request.IsFrom.ValueKind == JsonValueKind.Undefined &&
              request.SortOrder.ValueKind == JsonValueKind.Undefined && request.IsPublished.ValueKind == JsonValueKind.Undefined && request.IsArchived.ValueKind == JsonValueKind.Undefined))
             return Invalid();
         var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (actorId is null) return Unauthorized();
         var (result, item) = await prices.UpdateAsync(id, request.Version!.Value,
-            new PriceChange(name, description, price, isFrom, sortOrder, isPublished, isArchived), actorId, cancellationToken);
+            new PriceChange(name, description, price, isFrom, sortOrder, isPublished, isArchived, nameRu, descriptionRu), actorId, cancellationToken);
         return result switch
         {
             PriceUpdateResult.Success => Ok(item),
@@ -103,6 +106,8 @@ public sealed record CreatePriceRequest
 {
     [Required] public string? Name { get; init; }
     public string? Description { get; init; }
+    public string? NameRu { get; init; }
+    public string? DescriptionRu { get; init; }
     public JsonElement Price { get; init; }
     [Required] public bool? IsFrom { get; init; }
     [Required] public int? SortOrder { get; init; }
@@ -117,6 +122,8 @@ public sealed record UpdatePriceRequest
     [Required] public uint? Version { get; init; }
     public JsonElement Name { get; init; }
     public JsonElement Description { get; init; }
+    public JsonElement NameRu { get; init; }
+    public JsonElement DescriptionRu { get; init; }
     public JsonElement Price { get; init; }
     public JsonElement IsFrom { get; init; }
     public JsonElement SortOrder { get; init; }

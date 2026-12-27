@@ -1,42 +1,42 @@
 <section class="workspace-panel workspace-panel--tab-first" aria-labelledby="audit-title">
-  <div class="panel-heading audit-heading"><div><p class="panel-eyebrow">ІСТОРІЯ ПОДІЙ</p><h2 id="audit-title">Журнал адміністративних дій</h2></div>
+  <div class="panel-heading audit-heading"><div><p class="panel-eyebrow">{{ t('ІСТОРІЯ ПОДІЙ') }}</p><h2 id="audit-title">{{ t('Журнал адміністративних дій') }}</h2></div>
     <button class="button button--secondary audit-filter-toggle" type="button" aria-controls="audit-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">
       <svg class="audit-filter-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
-      Фільтри <span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>
+      {{ t('Фільтри') }} <span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>
       @if (activeFilters().length) { <span class="audit-filter-indicator" aria-hidden="true"></span> }
     </button>
   </div>
-  <p class="audit-note audit-context">Час за Києвом · Роль на час події</p>
+  <p class="audit-note audit-context">{{ t('Час за Києвом · Роль на час події') }}</p>
   <form id="audit-filters" class="audit-filters" [hidden]="!filtersExpanded()" [formGroup]="form" (ngSubmit)="apply()">
-    <div class="field"><label class="field__label" for="audit-from">З дати</label><input class="field__input" id="audit-from" type="date" formControlName="fromDate" /></div>
-    <div class="field"><label class="field__label" for="audit-to">До дати включно</label><input class="field__input" id="audit-to" type="date" formControlName="toDate" /></div>
-    <div class="field"><label class="field__label" for="audit-action">Тип дії</label><select class="field__input" id="audit-action" formControlName="action"><option value="">Усі дії</option>@for (choice of choices; track choice.value) { <option [value]="choice.value">{{ choice.label }}</option> }</select></div>
-    <div class="field"><label class="field__label" for="audit-actor">Ім’я виконавця (частина імені)</label><input class="field__input" id="audit-actor" type="text" maxlength="200" formControlName="actorName" /></div>
-    <div class="field"><label class="field__label" for="audit-direction">Порядок часу</label><select class="field__input" id="audit-direction" formControlName="direction"><option value="desc">Спочатку нові</option><option value="asc">Спочатку давні</option></select></div>
-    <div class="audit-filter-actions"><button class="button button--secondary" type="submit">Застосувати</button><button class="button button--secondary" type="button" (click)="reset()">Скинути</button></div>
+    <div class="field"><label class="field__label" for="audit-from">{{ t('З дати') }}</label><input class="field__input" id="audit-from" type="date" formControlName="fromDate" /></div>
+    <div class="field"><label class="field__label" for="audit-to">{{ t('До дати включно') }}</label><input class="field__input" id="audit-to" type="date" formControlName="toDate" /></div>
+    <div class="field"><label class="field__label" for="audit-action">{{ t('Тип дії') }}</label><select class="field__input" id="audit-action" formControlName="action"><option value="">{{ t('Усі дії') }}</option>@for (choice of choices; track choice.value) { <option [value]="choice.value">{{ choice.label }}</option> }</select></div>
+    <div class="field"><label class="field__label" for="audit-actor">{{ t('Ім’я виконавця (частина імені)') }}</label><input class="field__input" id="audit-actor" type="text" maxlength="200" formControlName="actorName" /></div>
+    <div class="field"><label class="field__label" for="audit-direction">{{ t('Порядок часу') }}</label><select class="field__input" id="audit-direction" formControlName="direction"><option value="desc">{{ t('Спочатку нові') }}</option><option value="asc">{{ t('Спочатку давні') }}</option></select></div>
+    <div class="audit-filter-actions"><button class="button button--secondary" type="submit">{{ t('Застосувати') }}</button><button class="button button--secondary" type="button" (click)="reset()">{{ t('Скинути') }}</button></div>
   </form>
-  @if (activeFilters().length) { <p class="audit-active">Активні умови: {{ activeFilters().join(' · ') }}</p> }
+  @if (activeFilters().length) { <p class="audit-active">{{ t('Активні умови: {0}', activeFilters().join(' · ')) }}</p> }
   @if (validation()) { <p class="field__error" role="alert">{{ validation() }}</p> }
-  @if (loading()) { <p class="audit-note" role="status">Завантажуємо журнал…</p> }
-  @if (error()) { <div class="auth-alert" role="alert">{{ error() }} <button class="audit-retry" type="button" (click)="load()">Спробувати ще раз</button></div> }
+  @if (loading()) { <p class="audit-note" role="status">{{ t('Завантажуємо журнал…') }}</p> }
+  @if (error()) { <div class="auth-alert" role="alert">{{ error() }} <button class="audit-retry" type="button" (click)="load()">{{ t('Спробувати ще раз') }}</button></div> }
   @if (result(); as data) {
-    @if (!data.items.length) { <p class="audit-note">За цими умовами подій немає.</p> }
+    @if (!data.items.length) { <p class="audit-note">{{ t('За цими умовами подій немає.') }}</p> }
     @else {
-      <div class="audit-table-wrap" tabindex="0" role="region" aria-label="Таблиця адміністративних дій"><table><thead><tr><th scope="col">Дата й час</th><th scope="col">Виконавець</th><th scope="col">Дія</th><th scope="col">Об’єкт</th><th scope="col">Відомості</th></tr></thead><tbody>
+      <div class="audit-table-wrap" tabindex="0" role="region" [attr.aria-label]="t('Таблиця адміністративних дій')"><table><thead><tr><th scope="col">{{ t('Дата й час') }}</th><th scope="col">{{ t('Виконавець') }}</th><th scope="col">{{ t('Дія') }}</th><th scope="col">{{ t('Об’єкт') }}</th><th scope="col">{{ t('Відомості') }}</th></tr></thead><tbody>
         @for (entry of data.items; track entry.id) { <tr>
-          <td data-label="Дата й час"><time [attr.datetime]="entry.occurredAtUtc">{{ time(entry.occurredAtUtc) }}</time></td>
-          <td data-label="Виконавець"><div><button class="audit-actor" type="button" (click)="askActor(entry.actorId, entry.actorName)">{{ entry.actorName || 'Ім’я недоступне' }}</button><div class="audit-note">{{ roles(entry) }}</div></div></td>
-          <td data-label="Дія">{{ actionLabel(entry.action) }}</td>
-          <td data-label="Об’єкт"><div>@if (entry.objectType === 'Appointment') { <a [routerLink]="['/admin/appointments', entry.objectId]">{{ objectLabel(entry.objectType) }}</a> } @else { {{ objectLabel(entry.objectType) }} }@if (entry.objectType === 'LandingSection') { <div>{{ landingSectionLabel(entry.objectId) }}</div> } @else if (entry.objectName) { <div>{{ entry.objectName }}</div> } @else if (namedObject(entry.objectType)) { <div class="audit-note">Назва недоступна</div> }</div></td>
-          <td data-label="Відомості"><div><ul>@for (detail of details(entry); track $index) { <li>{{ detail }}</li> }</ul>
-            <details class="audit-diagnostics"><summary>Технічна інформація</summary><div class="audit-id">Подія: {{ entry.id }}<br />Виконавець: {{ entry.actorId }}<br />Ролі на момент дії: {{ allRoles(entry) }}<br />Об’єкт: {{ entry.objectId }}
-            @if (entry.details['statusEventId']) { <br />Подія статусу: {{ entry.details['statusEventId'] }} }
-            @if (entry.details['appointmentId']) { <br />Замовлення: {{ entry.details['appointmentId'] }} }
-            @if (entry.details['employeeId']) { <br />Працівник: {{ entry.details['employeeId'] }} }</div></details></div></td>
+          <td [attr.data-label]="t('Дата й час')"><time [attr.datetime]="entry.occurredAtUtc">{{ time(entry.occurredAtUtc) }}</time></td>
+          <td [attr.data-label]="t('Виконавець')"><div><button class="audit-actor" type="button" (click)="askActor(entry.actorId, entry.actorName)">{{ entry.actorName || t('Ім’я недоступне') }}</button><div class="audit-note">{{ roles(entry) }}</div></div></td>
+          <td [attr.data-label]="t('Дія')">{{ actionLabel(entry.action) }}</td>
+          <td [attr.data-label]="t('Об’єкт')"><div>@if (entry.objectType === 'Appointment') { <a [routerLink]="['/admin/appointments', entry.objectId]">{{ objectLabel(entry.objectType) }}</a> } @else { {{ objectLabel(entry.objectType) }} }@if (entry.objectType === 'LandingSection') { <div>{{ landingSectionLabel(entry.objectId) }}</div> } @else if (entry.objectName) { <div>{{ entry.objectName }}</div> } @else if (namedObject(entry.objectType)) { <div class="audit-note">{{ t('Назва недоступна') }}</div> }</div></td>
+          <td [attr.data-label]="t('Відомості')"><div><ul>@for (detail of details(entry); track $index) { <li>{{ detail }}</li> }</ul>
+            <details class="audit-diagnostics"><summary>{{ t('Технічна інформація') }}</summary><div class="audit-id">{{ t('Подія: {0}', entry.id) }}<br />{{ t('Виконавець: {0}', entry.actorId) }}<br />{{ t('Ролі на момент дії: {0}', allRoles(entry)) }}<br />{{ t('Об’єкт: {0}', entry.objectId) }}
+            @if (entry.details['statusEventId']) { <br />{{ t('Подія статусу: {0}', entry.details['statusEventId']) }} }
+            @if (entry.details['appointmentId']) { <br />{{ t('Замовлення: {0}', entry.details['appointmentId']) }} }
+            @if (entry.details['employeeId']) { <br />{{ t('Працівник: {0}', entry.details['employeeId']) }} }</div></details></div></td>
         </tr> }
       </tbody></table></div>
     }
-    <div class="audit-pages" aria-label="Сторінки журналу"><span>Знайдено: {{ data.total }}</span><button class="button button--secondary" type="button" (click)="changePage(-1)" [disabled]="data.page <= 1">Попередня</button><span>Сторінка {{ data.page }}</span><button class="button button--secondary" type="button" (click)="changePage(1)" [disabled]="data.page * data.pageSize >= data.total">Наступна</button></div>
+    <div class="audit-pages" [attr.aria-label]="t('Сторінки журналу')"><span>{{ t('Знайдено: {0}', data.total) }}</span><button class="button button--secondary" type="button" (click)="changePage(-1)" [disabled]="data.page <= 1">{{ t('Попередня') }}</button><span>{{ t('Сторінка {0}', data.page) }}</span><button class="button button--secondary" type="button" (click)="changePage(1)" [disabled]="data.page * data.pageSize >= data.total">{{ t('Наступна') }}</button></div>
   }
-  <app-confirm-dialog #actorDialog dialogId="audit-actor-confirm" title="Показати події виконавця?" [description]="'Журнал буде відфільтровано за виконавцем ' + (pendingActor()?.name ?? '') + '. Інші застосовані фільтри залишаться.'" confirmLabel="Показати події" confirmStyle="primary" (confirmed)="confirmActor()" (closed)="pendingActor.set(null)" />
+  <app-confirm-dialog #actorDialog dialogId="audit-actor-confirm" [title]="t('Показати події виконавця?')" [description]="t('Журнал буде відфільтровано за виконавцем ') + (pendingActor()?.name ?? '') + t('. Інші застосовані фільтри залишаться.')" [confirmLabel]="t('Показати події')" confirmStyle="primary" (confirmed)="confirmActor()" (closed)="pendingActor.set(null)" />
 </section>

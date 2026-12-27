@@ -1,7 +1,9 @@
+import { t } from '../../../../core/i18n/locale';
 import { Component, input, output } from '@angular/core';
 
 @Component({ selector: 'app-dashboard-pager', templateUrl: './dashboard-pager.html', styleUrl: './dashboard-pager.scss' })
 export class DashboardPager {
+  protected readonly t = t;
   readonly label = input.required<string>();
   readonly offset = input.required<number>();
   readonly count = input.required<number>();

@@ -129,7 +129,7 @@ public sealed class AuthController(SignInManager<ApplicationUser> signIn, UserMa
     {
         var user = await users.GetUserAsync(User);
         if (user is null || user.IsBlocked) return Unauthorized();
-        return Ok(new SessionResponse(user.Name, user.PhoneNormalized, user.MustChangePassword, await users.GetRolesAsync(user)));
+        return Ok(new SessionResponse(user.Name, user.PhoneNormalized, user.MustChangePassword, await users.GetRolesAsync(user), user.Language));
     }
 }
 
@@ -141,7 +141,7 @@ public sealed record LoginRequest
 }
 
 /// <summary>Non-secret details of the current account.</summary>
-public sealed record SessionResponse(string Name, string Phone, bool MustChangePassword, IEnumerable<string> Roles);
+public sealed record SessionResponse(string Name, string Phone, bool MustChangePassword, IEnumerable<string> Roles, string Language);
 
 /// <summary>Details for a new customer account.</summary>
 public sealed record RegisterRequest

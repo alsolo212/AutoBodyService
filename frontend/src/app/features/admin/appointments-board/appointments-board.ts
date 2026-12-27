@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { AdminShell } from '../../../layout/admin-shell/admin-shell';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -29,6 +30,7 @@ const emptyColumns = (): Column[] => statuses.map(status => ({ status, page: 1, 
   host: { '(document:pointerdown)': 'closeMenusOutside($event)', '(document:keydown.escape)': 'closeMenusOnEscape()' },
   templateUrl: './appointments-board.html', styleUrl: './appointments-board.scss' })
 export class AppointmentsBoard {
+  protected readonly t = t;
   private readonly api = inject(AdminAppointmentApi);
   private readonly capacityApi = inject(RepairCapacityApi);
   private readonly router = inject(Router);
@@ -103,8 +105,8 @@ export class AppointmentsBoard {
           column.status === 'Completed' || column.status === 'Cancelled' ? { ...this.filter, sort: 'lateststatus', direction: 'desc' } : this.filter,
           column.status === 'InProgress' && this.selectedStatus === '').pipe(map(page => ({ status: column.status, page }))))).pipe(
         catchError((error: unknown) => {
-          this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ до замовлень заборонено.' :
-            error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.' : 'Не вдалося завантажити замовлення. Спробуйте ще раз.');
+          this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? t('Доступ до замовлень заборонено.') :
+            error instanceof HttpErrorResponse && error.status === 401 ? t('Сесію завершено. Увійдіть знову.') : t('Не вдалося завантажити замовлення. Спробуйте ще раз.'));
           return of(null);
         }), finalize(() => this.loading.set(false)),
       );
@@ -141,8 +143,8 @@ export class AppointmentsBoard {
     this.saving.set(true);
     const request = card.inspectionPerformed ? this.api.clearInspection(card.id, card.version) : this.api.recordInspection(card.id, card.version);
     request.pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.inspectionDialog().nativeElement.close(); this.success.set(card.inspectionPerformed ? 'Позначку скасовано.' : 'Огляд проведено. Очікує погодження.'); this.reload(); },
-      error: () => { this.inspectionDialog().nativeElement.close(); this.actionMessage.set('Не вдалося зберегти огляд. Оновіть дошку та перевірте стан замовлення.'); this.reload(); },
+      next: () => { this.inspectionDialog().nativeElement.close(); this.success.set(card.inspectionPerformed ? t('Позначку скасовано.') : t('Огляд проведено. Очікує погодження.')); this.reload(); },
+      error: () => { this.inspectionDialog().nativeElement.close(); this.actionMessage.set(t('Не вдалося зберегти огляд. Оновіть дошку та перевірте стан замовлення.')); this.reload(); },
     });
   }
   closeMenusOutside(event: Event) {
@@ -180,12 +182,12 @@ export class AppointmentsBoard {
     if (!pending || this.loading() || this.saving()) return;
     this.rollbackReason.markAsTouched();
     const reason = this.rollbackReason.value.trim();
-    if (!reason || this.rollbackReason.invalid) { this.rollbackError.set('Вкажіть причину повернення (до 500 символів).'); return; }
+    if (!reason || this.rollbackReason.invalid) { this.rollbackError.set(t('Вкажіть причину повернення (до 500 символів).')); return; }
     const { card, target } = pending;
     const columnStatus = card.status === 'Paused' ? 'InProgress' : card.status;
     const current = this.columns().find(column => column.status === columnStatus)?.items.find(item => item.id === card.id);
     if (!current || current.version !== card.version || current.status !== card.status || this.previous(current.status) !== target) {
-      this.rollbackError.set('Замовлення змінилося. Закрийте вікно та перевірте актуальний стан на дошці.');
+      this.rollbackError.set(t('Замовлення змінилося. Закрийте вікно та перевірте актуальний стан на дошці.'));
       this.reload(); return;
     }
     this.rollbackError.set(''); this.saving.set(true);
@@ -194,15 +196,15 @@ export class AppointmentsBoard {
     ).subscribe({
       next: () => {
         this.saving.set(false); this.rollbackDialog().nativeElement.close(); this.pendingRollback.set(null);
-        this.success.set('Етап замовлення повернуто.'); this.reload();
+        this.success.set(t('Етап замовлення повернуто.')); this.reload();
       },
       error: (error: unknown) => {
         this.rollbackError.set(error instanceof HttpErrorResponse && error.status === 409
-          ? 'Замовлення змінилося, цей етап недоступний або бракує місць. Перевірте актуальний стан і спробуйте ще раз.'
-          : error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ до дії заборонено.'
-          : error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.'
-          : error instanceof HttpErrorResponse && error.status === 404 ? 'Замовлення не знайдено. Перевірте актуальний стан.'
-          : 'Не вдалося повернути етап. Перевірте дані та спробуйте ще раз.');
+          ? t('Замовлення змінилося, цей етап недоступний або бракує місць. Перевірте актуальний стан і спробуйте ще раз.')
+          : error instanceof HttpErrorResponse && error.status === 403 ? t('Доступ до дії заборонено.')
+          : error instanceof HttpErrorResponse && error.status === 401 ? t('Сесію завершено. Увійдіть знову.')
+          : error instanceof HttpErrorResponse && error.status === 404 ? t('Замовлення не знайдено. Перевірте актуальний стан.')
+          : t('Не вдалося повернути етап. Перевірте дані та спробуйте ще раз.'));
         if (error instanceof HttpErrorResponse && (error.status === 409 || error.status === 404)) this.reload();
       },
     });
@@ -211,7 +213,7 @@ export class AppointmentsBoard {
     this.filterForm.markAllAsTouched();
     const value = this.filterForm.getRawValue();
     if (this.filterForm.invalid || (value.from && value.to && value.from > value.to)) {
-      this.filtersExpanded.set(true); this.error.set('Перевірте пошук і діапазон дат.'); return;
+      this.filtersExpanded.set(true); this.error.set(t('Перевірте пошук і діапазон дат.')); return;
     }
     this.filter = { search: value.search, from: value.from, to: value.to, sort: value.sort, direction: value.direction, pageSize: Number(value.pageSize) };
     this.selectedStatus = value.status; this.actionMessage.set(''); this.success.set(''); this.resetPages(); this.reload();
@@ -251,20 +253,20 @@ export class AppointmentsBoard {
     const { card, target } = pending;
     const current = this.columns().find(column => column.status === card.status)?.items.find(item => item.id === card.id);
     if (!current || current.version !== card.version || this.next(current.status) !== target) {
-      this.actionMessage.set('Замовлення змінилося. Оновіть дошку та перевірте стан.'); this.reload(); return;
+      this.actionMessage.set(t('Замовлення змінилося. Оновіть дошку та перевірте стан.')); this.reload(); return;
     }
     this.saving.set(true);
     this.api.transition(card.id, { version: card.version, target }).pipe(
       finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
-      next: () => { this.success.set('Статус оновлено.'); this.reload(); },
+      next: () => { this.success.set(t('Статус оновлено.')); this.reload(); },
       error: (error: unknown) => {
         this.actionMessage.set(error instanceof HttpErrorResponse && error.status === 409
-          ? 'Замовлення або зайнятість місць змінилися, або досягнуто дозволеного ліміту. Дошку оновлено; перевірте стан перед наступною дією.'
-          : error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ до дії заборонено.'
-          : error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.'
-          : error instanceof HttpErrorResponse && error.status === 404 ? 'Замовлення не знайдено. Дошку оновлено.'
-          : 'Не вдалося змінити статус. Перевірте стан замовлення та спробуйте ще раз.');
+          ? t('Замовлення або зайнятість місць змінилися, або досягнуто дозволеного ліміту. Дошку оновлено; перевірте стан перед наступною дією.')
+          : error instanceof HttpErrorResponse && error.status === 403 ? t('Доступ до дії заборонено.')
+          : error instanceof HttpErrorResponse && error.status === 401 ? t('Сесію завершено. Увійдіть знову.')
+          : error instanceof HttpErrorResponse && error.status === 404 ? t('Замовлення не знайдено. Дошку оновлено.')
+          : t('Не вдалося змінити статус. Перевірте стан замовлення та спробуйте ще раз.'));
         this.reload();
       },
     });
@@ -288,10 +290,10 @@ export class AppointmentsBoard {
     this.reloads.next();
   }
   capacityLabel(total: number): string {
-    const count = `Замовлень у колонці: ${total}. `;
-    if (this.capacityState() === 'loading') return count + 'Кількість робочих місць завантажується.';
-    if (this.capacityState() === 'error') return count + 'Не вдалося завантажити кількість робочих місць.';
-    return count + (this.workplaces() === null ? 'Кількість робочих місць не налаштовано.' : `Робочих місць: ${this.workplaces()}.`);
+    const count = t('Замовлень у колонці: {0}. ', total);
+    if (this.capacityState() === 'loading') return count + t('Кількість робочих місць завантажується.');
+    if (this.capacityState() === 'error') return count + t('Не вдалося завантажити кількість робочих місць.');
+    return count + (this.workplaces() === null ? t('Кількість робочих місць не налаштовано.') : t('Робочих місць: {0}.', this.workplaces()));
   }
   private rememberBoard(detailsPath: string): void {
     const viewport = this.document.defaultView;

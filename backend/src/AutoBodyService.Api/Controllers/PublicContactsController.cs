@@ -1,4 +1,5 @@
 using AutoBodyService.Api.Configuration;
+using AutoBodyService.Api.Localization;
 using AutoBodyService.Application.Authentication;
 using AutoBodyService.Application.Contacts;
 using AutoBodyService.Application.InspectionSchedule;
@@ -22,7 +23,7 @@ public sealed class PublicContactsController(IOptions<PublicContactsOptions> opt
         var saved = await store.GetAsync(cancellationToken);
         var weekly = await schedule.GetAsync(cancellationToken);
         var phone = saved.Phone ?? (string.IsNullOrWhiteSpace(contacts.Phone) ? null : PhoneNumberNormalizer.Normalize(contacts.Phone));
-        return Ok(new PublicContactsResponse(phone, saved.Address ?? Clean(contacts.Address), PublicWeeklyHours.Summary(weekly)));
+        return Ok(new PublicContactsResponse(phone, saved.Address ?? Clean(contacts.Address), PublicWeeklyHours.Summary(weekly, LocalizedProblems.InRussian(Request))));
     }
 
     private static string? Clean(string? value)

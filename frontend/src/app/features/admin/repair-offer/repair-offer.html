@@ -1,14 +1,14 @@
-<section class="profile-panel" [class.repair-offer--compact]="!pauseId" aria-labelledby="offer-heading"><h2 id="offer-heading">{{ pauseId ? 'Ремонт на час паузи' : 'Можна запропонувати почати раніше' }}</h2>
-  @if (loading()) { <p role="status">Перевіряємо завантаження…</p> }
-  @if (error()) { <p role="alert">{{ error() }} <button type="button" (click)="load()">Оновити</button></p> }
+<section class="profile-panel" [class.repair-offer--compact]="!pauseId" aria-labelledby="offer-heading"><h2 id="offer-heading">{{ pauseId ? t('Ремонт на час паузи') : t('Можна запропонувати почати раніше') }}</h2>
+  @if (loading()) { <p role="status">{{ t('Перевіряємо завантаження…') }}</p> }
+  @if (error()) { <p role="alert">{{ error() }} <button type="button" (click)="load()">{{ t('Оновити') }}</button></p> }
   @if (notice()) { <p role="status">{{ notice() }}</p> }
   @if (candidate(); as offer) {
     <p><a [routerLink]="['/admin/appointments', offer.id]">{{ offer.make }} {{ offer.model }}</a> · {{ offer.customerName }}</p>
-    <p>Телефон: <a [href]="'tel:' + offer.customerPhone">{{ offer.customerPhone }}</a>. Раніше погоджено: {{ calendarDate(offer.start) }} – {{ calendarDate(offer.finish) }}. Можливий початок: {{ offer.alternativeStart ? calendarDate(offer.alternativeStart) : 'невідомо' }}.</p>
-    @if (expectedReturn(); as returning) { <p>Місце потрібне для повернення {{ calendarDate(returning) }}; враховано запас: {{ bufferDays() }} дн.</p> }
-    <p>Спочатку зв’яжіться з клієнтом. Без підтвердження дати не змінюються.</p>
-    <div class="form-actions"><button class="button button--secondary" type="button" (click)="call()">Зв’язатися з клієнтом</button><button class="button button--secondary" type="button" [disabled]="saving()" (click)="decline()">{{ pauseId ? 'Клієнт відмовився' : 'Залишити як є' }}</button><button class="button button--primary" type="button" [disabled]="saving()" (click)="requestAccept()">Клієнт погодився</button></div>
-  } @else if (!loading() && !error()) { <p>{{ pauseId ? 'Підходящих ремонтів на час паузи немає.' : 'Зараз немає відповідних пропозицій.' }}</p> }
-  <app-confirm-dialog dialogId="accept-earlier" title="Підтвердити погоджену дату?" description="Дата зміниться лише після повторної перевірки вільного місця." confirmLabel="Підтвердити" confirmStyle="primary" (confirmed)="accept()" />
+    <p>{{ t('Телефон:') }} <a [href]="'tel:' + offer.customerPhone">{{ offer.customerPhone }}</a>{{ t('. Раніше погоджено: {0} – {1}. Можливий початок: {2}.', calendarDate(offer.start), calendarDate(offer.finish), offer.alternativeStart ? calendarDate(offer.alternativeStart) : t('невідомо')) }}</p>
+    @if (expectedReturn(); as returning) { <p>{{ t('Місце потрібне для повернення {0}; враховано запас: {1} дн.', calendarDate(returning), bufferDays()) }}</p> }
+    <p>{{ t('Спочатку зв’яжіться з клієнтом. Без підтвердження дати не змінюються.') }}</p>
+    <div class="form-actions"><button class="button button--secondary" type="button" (click)="call()">{{ t('Зв’язатися з клієнтом') }}</button><button class="button button--secondary" type="button" [disabled]="saving()" (click)="decline()">{{ pauseId ? t('Клієнт відмовився') : t('Залишити як є') }}</button><button class="button button--primary" type="button" [disabled]="saving()" (click)="requestAccept()">{{ t('Клієнт погодився') }}</button></div>
+  } @else if (!loading() && !error()) { <p>{{ pauseId ? t('Підходящих ремонтів на час паузи немає.') : t('Зараз немає відповідних пропозицій.') }}</p> }
+  <app-confirm-dialog dialogId="accept-earlier" [title]="t('Підтвердити погоджену дату?')" [description]="t('Дата зміниться лише після повторної перевірки вільного місця.')" [confirmLabel]="t('Підтвердити')" confirmStyle="primary" (confirmed)="accept()" />
   <app-manual-contact-dialog dialogId="offer-contact" />
 </section>

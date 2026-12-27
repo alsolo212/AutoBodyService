@@ -1,3 +1,5 @@
+import { displayLocale } from '../../../core/i18n/locale';
+import { t } from '../../../core/i18n/locale';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, DestroyRef, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -12,21 +14,21 @@ import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 interface AuditEntry { id: string; occurredAtUtc: string; actorId: string; actorName?: string | null; actorRoles?: string[] | null; objectName?: string | null; action: string; objectType: string; objectId: string; details: Record<string, unknown>; }
 interface AuditPage { total: number; page: number; pageSize: number; items: AuditEntry[]; }
 const actions: Record<string, string> = {
-  AppointmentStatusChanged: 'Зміна статусу замовлення', AppointmentRegistrationNumberChanged: 'Зміна номера автомобіля', AppointmentDetailsChanged: 'Зміна даних замовлення', RepairPlanChanged: 'Зміна плану ремонту', InspectionPerformed: 'Огляд проведено', InspectionRescheduled: 'Перенесення огляду',
-  InspectionScheduleChanged: 'Зміна тижневого розкладу', InspectionExceptionChanged: 'Зміна винятку розкладу',
-  AssignmentCreated: 'Призначення працівника', AssignmentReleased: 'Зняття призначення',
-  AccountPasswordReset: 'Скидання пароля', AccountAdminChanged: 'Зміна ролі адміністратора', AccountBlockedChanged: 'Зміна блокування',
-  ExpenseCreated: 'Додавання витрати', ExpenseCorrected: 'Виправлення витрати',
-  PriceItemCreated: 'Додавання послуги', PriceItemChanged: 'Зміна послуги', ManualContactRecorded: 'Ручний контакт',
-  WorkshopPhoneChanged: 'Зміна телефону майстерні', WorkshopAddressChanged: 'Зміна адреси майстерні', RepairCapacityChanged: 'Зміна кількості робочих місць', RepairOfferDeclined: 'Відмова від пропозиції почати раніше',
-  LandingSectionChanged: 'Зміна головної сторінки',
+  get AppointmentStatusChanged() { return t('Зміна статусу замовлення'); }, get AppointmentRegistrationNumberChanged() { return t('Зміна номера автомобіля'); }, get AppointmentDetailsChanged() { return t('Зміна даних замовлення'); }, get RepairPlanChanged() { return t('Зміна плану ремонту'); }, get InspectionPerformed() { return t('Огляд проведено'); }, get InspectionRescheduled() { return t('Перенесення огляду'); },
+  get InspectionScheduleChanged() { return t('Зміна тижневого розкладу'); }, get InspectionExceptionChanged() { return t('Зміна винятку розкладу'); },
+  get AssignmentCreated() { return t('Призначення працівника'); }, get AssignmentReleased() { return t('Зняття призначення'); },
+  get AccountPasswordReset() { return t('Скидання пароля'); }, get AccountAdminChanged() { return t('Зміна ролі адміністратора'); }, get AccountBlockedChanged() { return t('Зміна блокування'); },
+  get ExpenseCreated() { return t('Додавання витрати'); }, get ExpenseCorrected() { return t('Виправлення витрати'); },
+  get PriceItemCreated() { return t('Додавання послуги'); }, get PriceItemChanged() { return t('Зміна послуги'); }, get ManualContactRecorded() { return t('Ручний контакт'); },
+  get WorkshopPhoneChanged() { return t('Зміна телефону майстерні'); }, get WorkshopAddressChanged() { return t('Зміна адреси майстерні'); }, get RepairCapacityChanged() { return t('Зміна кількості робочих місць'); }, get RepairOfferDeclined() { return t('Відмова від пропозиції почати раніше'); },
+  get LandingSectionChanged() { return t('Зміна головної сторінки'); },
 };
-const objects: Record<string, string> = { RepairCapacity: 'Робочі місця', WorkshopContacts: 'Контакти майстерні', Appointment: 'Замовлення', EmployeeAssignment: 'Призначення', ApplicationUser: 'Обліковий запис', MonthlyExpense: 'Витрата', InspectionSchedule: 'Тижневий розклад', InspectionDate: 'Дата огляду', PriceListItem: 'Послуга', LandingSection: 'Головна сторінка' };
-const landingSections: Record<string, string> = { Brand: 'Бренд і значок', Hero: 'Перший екран', About: 'Про нас', Contacts: 'Фото контактів', Footer: 'Текст футера' };
-const statuses: Record<string, string> = { AwaitingInspection: 'Очікує огляду', Scheduled: 'Заплановано', InProgress: 'У роботі', Paused: 'Призупинено', AwaitingPayment: 'Очікує оплати', Completed: 'Завершено', Cancelled: 'Скасовано' };
-const modes: Record<string, string> = { Weekly: 'За тижневим розкладом', Closed: 'Закрито', Replace: 'Окремий розклад', Open: 'Відкрито' };
-const contacts: Record<string, string> = { NewAppointment: 'Новий запис', ScheduleConflictOrReschedule: 'Конфлікт розкладу або перенесення', Agreement: 'Узгодження', ReadyForPayment: 'Готовність до оплати і видачі', RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження' };
-const yesNo = (value: unknown) => value === true ? 'так' : value === false ? 'ні' : '—';
+const objects: Record<string, string> = { get RepairCapacity() { return t('Робочі місця'); }, get WorkshopContacts() { return t('Контакти майстерні'); }, get Appointment() { return t('Замовлення'); }, get EmployeeAssignment() { return t('Призначення'); }, get ApplicationUser() { return t('Обліковий запис'); }, get MonthlyExpense() { return t('Витрата'); }, get InspectionSchedule() { return t('Тижневий розклад'); }, get InspectionDate() { return t('Дата огляду'); }, get PriceListItem() { return t('Послуга'); }, get LandingSection() { return t('Головна сторінка'); } };
+const landingSections: Record<string, string> = { get Brand() { return t('Бренд і значок'); }, get Hero() { return t('Перший екран'); }, get About() { return t('Про нас'); }, get Contacts() { return t('Фото контактів'); }, get Footer() { return t('Текст футера'); } };
+const statuses: Record<string, string> = { get AwaitingInspection() { return t('Очікує огляду'); }, get Scheduled() { return t('Заплановано'); }, get InProgress() { return t('У роботі'); }, get Paused() { return t('Призупинено'); }, get AwaitingPayment() { return t('Очікує оплати'); }, get Completed() { return t('Завершено'); }, get Cancelled() { return t('Скасовано'); } };
+const modes: Record<string, string> = { get Weekly() { return t('За тижневим розкладом'); }, get Closed() { return t('Закрито'); }, get Replace() { return t('Окремий розклад'); }, get Open() { return t('Відкрито'); } };
+const contacts: Record<string, string> = { get NewAppointment() { return t('Новий запис'); }, get ScheduleConflictOrReschedule() { return t('Конфлікт розкладу або перенесення'); }, get Agreement() { return t('Узгодження'); }, get ReadyForPayment() { return t('Готовність до оплати і видачі'); }, get RepairDateConflict() { return t('Конфлікт дати ремонту'); }, get AwaitingAgreement() { return t('Очікує погодження'); } };
+const yesNo = (value: unknown) => value === true ? t('так') : value === false ? t('ні') : '—';
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 function dayStart(date: string, next = false): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -38,10 +40,10 @@ function dayStart(date: string, next = false): string | null {
   return offsets.length === 1 ? kyivLocalToUtc(local, offsets[0]) : null;
 }
 function schedule(value: unknown): string {
-  if (value === null) return 'немає';
+  if (value === null) return t('немає');
   if (Array.isArray(value)) {
-    const days = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-    return value.length ? value.map(item => { const i = record(item); return `${days[Number(i['DayOfWeek'])] ?? '—'} ${i['Start'] ?? '—'}–${i['End'] ?? '—'}`; }).join('; ') : 'немає інтервалів';
+    const days = [t('нд'), t('пн'), t('вт'), t('ср'), t('чт'), t('пт'), t('сб')];
+    return value.length ? value.map(item => { const i = record(item); return `${days[Number(i['DayOfWeek'])] ?? '—'} ${i['Start'] ?? '—'}–${i['End'] ?? '—'}`; }).join('; ') : t('немає інтервалів');
   }
   const d = record(value);
   const intervals = Array.isArray(d['intervals']) ? d['intervals'].map(item => { const i = record(item); return `${i['Start'] ?? '—'}–${i['End'] ?? '—'}`; }).join(', ') : '';
@@ -49,27 +51,27 @@ function schedule(value: unknown): string {
   return [modes[String(d['mode'])] ?? '—', intervals, slots].filter(Boolean).join('; ');
 }
 function expense(value: unknown): string {
-  if (value === null) return 'немає';
+  if (value === null) return t('немає');
   const d = record(value);
-  const amount = typeof d['amountExact'] === 'string' ? d['amountExact'].replace('.', ',') + ' ₴' : 'див. фінансовий звіт';
-  return `${amount}; опис: ${yesNo(d['hasDescription'])}`;
+  const amount = typeof d['amountExact'] === 'string' ? d['amountExact'].replace('.', ',') + ' ₴' : t('див. фінансовий звіт');
+  return t('{0}; опис: {1}', amount, yesNo(d['hasDescription']));
 }
 export function auditDetails(entry: AuditEntry): string[] {
   const d = entry.details;
   switch (entry.action) {
     case 'AppointmentStatusChanged': return [`${statuses[String(d['from'])] ?? '—'} → ${statuses[String(d['to'])] ?? '—'}`,
-      ...(d['to'] === 'Cancelled' ? ['Причина зберігається в історії замовлення.'] : [])];
-    case 'RepairPlanChanged': return [`Вартість змінено: ${yesNo(d['priceChanged'])}`, `Терміни змінено: ${yesNo(d['datesChanged'])}`];
-    case 'InspectionPerformed': return [`Дата огляду: ${typeof d['date'] === 'string' ? d['date'] : '—'}`];
-    case 'InspectionRescheduled': return [`Час огляду: ${typeof d['previous'] === 'string' ? kyivWithOffset(d['previous']) : '—'} → ${typeof d['next'] === 'string' ? kyivWithOffset(d['next']) : '—'}`];
-    case 'AccountAdminChanged': return [`Роль адміністратора: ${d['value'] === true ? 'надано' : d['value'] === false ? 'відкликано' : '—'}`];
-    case 'AccountBlockedChanged': return [`Обліковий запис: ${d['value'] === true ? 'заблоковано' : d['value'] === false ? 'розблоковано' : '—'}`];
-    case 'AssignmentCreated': case 'AssignmentReleased': return entry.action === 'AssignmentReleased' ? [`Автоматично: ${yesNo(d['automatic'])}`] : ['Працівника призначено до ремонту.'];
-    case 'ExpenseCreated': case 'ExpenseCorrected': return [`Було: ${expense(d['before'])}`, `Стало: ${expense(d['after'])}`, `Опис змінено: ${yesNo(d['descriptionChanged'])}`];
-    case 'InspectionScheduleChanged': case 'InspectionExceptionChanged': return [`Було: ${schedule(d['before'])}`, `Стало: ${schedule(d['after'])}`];
-    case 'ManualContactRecorded': return [`Привід: ${contacts[String(d['reason'])] ?? '—'}`];
-    case 'AccountPasswordReset': return ['Пароль не зберігається в журналі.'];
-    default: return ['Додаткових відомостей немає.'];
+      ...(d['to'] === 'Cancelled' ? [t('Причина зберігається в історії замовлення.')] : [])];
+    case 'RepairPlanChanged': return [t('Вартість змінено: {0}', yesNo(d['priceChanged'])), t('Терміни змінено: {0}', yesNo(d['datesChanged']))];
+    case 'InspectionPerformed': return [t('Дата огляду: {0}', typeof d['date'] === 'string' ? d['date'] : '—')];
+    case 'InspectionRescheduled': return [t('Час огляду: {0} → {1}', typeof d['previous'] === 'string' ? kyivWithOffset(d['previous']) : '—', typeof d['next'] === 'string' ? kyivWithOffset(d['next']) : '—')];
+    case 'AccountAdminChanged': return [t('Роль адміністратора: {0}', d['value'] === true ? 'надано' : d['value'] === false ? 'відкликано' : '—')];
+    case 'AccountBlockedChanged': return [t('Обліковий запис: {0}', d['value'] === true ? 'заблоковано' : d['value'] === false ? 'розблоковано' : '—')];
+    case 'AssignmentCreated': case 'AssignmentReleased': return entry.action === 'AssignmentReleased' ? [t('Автоматично: {0}', yesNo(d['automatic']))] : [t('Працівника призначено до ремонту.')];
+    case 'ExpenseCreated': case 'ExpenseCorrected': return [t('Було: {0}', expense(d['before'])), t('Стало: {0}', expense(d['after'])), t('Опис змінено: {0}', yesNo(d['descriptionChanged']))];
+    case 'InspectionScheduleChanged': case 'InspectionExceptionChanged': return [t('Було: {0}', schedule(d['before'])), t('Стало: {0}', schedule(d['after']))];
+    case 'ManualContactRecorded': return [t('Привід: {0}', contacts[String(d['reason'])] ?? '—')];
+    case 'AccountPasswordReset': return [t('Пароль не зберігається в журналі.')];
+    default: return [t('Додаткових відомостей немає.')];
   }
 }
 
@@ -77,6 +79,7 @@ export function auditDetails(entry: AuditEntry): string[] {
   selector: 'app-audit-log', imports: [ReactiveFormsModule, RouterLink, ConfirmDialog], templateUrl: './audit-log.html', styleUrl: './audit-log.scss',
 })
 export class AuditLog {
+  protected readonly t = t;
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly destroy = inject(DestroyRef);
@@ -97,14 +100,14 @@ export class AuditLog {
   readonly pendingActor = signal<{ id: string; name: string } | null>(null);
   readonly details = auditDetails;
   readonly actionLabel = (action: string) => actions[action] ?? action;
-  readonly objectLabel = (object: string) => objects[object] ?? 'Об’єкт';
-  readonly landingSectionLabel = (id: string) => landingSections[id] ?? 'Розділ сторінки';
+  readonly objectLabel = (object: string) => objects[object] ?? t('Об’єкт');
+  readonly landingSectionLabel = (id: string) => landingSections[id] ?? t('Розділ сторінки');
   readonly namedObject = (object: string) => ['Appointment', 'EmployeeAssignment', 'ApplicationUser', 'PriceListItem'].includes(object);
-  readonly roles = (entry: AuditEntry) => entry.actorRoles == null ? 'Роль невідома' :
-    ['SuperAdmin', 'Admin', 'User'].find(role => entry.actorRoles!.includes(role)) ?? (entry.actorRoles.length ? entry.actorRoles.join(', ') : 'Без ролі');
-  readonly allRoles = (entry: AuditEntry) => entry.actorRoles == null ? 'Невідомо' : entry.actorRoles.length ? entry.actorRoles.join(', ') : 'Ролей не було';
+  readonly roles = (entry: AuditEntry) => entry.actorRoles == null ? t('Роль невідома') :
+    ['SuperAdmin', 'Admin', 'User'].find(role => entry.actorRoles!.includes(role)) ?? (entry.actorRoles.length ? entry.actorRoles.join(', ') : t('Без ролі'));
+  readonly allRoles = (entry: AuditEntry) => entry.actorRoles == null ? t('Невідомо') : entry.actorRoles.length ? entry.actorRoles.join(', ') : t('Ролей не було');
   readonly time = (value: string) => {
-    const formatted = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(value));
+    const formatted = new Intl.DateTimeFormat(displayLocale(), { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(value));
     const ambiguity = kyivTime(value, true).match(/ \(UTC[+-]\d\d:\d\d\)$/)?.[0] ?? '';
     return formatted + ambiguity;
   };
@@ -124,13 +127,13 @@ export class AuditLog {
   apply() {
     this.form.markAllAsTouched(); const raw = this.form.getRawValue();
     if (this.form.invalid || (raw.fromDate && !dayStart(raw.fromDate)) || (raw.toDate && !dayStart(raw.toDate, true)) || (raw.fromDate && raw.toDate && raw.fromDate > raw.toDate)) {
-      this.validation.set('Перевірте дати та ім’я виконавця.'); return;
+      this.validation.set(t('Перевірте дати та ім’я виконавця.')); return;
     }
     this.validation.set(''); this.applied = { ...raw, actorName: raw.actorName.trim(), actorId: '' }; this.page = 1; this.updateFilters(); this.load();
   }
   changePage(delta: number) { if (!this.loading()) { this.page += delta; this.load(); } }
   askActor(actorId: string, actorName: string | null | undefined) {
-    this.pendingActor.set({ id: actorId, name: actorName || 'Ім’я недоступне' });
+    this.pendingActor.set({ id: actorId, name: actorName || t('Ім’я недоступне') });
     this.actorDialog()?.open();
   }
   confirmActor() {
@@ -144,9 +147,9 @@ export class AuditLog {
   reset() { this.form.reset({ fromDate: '', toDate: '', action: '', actorName: '', direction: 'desc' }); this.apply(); }
   private updateFilters(exactActor?: string) {
     const a = this.applied;
-    this.activeFilters.set([a.fromDate && `З ${a.fromDate}`, a.toDate && `До ${a.toDate}`, a.action && this.actionLabel(a.action),
-      a.actorName && `Виконавець: ${a.actorName}`, exactActor && `Події виконавця: ${exactActor}`,
-      a.direction === 'asc' && 'Спочатку давні'].filter((v): v is string => !!v));
+    this.activeFilters.set([a.fromDate && t('З {0}', a.fromDate), a.toDate && t('До {0}', a.toDate), a.action && this.actionLabel(a.action),
+      a.actorName && t('Виконавець: {0}', a.actorName), exactActor && t('Події виконавця: {0}', exactActor),
+      a.direction === 'asc' && t('Спочатку давні')].filter((v): v is string => !!v));
   }
   load() {
     if (!this.allowed()) return;
@@ -164,10 +167,10 @@ export class AuditLog {
         if (key !== this.sessionKey() || version !== this.auth.sessionVersion()) return;
         if (err instanceof HttpErrorResponse && err.status === 401) { this.auth.invalidateSession(); return; }
         if (err instanceof HttpErrorResponse && err.status === 403) {
-          this.error.set('Доступ до журналу заборонено.');
+          this.error.set(t('Доступ до журналу заборонено.'));
           this.auth.getSession().pipe(takeUntilDestroyed(this.destroy)).subscribe({ error: () => {} }); return;
         }
-        this.error.set(err instanceof HttpErrorResponse && err.status === 400 ? 'Перевірте параметри журналу.' : 'Не вдалося завантажити журнал.');
+        this.error.set(err instanceof HttpErrorResponse && err.status === 400 ? t('Перевірте параметри журналу.') : t('Не вдалося завантажити журнал.'));
       },
     });
   }

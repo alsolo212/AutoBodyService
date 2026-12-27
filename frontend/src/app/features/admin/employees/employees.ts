@@ -1,3 +1,5 @@
+import { displayLocale } from '../../../core/i18n/locale';
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -19,6 +21,7 @@ const validText: ValidatorFn = control => {
   styleUrl: './employees.scss',
 })
 export class Employees {
+  protected readonly t = t;
   private readonly api = inject(EmployeesApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(NonNullableFormBuilder);
@@ -43,7 +46,7 @@ export class Employees {
     this.loading.set(true); this.loadError.set('');
     this.api.list().pipe(finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: employees => this.employees.set(employees),
-      error: (error: unknown) => this.loadError.set(this.message(error, 'Не вдалося завантажити працівників.')),
+      error: (error: unknown) => this.loadError.set(this.message(error, t('Не вдалося завантажити працівників.'))),
     });
   }
   edit(employee: Employee) {
@@ -67,10 +70,10 @@ export class Employees {
       finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: employee => {
-        this.employees.update(items => [...items.filter(item => item.id !== employee.id), employee].sort((a, b) => a.fullName.localeCompare(b.fullName, 'uk')));
-        this.cancelEdit(); this.notice.set(current ? 'Дані працівника збережено.' : 'Працівника додано.');
+        this.employees.update(items => [...items.filter(item => item.id !== employee.id), employee].sort((a, b) => a.fullName.localeCompare(b.fullName, displayLocale())));
+        this.cancelEdit(); this.notice.set(current ? t('Дані працівника збережено.') : t('Працівника додано.'));
       },
-      error: (error: unknown) => this.actionError.set(this.message(error, 'Не вдалося зберегти працівника.')),
+      error: (error: unknown) => this.actionError.set(this.message(error, t('Не вдалося зберегти працівника.'))),
     });
   }
   confirmDeactivation(employee: Employee) {
@@ -90,19 +93,19 @@ export class Employees {
       next: updated => {
         this.employees.update(items => items.map(item => item.id === updated.id ? updated : item));
         if (this.editing()?.id === updated.id) this.editing.set(updated);
-        this.notice.set(active ? 'Працівника активовано.' : 'Працівника деактивовано.');
+        this.notice.set(active ? t('Працівника активовано.') : t('Працівника деактивовано.'));
       },
-      error: (error: unknown) => this.actionError.set(this.message(error, 'Не вдалося змінити активність.')),
+      error: (error: unknown) => this.actionError.set(this.message(error, t('Не вдалося змінити активність.'))),
     });
   }
   private message(error: unknown, fallback: string) {
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 401) return 'Сесію завершено. Увійдіть знову.';
-      if (error.status === 403) return 'Доступ до працівників заборонено.';
-      if (error.status === 409) return 'Дані працівника змінилися. Оновіть список і повторіть дію.';
-      if (error.status === 404) return 'Працівника не знайдено. Оновіть список.';
-      if (error.status === 400) return 'Сервер відхилив дані. Перевірте введені значення.';
+      if (error.status === 401) return t('Сесію завершено. Увійдіть знову.');
+      if (error.status === 403) return t('Доступ до працівників заборонено.');
+      if (error.status === 409) return t('Дані працівника змінилися. Оновіть список і повторіть дію.');
+      if (error.status === 404) return t('Працівника не знайдено. Оновіть список.');
+      if (error.status === 400) return t('Сервер відхилив дані. Перевірте введені значення.');
     }
-    return `${fallback} Перевірте з’єднання та спробуйте ще раз.`;
+    return t('{0} Перевірте з’єднання та спробуйте ще раз.', fallback);
   }
 }

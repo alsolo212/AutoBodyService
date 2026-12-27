@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
@@ -10,6 +11,7 @@ import {
   LandingFavicon,
   PublicLanding,
   formatCompactWeeklyHours,
+  landingBrandInLanguage,
   landingFaviconUrl,
 } from '../../../core/landing';
 import { BrandName } from '../../../shared/brand-name/brand-name';
@@ -69,36 +71,43 @@ function isMediaSection(section: LandingSection): section is MediaSection {
   templateUrl: './landing-settings.html',
 })
 export class LandingSettings {
+  protected readonly t = t;
   private readonly api = inject(LandingSettingsApi);
   private readonly publicLanding = inject(PublicLanding);
   private readonly destroyRef = inject(DestroyRef);
   private readonly forms = inject(NonNullableFormBuilder);
   protected readonly contactInfo = inject(PublicContactInfo);
+  protected previewPublishedBrand(brand: LandingBrand) {
+    return landingBrandInLanguage(brand, this.editingRussian());
+  }
   protected readonly formatPhone = formatPublicPhone;
 
   protected readonly sections: ReadonlyArray<{ key: LandingSection; label: string }> = [
-    { key: 'brand', label: 'Бренд і значок вкладки' },
-    { key: 'hero', label: 'Перший екран' },
-    { key: 'about', label: 'Про нас' },
-    { key: 'contacts', label: 'Фото контактів' },
-    { key: 'footer', label: 'Текст футера' },
+    { key: 'brand', label: t('Бренд і значок вкладки') },
+    { key: 'hero', label: t('Перший екран') },
+    { key: 'about', label: t('Про нас') },
+    { key: 'contacts', label: t('Фото контактів') },
+    { key: 'footer', label: t('Текст футера') },
   ];
   protected readonly brandStyles: ReadonlyArray<{ value: LandingBrandStyle; label: string }> = [
-    { value: 'dark', label: 'Темний' },
-    { value: 'green', label: 'Зелений' },
-    { value: 'darkGreen', label: 'Темний, потім зелений' },
-    { value: 'greenDark', label: 'Зелений, потім темний' },
+    { value: 'dark', label: t('Темний') },
+    { value: 'green', label: t('Зелений') },
+    { value: 'darkGreen', label: t('Темний, потім зелений') },
+    { value: 'greenDark', label: t('Зелений, потім темний') },
   ];
   protected readonly faviconStyles: ReadonlyArray<{ value: LandingFavicon; label: string }> = [
-    { value: 'car', label: 'Автомобіль' },
-    { value: 'wheel', label: 'Колесо' },
-    { value: 'abstract', label: 'Абстрактний знак' },
-    { value: 'custom', label: 'Власний значок' },
+    { value: 'car', label: t('Автомобіль') },
+    { value: 'wheel', label: t('Колесо') },
+    { value: 'abstract', label: t('Абстрактний знак') },
+    { value: 'custom', label: t('Власний значок') },
   ];
   protected readonly limits = limits;
   protected readonly maxNameWords = maxNameWords;
   protected readonly maxBrandNameLength = maxBrandNameLength;
   protected readonly currentYear = new Date().getFullYear();
+
+  protected readonly contentLanguage = signal<'uk' | 'ru'>('uk');
+  protected readonly editingRussian = computed(() => this.contentLanguage() === 'ru');
 
   protected readonly form = this.forms.group({
     brand: this.forms.group({
@@ -108,11 +117,22 @@ export class LandingSettings {
       tagline: textControl(limits.tagline, { optional: true }),
       style: this.forms.control<LandingBrandStyle>('dark'),
       favicon: this.forms.control<LandingFavicon>('car'),
+      russian: this.forms.group({
+        nameWords: this.forms.array<FormControl<string>>([], controls =>
+          controls.value.join('').length > maxBrandNameLength ? { combinedLength: true } : null),
+        tagline: textControl(limits.tagline, { optional: true }),
+      }),
     }),
     hero: this.forms.group({
       eyebrow: textControl(limits.eyebrow),
       title: textControl(limits.title),
       highlight: textControl(limits.highlight, { optional: true }),
+      russian: this.forms.group({
+        eyebrow: textControl(limits.eyebrow, { optional: true }),
+        title: textControl(limits.title, { optional: true }),
+        highlight: textControl(limits.highlight, { optional: true }),
+        description: textControl(limits.description, { optional: true, multiline: true }),
+      }),
       description: textControl(limits.description, { multiline: true }),
       photo: this.createPhotoControls(),
     }),
@@ -120,6 +140,15 @@ export class LandingSettings {
       eyebrow: textControl(limits.eyebrow),
       title: textControl(limits.title),
       description: textControl(limits.description, { multiline: true }),
+      russian: this.forms.group({
+        eyebrow: textControl(limits.eyebrow, { optional: true }),
+        title: textControl(limits.title, { optional: true }),
+        description: textControl(limits.description, { optional: true, multiline: true }),
+        advantages: this.forms.array(Array.from({ length: 3 }, () => this.forms.group({
+          title: textControl(limits.advantageTitle, { optional: true }),
+          description: textControl(limits.advantageDescription, { optional: true, multiline: true }),
+        }))),
+      }),
       advantages: this.forms.array(Array.from({ length: 3 }, () => this.forms.group({
         title: textControl(limits.advantageTitle),
         description: textControl(limits.advantageDescription, { multiline: true }),
@@ -127,7 +156,10 @@ export class LandingSettings {
       photo: this.createPhotoControls(),
     }),
     contacts: this.forms.group({ photo: this.createPhotoControls() }),
-    footer: this.forms.group({ description: textControl(limits.footer, { multiline: true }) }),
+    footer: this.forms.group({
+      description: textControl(limits.footer, { multiline: true }),
+      russian: this.forms.group({ description: textControl(limits.footer, { optional: true, multiline: true }) }),
+    }),
   });
 
   private readonly formEvents = toSignal(this.form.events);
@@ -135,8 +167,39 @@ export class LandingSettings {
     this.formEvents();
     return this.form.getRawValue();
   });
-  protected readonly words = this.form.controls.brand.controls.nameWords;
-  protected readonly advantages = this.form.controls.about.controls.advantages;
+  protected readonly brandText = computed(() => this.editingRussian()
+    ? this.form.controls.brand.controls.russian.controls : this.form.controls.brand.controls);
+  protected readonly heroText = computed(() => this.editingRussian()
+    ? this.form.controls.hero.controls.russian.controls : this.form.controls.hero.controls);
+  protected readonly aboutText = computed(() => this.editingRussian()
+    ? this.form.controls.about.controls.russian.controls : this.form.controls.about.controls);
+  protected readonly footerText = computed(() => this.editingRussian()
+    ? this.form.controls.footer.controls.russian.controls : this.form.controls.footer.controls);
+  protected readonly words = computed(() => this.brandText().nameWords);
+  protected readonly advantages = computed(() => this.aboutText().advantages);
+
+  protected readonly previewHero = computed(() => {
+    const { russian, ...ukrainian } = this.draft().hero;
+    return this.editingRussian() ? {
+      ...ukrainian, eyebrow: russian.eyebrow || ukrainian.eyebrow, title: russian.title || ukrainian.title,
+      highlight: russian.highlight || ukrainian.highlight, description: russian.description || ukrainian.description,
+    } : ukrainian;
+  });
+  protected readonly previewAbout = computed(() => {
+    const { russian, ...ukrainian } = this.draft().about;
+    return this.editingRussian() ? {
+      ...ukrainian, eyebrow: russian.eyebrow || ukrainian.eyebrow, title: russian.title || ukrainian.title,
+      description: russian.description || ukrainian.description,
+      advantages: ukrainian.advantages.map((item, index) => ({
+        title: russian.advantages[index].title || item.title,
+        description: russian.advantages[index].description || item.description,
+      })),
+    } : ukrainian;
+  });
+  protected readonly previewFooter = computed(() => {
+    const { description, russian } = this.draft().footer;
+    return (this.editingRussian() && russian.description) || description;
+  });
   protected readonly saved = signal<LandingSettingsData | null>(null);
   protected readonly media = signal<Partial<Record<MediaSection, MediaDraft>>>({});
   protected readonly feedback = signal<Partial<Record<LandingSection, Feedback>>>({});
@@ -145,10 +208,10 @@ export class LandingSettings {
   protected readonly weeklyHours = signal<ReturnType<typeof formatCompactWeeklyHours>>([]);
   readonly saving = computed(() => this.pending() !== null && this.pending() !== 'all');
 
-  protected readonly previewBrand = computed<LandingBrand>(() => ({
+  protected readonly previewBrand = computed<LandingBrand>(() => landingBrandInLanguage({
     ...this.draft().brand,
     faviconUrl: this.media().brand?.url ?? this.saved()?.brand.faviconUrl ?? null,
-  }));
+  }, this.editingRussian()));
   protected readonly failedFavicon = signal('');
   protected readonly previewFavicon = computed(() => {
     const brand = this.previewBrand();
@@ -177,7 +240,7 @@ export class LandingSettings {
   protected load(section?: LandingSection): void {
     if (this.pending()) return;
     if (section && this.hasChanges(section)
-      && !window.confirm('Оновити розділ? Незбережені зміни цього розділу буде втрачено.')) return;
+      && !window.confirm(t('Оновити розділ? Незбережені зміни цього розділу буде втрачено.'))) return;
 
     this.pending.set(section ?? 'all');
     if (!section) this.initialError.set('');
@@ -195,7 +258,7 @@ export class LandingSettings {
         }
       },
       error: (error: HttpErrorResponse) => {
-        const message = accessError(error) || 'Не вдалося завантажити налаштування. Спробуйте ще раз.';
+        const message = accessError(error) || t('Не вдалося завантажити налаштування. Спробуйте ще раз.');
         if (section) this.setFeedback(section, { kind: 'conflict', text: message });
         else this.initialError.set(message);
       },
@@ -203,15 +266,15 @@ export class LandingSettings {
   }
 
   protected addWord(): void {
-    if (this.words.length >= maxNameWords) return;
-    this.words.push(textControl(limits.word, { word: true }));
-    this.words.markAsDirty();
+    if (this.words().length >= maxNameWords) return;
+    this.words().push(textControl(limits.word, { word: true }));
+    this.words().markAsDirty();
   }
 
   protected removeWord(index: number): void {
-    if (this.words.length <= 1) return;
-    this.words.removeAt(index);
-    this.words.markAsDirty();
+    if (this.words().length <= (this.editingRussian() ? 0 : 1)) return;
+    this.words().removeAt(index);
+    this.words().markAsDirty();
   }
 
   protected photoPreview(section: PhotoSection) {
@@ -248,7 +311,7 @@ export class LandingSettings {
     if (!file.size || file.size > (favicon ? maxFaviconSize : maxPhotoSize) || !hasAllowedType) {
       this.setFeedback(section, {
         kind: 'error',
-        text: favicon ? 'Виберіть файл PNG до 512 КіБ.' : 'Виберіть файл JPEG, PNG або WebP до 5 МіБ.',
+        text: favicon ? t('Виберіть файл PNG до 512 КіБ.') : t('Виберіть файл JPEG, PNG або WebP до 5 МіБ.'),
       });
       return;
     }
@@ -280,12 +343,12 @@ export class LandingSettings {
     const form = this.form.controls[section];
     form.markAllAsTouched();
     if (form.invalid) {
-      this.setFeedback(section, { kind: 'error', text: 'Перевірте виділені поля.' });
+      this.setFeedback(section, { kind: 'error', text: t('Перевірте виділені поля.') });
       return;
     }
     const brand = this.previewBrand();
     if (section === 'brand' && brand.favicon === 'custom' && !brand.faviconUrl) {
-      this.setFeedback(section, { kind: 'error', text: 'Додайте PNG-файл власного значка.' });
+      this.setFeedback(section, { kind: 'error', text: t('Додайте PNG-файл власного значка.') });
       return;
     }
     const media = isMediaSection(section) ? this.media()[section] : undefined;
@@ -299,7 +362,7 @@ export class LandingSettings {
     ).subscribe({
       next: updated => {
         this.applySection(section, updated);
-        this.setFeedback(section, { kind: 'success', text: 'Зміни збережено й опубліковано.' });
+        this.setFeedback(section, { kind: 'success', text: t('Зміни збережено й опубліковано.') });
         const published = this.saved();
         if (section === 'brand' && published) this.publicLanding.updatePublishedBrand(published.brand);
       },
@@ -307,7 +370,7 @@ export class LandingSettings {
         if (error.status === 409) {
           this.setFeedback(section, {
             kind: 'conflict',
-            text: 'Цей розділ уже змінили. Оновіть його перед збереженням.',
+            text: t('Цей розділ уже змінили. Оновіть його перед збереженням.'),
           });
           return;
         }
@@ -316,7 +379,7 @@ export class LandingSettings {
           kind: 'error',
           text: accessError(error) || (typeof detail === 'string' && detail
             ? detail
-            : 'Не вдалося зберегти зміни. Спробуйте ще раз.'),
+            : t('Не вдалося зберегти зміни. Спробуйте ще раз.')),
         });
       },
     });
@@ -350,19 +413,20 @@ export class LandingSettings {
   private resetControls(settings: Partial<LandingSettingsData>): void {
     const { brand, hero, about, contacts, footer } = settings;
     if (brand) {
-      while (this.words.length > brand.nameWords.length) this.words.removeAt(this.words.length - 1);
-      while (this.words.length < brand.nameWords.length) {
-        this.words.push(textControl(limits.word, { word: true }));
+      const { nameWords, russian } = this.form.controls.brand.controls;
+      for (const [control, names] of [[nameWords, brand.nameWords], [russian.controls.nameWords, brand.russian?.nameWords ?? []]] as const) {
+        while (control.length > names.length) control.removeAt(control.length - 1);
+        while (control.length < names.length) control.push(textControl(limits.word, { word: true }));
       }
-      this.form.controls.brand.reset(brand);
+      this.form.controls.brand.reset({ ...brand, russian: brand.russian ?? undefined });
     }
-    if (hero) this.form.controls.hero.reset(hero);
-    if (about) this.form.controls.about.reset(about);
+    if (hero) this.form.controls.hero.reset({ ...hero, russian: hero.russian ?? undefined });
+    if (about) this.form.controls.about.reset({ ...about, russian: about.russian ?? undefined });
     if (contacts) this.form.controls.contacts.reset(contacts);
-    if (footer) this.form.controls.footer.reset(footer);
+    if (footer) this.form.controls.footer.reset({ ...footer, russian: footer.russian ?? undefined });
   }
 }
 
 function accessError(error: HttpErrorResponse): string {
-  return error.status === 401 || error.status === 403 ? 'Доступ заборонено або сесію завершено.' : '';
+  return error.status === 401 || error.status === 403 ? t('Доступ заборонено або сесію завершено.') : '';
 }

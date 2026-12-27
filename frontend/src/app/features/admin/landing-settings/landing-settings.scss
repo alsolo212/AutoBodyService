@@ -132,3 +132,15 @@ textarea.field__input { min-height: 4.75rem; resize: vertical; }
   .editor { padding: 1.25rem; }
   .editor-layout { grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); }
 }
+
+.landing-language {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+
+  label { display: inline-flex; position: relative; }
+  input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  span { padding: .5rem .75rem; }
+  input:checked + span { border-bottom: 2px solid; font-weight: 600; }
+  input:focus-visible + span { outline: 2px solid; }
+}

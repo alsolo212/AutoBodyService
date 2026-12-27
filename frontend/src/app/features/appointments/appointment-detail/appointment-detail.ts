@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -11,6 +12,7 @@ import { AuthService } from '../../../core/auth';
 
 @Component({ selector: 'app-appointment-detail', imports: [RouterLink, AccountShell, CancelAppointment], templateUrl: './appointment-detail.html', styleUrl: './appointment-detail.scss' })
 export class AppointmentDetail {
+  protected readonly t = t;
   private readonly api = inject(AppointmentsApi);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
@@ -34,6 +36,6 @@ export class AppointmentDetail {
       }))), takeUntilDestroyed(this.destroyRef),
     ).subscribe(item => { this.item.set(item); this.loading.set(false); });
   }
-  onCancelled() { this.message.set('Запис скасовано.'); this.reload(); }
+  onCancelled() { this.message.set(t('Запис скасовано.')); this.reload(); }
   reload() { this.retry.next(); }
 }

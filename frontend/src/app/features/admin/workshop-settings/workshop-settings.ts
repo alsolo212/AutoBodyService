@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { Component, DestroyRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -10,6 +11,7 @@ import { WorkplaceSettings } from '../workplace-settings/workplace-settings';
 type SettingsTab = 'contacts' | 'prices' | 'workplaces' | 'schedule' | 'landing';
 @Component({ selector: 'app-workshop-settings', imports: [PricesEditor, WorkshopContacts, ScheduleSettings, WorkplaceSettings, LandingSettings], templateUrl: './workshop-settings.html', styleUrl: './workshop-settings.scss' })
 export class WorkshopSettings {
+  protected readonly t = t;
   private readonly contacts = viewChild(WorkshopContacts);
   private readonly prices = viewChild(PricesEditor);
   private readonly workplaces = viewChild(WorkplaceSettings);
@@ -34,9 +36,9 @@ export class WorkshopSettings {
   }
   canLeave() {
     if (this.busy()) {
-      this.guardMessage.set('Зачекайте завершення збереження перед переходом.'); return false;
+      this.guardMessage.set(t('Зачекайте завершення збереження перед переходом.')); return false;
     }
-    return !this.hasUnsavedChanges() || window.confirm('Є незбережені зміни налаштувань. Залишити сторінку без збереження?');
+    return !this.hasUnsavedChanges() || window.confirm(t('Є незбережені зміни налаштувань. Залишити сторінку без збереження?'));
   }
   @HostListener('window:beforeunload', ['$event'])
   beforeUnload(event: BeforeUnloadEvent) {

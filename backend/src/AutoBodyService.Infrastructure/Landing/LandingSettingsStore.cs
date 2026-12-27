@@ -18,7 +18,10 @@ public sealed class LandingSectionRecord
 
 public sealed class LandingSettingsStore(ApplicationDbContext db, IAdminAuditWriter audit) : ILandingSettings
 {
-    private static readonly JsonSerializerOptions StorageJson = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions StorageJson = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    };
 
     internal static LandingSectionRecord[] Defaults()
     {
@@ -71,6 +74,14 @@ public sealed class LandingSettingsStore(ApplicationDbContext db, IAdminAuditWri
         Guid? mediaId = removeMedia ? null : row.MediaId;
         if (upload is not null) mediaId = Guid.NewGuid();
         var nextVersion = checked(version + 1);
+        content = (content, Publish(row).Content) switch
+        {
+            (LandingBrand { Russian: null } next, LandingBrand old) => next with { Russian = old.Russian },
+            (LandingHero { Russian: null } next, LandingHero old) => next with { Russian = old.Russian },
+            (LandingAbout { Russian: null } next, LandingAbout old) => next with { Russian = old.Russian },
+            (LandingFooter { Russian: null } next, LandingFooter old) => next with { Russian = old.Russian },
+            _ => content
+        };
         var settings = Serialize(content);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var written = await db.LandingSections.Where(item => item.Section == section && item.Version == version)

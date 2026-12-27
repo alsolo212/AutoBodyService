@@ -1,103 +1,103 @@
 <app-admin-shell [wide]="true">
   <div class="board-main">
-    <nav class="breadcrumbs" aria-label="Шлях сторінки"><a routerLink="/admin">Панель керування</a><span aria-hidden="true">/</span><span aria-current="page">Замовлення</span></nav>
-    <h1 class="workspace-page-title">Замовлення</h1>
-    <p class="intro workspace-page-intro">Оберіть наступний етап на картці або перетягніть її до сусідньої колонки. Зміна потребує підтвердження.</p>
-    <form class="filters workspace-first-section" [formGroup]="filterForm" (ngSubmit)="applyFilters()" aria-label="Фільтри замовлень">
-      <div class="field search"><label class="field__label" for="search">Пошук клієнта або авто</label><input class="field__input" id="search" formControlName="search" maxlength="100" enterkeyhint="search" placeholder="Ім’я, телефон, номер авто, VIN, марка" /></div>
-      <button class="button button--secondary filter-toggle" type="button" aria-label="Додаткові фільтри" aria-controls="advanced-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">
+    <nav class="breadcrumbs" [attr.aria-label]="t('Шлях сторінки')"><a routerLink="/admin">{{ t('Панель керування') }}</a><span aria-hidden="true">/</span><span aria-current="page">{{ t('Замовлення') }}</span></nav>
+    <h1 class="workspace-page-title">{{ t('Замовлення') }}</h1>
+    <p class="intro workspace-page-intro">{{ t('Оберіть наступний етап на картці або перетягніть її до сусідньої колонки. Зміна потребує підтвердження.') }}</p>
+    <form class="filters workspace-first-section" [formGroup]="filterForm" (ngSubmit)="applyFilters()" [attr.aria-label]="t('Фільтри замовлень')">
+      <div class="field search"><label class="field__label" for="search">{{ t('Пошук клієнта або авто') }}</label><input class="field__input" id="search" formControlName="search" maxlength="100" enterkeyhint="search" [attr.placeholder]="t('Ім’я, телефон, номер авто, VIN, марка')" /></div>
+      <button class="button button--secondary filter-toggle" type="button" [attr.aria-label]="t('Додаткові фільтри')" aria-controls="advanced-filters" [attr.aria-expanded]="filtersExpanded()" (click)="filtersExpanded.update(value => !value)">
         <svg class="filter-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
-        <span class="filter-toggle__label">Фільтри</span><span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>
+        <span class="filter-toggle__label">{{ t('Фільтри') }}</span><span aria-hidden="true">{{ filtersExpanded() ? '−' : '+' }}</span>
         @if (hasAdvancedFilters()) { <span class="filter-indicator" aria-hidden="true"></span> }
       </button>
-      <button class="button button--primary filter-apply" type="submit" [disabled]="loading() || saving()">Застосувати</button>
-      @if (hasAdvancedFilters()) { <span class="visually-hidden" role="status">Додаткові фільтри застосовано.</span> }
+      <button class="button button--primary filter-apply" type="submit" [disabled]="loading() || saving()">{{ t('Застосувати') }}</button>
+      @if (hasAdvancedFilters()) { <span class="visually-hidden" role="status">{{ t('Додаткові фільтри застосовано.') }}</span> }
       <div class="advanced-filters" id="advanced-filters" [hidden]="!filtersExpanded()">
-      <div class="field"><label class="field__label" for="filter-status">Статус</label><select class="field__input" id="filter-status" formControlName="status"><option value="">Усі статуси</option>@for (status of filterStatuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }</select></div>
-      <div class="field"><label class="field__label" for="from">Огляд від</label><input class="field__input" id="from" type="date" formControlName="from" /></div>
-      <div class="field"><label class="field__label" for="to">Огляд до</label><input class="field__input" id="to" type="date" formControlName="to" /></div>
-      <div class="field"><label class="field__label" for="sort">Сортувати за</label><select class="field__input" id="sort" formControlName="sort"><option value="inspection">Часом огляду</option><option value="created">Датою запису</option><option value="customer">Клієнтом</option></select></div>
-      <div class="field"><label class="field__label" for="direction">Порядок</label><select class="field__input" id="direction" formControlName="direction"><option value="asc">За зростанням</option><option value="desc">За спаданням</option></select></div>
-      <div class="field"><label class="field__label" for="page-size">На сторінці</label><select class="field__input" id="page-size" formControlName="pageSize"><option [ngValue]="5">5</option><option [ngValue]="10">10</option><option [ngValue]="15">15</option><option [ngValue]="20">20</option><option [ngValue]="25">25</option></select></div>
-      <p class="field__hint terminal-sort-hint">Завершені та скасовані замовлення показано від найновіших за датою зміни статусу.</p>
+      <div class="field"><label class="field__label" for="filter-status">{{ t('Статус') }}</label><select class="field__input" id="filter-status" formControlName="status"><option value="">{{ t('Усі статуси') }}</option>@for (status of filterStatuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }</select></div>
+      <div class="field"><label class="field__label" for="from">{{ t('Огляд від') }}</label><input class="field__input" id="from" type="date" formControlName="from" /></div>
+      <div class="field"><label class="field__label" for="to">{{ t('Огляд до') }}</label><input class="field__input" id="to" type="date" formControlName="to" /></div>
+      <div class="field"><label class="field__label" for="sort">{{ t('Сортувати за') }}</label><select class="field__input" id="sort" formControlName="sort"><option value="inspection">{{ t('Часом огляду') }}</option><option value="created">{{ t('Датою запису') }}</option><option value="customer">{{ t('Клієнтом') }}</option></select></div>
+      <div class="field"><label class="field__label" for="direction">{{ t('Порядок') }}</label><select class="field__input" id="direction" formControlName="direction"><option value="asc">{{ t('За зростанням') }}</option><option value="desc">{{ t('За спаданням') }}</option></select></div>
+      <div class="field"><label class="field__label" for="page-size">{{ t('На сторінці') }}</label><select class="field__input" id="page-size" formControlName="pageSize"><option [ngValue]="5">5</option><option [ngValue]="10">10</option><option [ngValue]="15">15</option><option [ngValue]="20">20</option><option [ngValue]="25">25</option></select></div>
+      <p class="field__hint terminal-sort-hint">{{ t('Завершені та скасовані замовлення показано від найновіших за датою зміни статусу.') }}</p>
       </div>
     </form>
-    @if (onlyUninspected()) { <p role="status">Показано лише записи, що очікують огляду. Застосуйте фільтри, щоб показати всю колонку.</p> }
+    @if (onlyUninspected()) { <p role="status">{{ t('Показано лише записи, що очікують огляду. Застосуйте фільтри, щоб показати всю колонку.') }}</p> }
     @if (actionMessage() || success() || saving() || error() || (loading() && hasLoaded())) {
       <div class="board-feedback">
         @if (actionMessage()) { <div class="auth-alert" role="alert">{{ actionMessage() }}</div> }
-        @if (error()) { <div class="auth-alert" role="alert">{{ error() }} @if (hasLoaded()) { Показані дані можуть бути неактуальними. } <button class="inline-button" type="button" (click)="reload()">Спробувати ще раз</button></div> }
-        @if (saving() || (loading() && hasLoaded())) { <p role="status">Оновлюємо замовлення…</p> }
+        @if (error()) { <div class="auth-alert" role="alert">{{ error() }} @if (hasLoaded()) { {{ t('Показані дані можуть бути неактуальними.') }} } <button class="inline-button" type="button" (click)="reload()">{{ t('Спробувати ще раз') }}</button></div> }
+        @if (saving() || (loading() && hasLoaded())) { <p role="status">{{ t('Оновлюємо замовлення…') }}</p> }
         @else if (success()) { <p class="profile-success" role="status">{{ success() }}</p> }
       </div>
     }
-    @if (loading() && !hasLoaded()) { <p class="loading" role="status">Завантажуємо замовлення…</p> }
-    <nav class="mobile-statuses" aria-label="Перейти до статусу">@for (status of statuses; track status) { <button type="button" (click)="scrollToStatus(status)">{{ statusLabel(status) }}</button> }</nav>
-    <div class="board-scroll" tabindex="0" aria-label="Дошка замовлень">
+    @if (loading() && !hasLoaded()) { <p class="loading" role="status">{{ t('Завантажуємо замовлення…') }}</p> }
+    <nav class="mobile-statuses" [attr.aria-label]="t('Перейти до статусу')">@for (status of statuses; track status) { <button type="button" (click)="scrollToStatus(status)">{{ statusLabel(status) }}</button> }</nav>
+    <div class="board-scroll" tabindex="0" [attr.aria-label]="t('Дошка замовлень')">
       <div class="board" cdkDropListGroup>
         @for (column of columns(); track column.status) {
           <section class="column" [attr.aria-labelledby]="'column-' + column.status">
-            <header class="column-header"><h2 [id]="'column-' + column.status" tabindex="-1">{{ statusLabel(column.status) }}</h2><span [attr.aria-label]="column.status === 'InProgress' ? capacityLabel(column.total) : 'Кількість: ' + column.total">{{ column.total }}@if (column.status === 'InProgress') { / {{ capacityState() === 'ready' ? (workplaces() ?? '—') : '—' }} }</span></header>
+            <header class="column-header"><h2 [id]="'column-' + column.status" tabindex="-1">{{ statusLabel(column.status) }}</h2><span [attr.aria-label]="column.status === 'InProgress' ? capacityLabel(column.total) : t('Кількість: ') + column.total">{{ column.total }}@if (column.status === 'InProgress') { / {{ capacityState() === 'ready' ? (workplaces() ?? '—') : '—' }} }</span></header>
             <div class="column-items" cdkDropList [cdkDropListData]="column" [cdkDropListEnterPredicate]="canEnter" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="dropped($event)" [attr.data-status]="column.status" [attr.inert]="error() || loading() || saving() ? '' : null">
               @if (hasLoaded()) {
                 @for (card of column.items; track card.id) {
                   <article class="card" [class.card--paused]="card.status === 'Paused'" [class.card--date-conflict]="card.status === 'Scheduled' && !!card.dateConflict" cdkDrag [cdkDragData]="card" [cdkDragDisabled]="(!next(card.status) && !previous(card.status)) || saving() || loading() || !!error()" [attr.data-card-id]="card.id">
-                    @if (card.registrationNumber || next(card.status) || previous(card.status)) { <div class="card-top">@if (card.registrationNumber) { <span class="registration vehicle-plate" [attr.aria-label]="'Номер автомобіля: ' + card.registrationNumber"><span class="vehicle-plate__number">{{ card.registrationNumber }}</span></span> }@if (next(card.status) || previous(card.status)) { <span class="drag-handle" cdkDragHandle aria-hidden="true" [title]="card.status === 'Paused' ? 'Перетягніть для відновлення або повернення етапу' : 'Перетягніть до сусіднього етапу'">⠿</span> }</div> }
+                    @if (card.registrationNumber || next(card.status) || previous(card.status)) { <div class="card-top">@if (card.registrationNumber) { <span class="registration vehicle-plate" [attr.aria-label]="t('Номер автомобіля: ') + card.registrationNumber"><span class="vehicle-plate__number">{{ card.registrationNumber }}</span></span> }@if (next(card.status) || previous(card.status)) { <span class="drag-handle" cdkDragHandle aria-hidden="true" [title]="card.status === 'Paused' ? t('Перетягніть для відновлення або повернення етапу') : t('Перетягніть до сусіднього етапу')">⠿</span> }</div> }
                     <div class="card-heading">
                       <h3><a [routerLink]="['/admin/appointments', card.id]">{{ card.make }} {{ card.model }}</a></h3>
                       <p class="client">{{ card.customerName }}</p>
-                      <details #cardMenu class="card-menu"><summary [attr.aria-label]="'Дії: ' + card.make + ' ' + card.model">⋯</summary>
-                        <div class="card-menu__items"><a [routerLink]="['/admin/appointments', card.id]" (click)="cardMenu.open = false">Перегляд</a>
-                          @if (card.status === 'AwaitingInspection') { <button type="button" [disabled]="saving() || loading() || card.inspectionPerformed" (click)="cardMenu.open = false; reschedule(card)">Перенести огляд</button><button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; openInspection(card)">{{ card.inspectionPerformed ? 'Скасувати очікування погодження' : 'Очікує погодження' }}</button> }
+                      <details #cardMenu class="card-menu"><summary [attr.aria-label]="t('Дії: ') + card.make + ' ' + card.model">⋯</summary>
+                        <div class="card-menu__items"><a [routerLink]="['/admin/appointments', card.id]" (click)="cardMenu.open = false">{{ t('Перегляд') }}</a>
+                          @if (card.status === 'AwaitingInspection') { <button type="button" [disabled]="saving() || loading() || card.inspectionPerformed" (click)="cardMenu.open = false; reschedule(card)">{{ t('Перенести огляд') }}</button><button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; openInspection(card)">{{ card.inspectionPerformed ? t('Скасувати очікування погодження') : t('Очікує погодження') }}</button> }
                           @if (card.status === 'Scheduled' || card.status === 'InProgress' || card.status === 'Paused' || card.status === 'AwaitingPayment') {
-                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'edit-plan', version: card.version }" (click)="cardMenu.open = false">Змінити вартість або терміни</a>
-                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'correct', version: card.version }" (click)="cardMenu.open = false">Виправити етап</a>
+                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'edit-plan', version: card.version }" (click)="cardMenu.open = false">{{ t('Змінити вартість або терміни') }}</a>
+                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'correct', version: card.version }" (click)="cardMenu.open = false">{{ t('Виправити етап') }}</a>
                           }
                           @if (card.status === 'InProgress' || card.status === 'Paused') {
-                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'delay', version: card.version }" (click)="cardMenu.open = false">Затримка ремонту</a>
+                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'delay', version: card.version }" (click)="cardMenu.open = false">{{ t('Затримка ремонту') }}</a>
                           }
                           @if (card.status === 'InProgress' && !card.hasActivePause) {
-                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'pause', version: card.version }" (click)="cardMenu.open = false">Призупинити ремонт</a>
+                            <a [routerLink]="['/admin/appointments', card.id]" [queryParams]="{ action: 'pause', version: card.version }" (click)="cardMenu.open = false">{{ t('Призупинити ремонт') }}</a>
                           }
-                          @if (canCancel(card.status)) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; cancel(card)">Скасувати</button> }
+                          @if (canCancel(card.status)) { <button type="button" [disabled]="saving() || loading()" (click)="cardMenu.open = false; cancel(card)">{{ t('Скасувати') }}</button> }
                         </div>
                       </details>
                     </div>
-                    @if (card.repairTerminated && card.status !== 'Cancelled') { <p class="inspection-label">Ремонт припинено</p> }
-                    @if (card.isOverCapacity) { <p class="conflict-label">Понад ліміт місць</p> }
-                    @if (card.status === 'Paused') { <p class="paused-label" [attr.title]="card.pauseExpectedReturn ? 'Призупинено до ' + calendarDate(card.pauseExpectedReturn) : null">Призупинено@if (card.pauseExpectedReturn) { до <span aria-hidden="true">{{ calendarDate(card.pauseExpectedReturn).slice(0, 5) }}</span><span class="visually-hidden">{{ calendarDate(card.pauseExpectedReturn) }}</span> }</p> }
-                    @if (card.status === 'AwaitingInspection' && card.inspectionPerformed) { <p class="inspection-label">Очікує погодження</p> }
-                    @if (card.status !== 'Cancelled' && card.needsReschedule) { <p class="inspection-label"><span aria-hidden="true">↪</span> Потребує перенесення</p> }
-                    @if (card.status !== 'Cancelled' && card.dateConflict) { <p class="conflict-label">Конфлікт дати@if (card.status === 'Paused' && card.conflictDate) { · Нестача місць: {{ calendarDate(card.conflictDate) }} } @else if (card.status === 'Scheduled' && card.alternativeStart) { · Найближчий варіант: {{ calendarDate(card.alternativeStart) }} } @else if (card.status === 'Scheduled') { · Вільного варіанта немає }</p> }
-                    @if (card.status === 'AwaitingInspection') { <p class="meta">Огляд: <time [attr.datetime]="card.inspectionStartUtc">{{ format(card.inspectionStartUtc) }}</time></p> }
+                    @if (card.repairTerminated && card.status !== 'Cancelled') { <p class="inspection-label">{{ t('Ремонт припинено') }}</p> }
+                    @if (card.isOverCapacity) { <p class="conflict-label">{{ t('Понад ліміт місць') }}</p> }
+                    @if (card.status === 'Paused') { <p class="paused-label" [attr.title]="card.pauseExpectedReturn ? t('Призупинено до ') + calendarDate(card.pauseExpectedReturn) : null">{{ t('Призупинено') }}@if (card.pauseExpectedReturn) { {{ t('до') }} <span aria-hidden="true">{{ calendarDate(card.pauseExpectedReturn).slice(0, 5) }}</span><span class="visually-hidden">{{ calendarDate(card.pauseExpectedReturn) }}</span> }</p> }
+                    @if (card.status === 'AwaitingInspection' && card.inspectionPerformed) { <p class="inspection-label">{{ t('Очікує погодження') }}</p> }
+                    @if (card.status !== 'Cancelled' && card.needsReschedule) { <p class="inspection-label"><span aria-hidden="true">↪</span> {{ t('Потребує перенесення') }}</p> }
+                    @if (card.status !== 'Cancelled' && card.dateConflict) { <p class="conflict-label">{{ t('Конфлікт дати') }}@if (card.status === 'Paused' && card.conflictDate) { {{ t('· Нестача місць: {0}', calendarDate(card.conflictDate)) }} } @else if (card.status === 'Scheduled' && card.alternativeStart) { {{ t('· Найближчий варіант: {0}', calendarDate(card.alternativeStart)) }} } @else if (card.status === 'Scheduled') { {{ t('· Вільного варіанта немає') }} }</p> }
+                    @if (card.status === 'AwaitingInspection') { <p class="meta">{{ t('Огляд:') }} <time [attr.datetime]="card.inspectionStartUtc">{{ format(card.inspectionStartUtc) }}</time></p> }
                     @if (card.status !== 'Cancelled' && card.repairPlan; as plan) { <p class="plan">{{ price(plan.agreedPriceExact, plan.currency) }}@if (repairPeriod(card); as period) { <br /><span>{{ period.start }} — {{ period.finish }}</span> }</p> }
-                    @if (card.status === 'InProgress' && card.isOverdue) { <p class="conflict-label">Прострочено</p> }
-                    @if (next(card.status); as target) { <button class="button button--secondary card-action" type="button" [disabled]="saving() || loading()" (click)="advance(card)">{{ card.status === 'Paused' ? 'Відновити роботу' : 'Перевести: ' + statusLabel(target) }}</button> }
+                    @if (card.status === 'InProgress' && card.isOverdue) { <p class="conflict-label">{{ t('Прострочено') }}</p> }
+                    @if (next(card.status); as target) { <button class="button button--secondary card-action" type="button" [disabled]="saving() || loading()" (click)="advance(card)">{{ card.status === 'Paused' ? t('Відновити роботу') : t('Перевести: ') + statusLabel(target) }}</button> }
                   </article>
-                } @empty { @if (column.filtered) { <p class="empty">Статус відфільтровано.</p> } @else { <p class="empty">Замовлень немає.</p> } }
+                } @empty { @if (column.filtered) { <p class="empty">{{ t('Статус відфільтровано.') }}</p> } @else { <p class="empty">{{ t('Замовлень немає.') }}</p> } }
               }
             </div>
-            @if (!column.filtered && hasLoaded() && maxPage(column) > 1) { <div class="pagination"><button type="button" [disabled]="column.page <= 1 || saving() || loading() || !!error()" [attr.aria-label]="'Попередня сторінка: ' + statusLabel(column.status)" (click)="changePage(column.status, -1)">←</button><span>Стор. {{ column.page }} / {{ maxPage(column) }}</span><button type="button" [disabled]="column.page >= maxPage(column) || saving() || loading() || !!error()" [attr.aria-label]="'Наступна сторінка: ' + statusLabel(column.status)" (click)="changePage(column.status, 1)">→</button></div> }
+            @if (!column.filtered && hasLoaded() && maxPage(column) > 1) { <div class="pagination"><button type="button" [disabled]="column.page <= 1 || saving() || loading() || !!error()" [attr.aria-label]="t('Попередня сторінка: ') + statusLabel(column.status)" (click)="changePage(column.status, -1)">←</button><span>{{ t('Стор. {0} / {1}', column.page, maxPage(column)) }}</span><button type="button" [disabled]="column.page >= maxPage(column) || saving() || loading() || !!error()" [attr.aria-label]="t('Наступна сторінка: ') + statusLabel(column.status)" (click)="changePage(column.status, 1)">→</button></div> }
           </section>
         }
       </div>
     </div>
-    <app-confirm-dialog #transitionDialog dialogId="board-transition" title="Змінити етап замовлення?" [description]="pendingTransition() ? 'Автомобіль ' + pendingTransition()!.card.make + ' ' + pendingTransition()!.card.model + ': «' + statusLabel(pendingTransition()!.card.status) + '» → «' + statusLabel(pendingTransition()!.target) + '».' : ''" confirmLabel="Змінити етап" confirmStyle="primary" (confirmed)="confirmAdvance()" (closed)="pendingTransition.set(null)" />
+    <app-confirm-dialog #transitionDialog dialogId="board-transition" [title]="t('Змінити етап замовлення?')" [description]="pendingTransition() ? t('Автомобіль ') + pendingTransition()!.card.make + ' ' + pendingTransition()!.card.model + ': «' + statusLabel(pendingTransition()!.card.status) + '» → «' + statusLabel(pendingTransition()!.target) + '».' : ''" [confirmLabel]="t('Змінити етап')" confirmStyle="primary" (confirmed)="confirmAdvance()" (closed)="pendingTransition.set(null)" />
     <dialog #inspectionDialog class="confirm-dialog" aria-labelledby="inspection-dialog-title" (close)="pendingInspection.set(null)" (cancel)="saving() && $event.preventDefault()">
-      <h2 id="inspection-dialog-title">{{ pendingInspection()?.inspectionPerformed ? 'Скасувати очікування погодження?' : 'Позначити очікування погодження?' }}</h2><p>{{ pendingInspection()?.inspectionPerformed ? 'Позначку про проведення огляду буде скасовано.' : 'Огляд буде позначено як проведений.' }}</p>
-      <form (submit)="confirmInspection(); $event.preventDefault()"><div class="dialog-actions"><button type="button" class="button button--secondary" [disabled]="saving()" (click)="inspectionDialog.close()">Закрити</button><button type="submit" class="button button--primary" [disabled]="saving()">Підтвердити</button></div></form>
+      <h2 id="inspection-dialog-title">{{ pendingInspection()?.inspectionPerformed ? t('Скасувати очікування погодження?') : t('Позначити очікування погодження?') }}</h2><p>{{ pendingInspection()?.inspectionPerformed ? t('Позначку про проведення огляду буде скасовано.') : t('Огляд буде позначено як проведений.') }}</p>
+      <form (submit)="confirmInspection(); $event.preventDefault()"><div class="dialog-actions"><button type="button" class="button button--secondary" [disabled]="saving()" (click)="inspectionDialog.close()">{{ t('Закрити') }}</button><button type="submit" class="button button--primary" [disabled]="saving()">{{ t('Підтвердити') }}</button></div></form>
     </dialog>
     <dialog #rollbackDialog class="confirm-dialog" aria-labelledby="rollback-title" aria-describedby="rollback-description" (close)="rollbackClosed()" (cancel)="cancelRollback($event)">
       @if (pendingRollback(); as pending) {
-        <h2 id="rollback-title">Повернути замовлення на попередній етап?</h2>
+        <h2 id="rollback-title">{{ t('Повернути замовлення на попередній етап?') }}</h2>
         <p id="rollback-description">{{ pending.card.make }} {{ pending.card.model }}: «{{ statusLabel(pending.card.status) }}» → «{{ statusLabel(pending.target) }}».</p>
-        @if (pending.card.status === 'InProgress' || pending.card.status === 'Paused') { <p>@if (pending.card.status === 'Paused') { Поточну паузу буде завершено. } Активні призначення працівників буде завершено. За потреби їх потрібно буде створити заново.</p> }
-        @if (pending.card.status === 'AwaitingPayment') { <p>Наявність робочого місця буде перевірено. За потреби призначте працівників заново.</p> }
-        @if (pending.card.status === 'Completed') { <p>Замовлення та суму буде виключено зі звіту. Попередні підтвердження оплати й видачі залишаться в історії; для повторного завершення їх потрібно підтвердити заново. Це не повертає кошти.</p> }
+        @if (pending.card.status === 'InProgress' || pending.card.status === 'Paused') { <p>@if (pending.card.status === 'Paused') { {{ t('Поточну паузу буде завершено.') }} } {{ t('Активні призначення працівників буде завершено. За потреби їх потрібно буде створити заново.') }}</p> }
+        @if (pending.card.status === 'AwaitingPayment') { <p>{{ t('Наявність робочого місця буде перевірено. За потреби призначте працівників заново.') }}</p> }
+        @if (pending.card.status === 'Completed') { <p>{{ t('Замовлення та суму буде виключено зі звіту. Попередні підтвердження оплати й видачі залишаться в історії; для повторного завершення їх потрібно підтвердити заново. Це не повертає кошти.') }}</p> }
         <form (submit)="confirmRollback(); $event.preventDefault()" novalidate>
-          <div class="field"><label class="field__label" for="rollback-reason">Причина повернення</label><textarea id="rollback-reason" class="field__input" [formControl]="rollbackReason" maxlength="500" rows="3" [attr.aria-invalid]="rollbackError() ? 'true' : null"></textarea></div>
+          <div class="field"><label class="field__label" for="rollback-reason">{{ t('Причина повернення') }}</label><textarea id="rollback-reason" class="field__input" [formControl]="rollbackReason" maxlength="500" rows="3" [attr.aria-invalid]="rollbackError() ? 'true' : null"></textarea></div>
           @if (rollbackError()) { <p class="field__error" role="alert">{{ rollbackError() }}</p> }
-          <div class="dialog-actions"><button class="button button--secondary" type="button" [disabled]="saving()" (click)="closeRollback()">Скасувати</button><button class="button button--primary" type="submit" [disabled]="saving() || loading()">Повернути етап</button></div>
+          <div class="dialog-actions"><button class="button button--secondary" type="button" [disabled]="saving()" (click)="closeRollback()">{{ t('Скасувати') }}</button><button class="button button--primary" type="submit" [disabled]="saving() || loading()">{{ t('Повернути етап') }}</button></div>
         </form>
       }
     </dialog>

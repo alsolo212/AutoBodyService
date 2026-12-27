@@ -30,9 +30,9 @@ public sealed class CancelAppointmentService(ApplicationDbContext db, TimeProvid
                             join role in db.Roles.AsNoTracking() on userRole.RoleId equals role.Id
                             where !user.IsBlocked && (role.Name == ApplicationRoles.Admin || role.Name == ApplicationRoles.SuperAdmin)
                             select user.Id).Distinct().ToListAsync(cancellationToken);
-        AddNotification(ownerId, NotificationAudience.Personal, "AppointmentCancelled", "Запис скасовано", "Ваш запис на огляд скасовано.");
+        AddNotification(ownerId, NotificationAudience.Personal, "AppointmentCancelled", new NotificationText("Запис скасовано", "Запись отменена"), new NotificationText("Ваш запис на огляд скасовано.", "Ваша запись на осмотр отменена."));
         foreach (var admin in admins)
-            AddNotification(admin, NotificationAudience.Administrator, "AdminAppointmentCancelled", "Запис скасовано", "Клієнт скасував запис на огляд.");
+            AddNotification(admin, NotificationAudience.Administrator, "AdminAppointmentCancelled", new NotificationText("Запис скасовано", "Запись отменена"), new NotificationText("Клієнт скасував запис на огляд.", "Клиент отменил запись на осмотр."));
 
         var recipients = NotificationDispatch.PendingRecipients(db);
         try
@@ -47,10 +47,7 @@ public sealed class CancelAppointmentService(ApplicationDbContext db, TimeProvid
             return CancelAppointmentResult.Conflict;
         }
 
-        void AddNotification(string recipient, NotificationAudience audience, string type, string title, string message) => db.Notifications.Add(new Notification
-        {
-            Id = Guid.NewGuid(), RecipientId = recipient, AppointmentId = appointmentId, Audience = audience, Type = type,
-            Title = title, Message = message, CreatedAtUtc = now, EventKey = $"status:{statusEvent.Id}:{type}:{recipient}"
-        });
+        void AddNotification(string recipient, NotificationAudience audience, string type, NotificationText title, NotificationText message) =>
+            NotificationEvents.Add(db, recipient, appointmentId, audience, type, title, message, now, $"status:{statusEvent.Id}:{type}:{recipient}");
     }
 }

@@ -214,6 +214,8 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Name).HasMaxLength(PriceListItem.MaxNameLength).IsRequired();
             entity.Property(x => x.Description).HasMaxLength(PriceListItem.MaxDescriptionLength).IsRequired();
+            entity.Property(x => x.NameRu).HasMaxLength(PriceListItem.MaxNameLength);
+            entity.Property(x => x.DescriptionRu).HasMaxLength(PriceListItem.MaxDescriptionLength);
             entity.Property(x => x.Price).HasColumnType("numeric");
             entity.Property<uint>("Version").IsRowVersion();
             entity.HasIndex(x => new { x.SortOrder, x.Id }).HasFilter("\"IsPublished\" AND NOT \"IsArchived\"");
@@ -369,6 +371,8 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.Property(x => x.Type).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Message).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.TitleRu).HasMaxLength(200);
+            entity.Property(x => x.MessageRu).HasMaxLength(1000);
             entity.Property(x => x.EventKey).HasMaxLength(256).IsRequired();
             entity.ToTable(t => t.HasCheckConstraint("CK_Notifications_Audience", "\"Audience\" BETWEEN 0 AND 3"));
             entity.HasIndex(x => x.EventKey).IsUnique();
@@ -427,6 +431,8 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         });
         builder.Entity<ApplicationUser>(entity =>
         {
+            entity.Property(user => user.Language).HasMaxLength(2).HasDefaultValue("uk").IsRequired();
+            entity.ToTable(table => table.HasCheckConstraint("CK_Users_Language", "\"Language\" IN ('uk', 'ru')"));
             entity.Property(user => user.Name).HasMaxLength(200).IsRequired();
             entity.Property(user => user.PhoneNormalized).HasMaxLength(13).IsRequired();
             entity.Property(user => user.UserName).IsRequired();

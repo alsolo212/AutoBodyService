@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, Input, OnChanges, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -10,6 +11,7 @@ import { calendarDate } from '../../../shared/time/kyiv-time';
 
 @Component({ selector: 'app-repair-offer', imports: [RouterLink, ConfirmDialog, ManualContactDialog], templateUrl: './repair-offer.html', styleUrl: './repair-offer.scss' })
 export class RepairOffer implements OnChanges {
+  protected readonly t = t;
   @Input() pauseId: string | null = null;
   private readonly api = inject(RepairPlanningApi);
   private readonly destroyRef = inject(DestroyRef);
@@ -27,7 +29,7 @@ export class RepairOffer implements OnChanges {
     const request: Observable<PauseOffer | PlanningOverview> = this.pauseId ? this.api.pauseOffer(this.pauseId) : this.api.overview();
     request.pipe(finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: result => { if ('candidate' in result) { this.candidate.set(result.candidate); this.expectedReturn.set(result.expectedReturn); this.bufferDays.set(result.bufferDays); } else this.candidate.set(result.earlyOpportunity); },
-      error: () => { this.candidate.set(null); this.error.set('Не вдалося перевірити пропозиції.'); },
+      error: () => { this.candidate.set(null); this.error.set(t('Не вдалося перевірити пропозиції.')); },
     });
   }
   call() { const item = this.candidate(); if (item) this.contact().open(item.id, 'Agreement', item); }
@@ -36,22 +38,22 @@ export class RepairOffer implements OnChanges {
     if (!this.pauseId) {
       this.saving.set(true);
       this.api.dismiss(item, null).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: () => { this.notice.set('План залишено без змін.'); this.load(); },
-        error: () => { this.candidate.set(null); this.error.set('Пропозиція змінилася. Оновіть дані.'); },
+        next: () => { this.notice.set(t('План залишено без змін.')); this.load(); },
+        error: () => { this.candidate.set(null); this.error.set(t('Пропозиція змінилася. Оновіть дані.')); },
       });
       return;
     }
     this.saving.set(true); this.api.decline(this.pauseId, item.id).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.notice.set('Відмову зафіксовано. Шукаємо наступний ремонт.'); this.load(); },
-      error: () => { this.candidate.set(null); this.error.set('Пропозиція змінилася. Оновіть дані.'); },
+      next: () => { this.notice.set(t('Відмову зафіксовано. Шукаємо наступний ремонт.')); this.load(); },
+      error: () => { this.candidate.set(null); this.error.set(t('Пропозиція змінилася. Оновіть дані.')); },
     });
   }
   requestAccept() { const item = this.candidate(); if (item && !this.saving()) { this.pending = item; this.confirmation().open(); } }
   accept() {
     const item = this.pending; this.pending = null; if (!item || this.saving()) return;
     this.saving.set(true); this.api.accept(item, this.pauseId, this.pauseId ? this.bufferDays() : null, this.pauseId ? this.expectedReturn() : null).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.notice.set('Погоджену дату збережено.'); this.load(); },
-      error: (error: unknown) => { this.error.set(error instanceof HttpErrorResponse && error.status === 409 ? 'Зайнятість або замовлення змінилися. Перевірте нову пропозицію.' : 'Не вдалося зберегти дату.'); this.candidate.set(null); },
+      next: () => { this.notice.set(t('Погоджену дату збережено.')); this.load(); },
+      error: (error: unknown) => { this.error.set(error instanceof HttpErrorResponse && error.status === 409 ? t('Зайнятість або замовлення змінилися. Перевірте нову пропозицію.') : t('Не вдалося зберегти дату.')); this.candidate.set(null); },
     });
   }
 }

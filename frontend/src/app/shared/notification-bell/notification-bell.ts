@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/locale';
 import { Component, DestroyRef, ElementRef, HostListener, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
@@ -14,6 +15,7 @@ export function notificationLink(link: string | null): string | null {
 
 @Component({ selector: 'app-notification-bell', imports: [RouterLink], templateUrl: './notification-bell.html', styleUrl: './notification-bell.scss' })
 export class NotificationBell {
+  protected readonly t = t;
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly menuEvents = inject(MobileMenuEvents);
@@ -42,7 +44,7 @@ export class NotificationBell {
     if (this.pending.has(id)) return;
     this.pending.add(id); this.readError.set(''); this.failedId.set(null);
     this.notifications.markRead(id).pipe(finalize(() => this.pending.delete(id))).subscribe({
-      error: () => { this.failedId.set(id); this.readError.set('Не вдалося позначити сповіщення прочитаним.'); },
+      error: () => { this.failedId.set(id); this.readError.set(t('Не вдалося позначити сповіщення прочитаним.')); },
     });
   }
   visit(item: NotificationItem, event: Event) { if (!item.readAtUtc) this.read(item.id); this.dismiss(event); }

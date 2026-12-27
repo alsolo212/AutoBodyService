@@ -1,13 +1,17 @@
+import { t } from '../../core/i18n/locale';
 import { HttpClient } from '@angular/common/http';
 import { afterNextRender, Component, DestroyRef, inject, Injector, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { API_BASE_URL } from '../../core/api-config';
 
-interface PublicPrice { id: string; name: string; description: string; priceExact: string; currency: string; isFrom: boolean; }
+import { localizedText } from '../../core/i18n/locale';
+
+interface PublicPrice { id: string; name: string; description: string; nameRu?: string | null; descriptionRu?: string | null; priceExact: string; currency: string; isFrom: boolean; }
 
 @Component({ selector: 'app-public-prices', templateUrl: './public-prices.html', styleUrl: './public-prices.scss' })
 export class PublicPrices {
+  protected readonly t = t;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -23,5 +27,6 @@ export class PublicPrices {
       finalize(() => { this.loading.set(false); if (!this.destroyRef.destroyed) afterNextRender(() => this.loaded.emit(), { injector: this.injector }); }), takeUntilDestroyed(this.destroyRef),
     ).subscribe({ next: items => this.items.set(items), error: () => { this.items.set([]); this.failed.set(true); } });
   }
-  amount(item: PublicPrice) { return `${item.isFrom ? 'від ' : ''}${item.priceExact.replace('.', ',')} ₴`; }
+  readonly localizedText = localizedText;
+  amount(item: PublicPrice) { return `${item.isFrom ? t('від ') : ''}${item.priceExact.replace('.', ',')} ₴`; }
 }

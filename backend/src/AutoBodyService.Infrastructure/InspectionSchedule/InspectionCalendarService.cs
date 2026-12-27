@@ -85,8 +85,8 @@ public sealed class InspectionCalendarService(ApplicationDbContext db, IInspecti
             await db.ScheduledReminders.Where(r => reopened.Contains(r.AppointmentId) && r.ProcessedAtUtc == null && r.Outcome == "SuspendedSchedule")
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.Outcome, "ResumedSchedule"), cancellationToken);
         foreach (var conflict in conflicts.Where(c => !previousConflicts.Contains(c.Id) && c.Status is not (AppointmentStatus.Cancelled or AppointmentStatus.Completed)))
-            await NotificationEvents.AddForAdministratorsAsync(db, conflict.Id, "AdminCalendarConflict", "Конфлікт розкладу",
-                "Зміна графіка вплинула на запис. Зв’яжіться з клієнтом вручну.", now,
+            await NotificationEvents.AddForAdministratorsAsync(db, conflict.Id, "AdminCalendarConflict", new NotificationText("Конфлікт розкладу", "Конфликт расписания"),
+                new NotificationText("Зміна графіка вплинула на запис. Зв’яжіться з клієнтом вручну.", "Изменение графика затронуло запись. Свяжитесь с клиентом."), now,
                 $"schedule:{version}:{conflict.Id}", cancellationToken);
         var recipients = NotificationDispatch.PendingRecipients(db);
         await db.SaveChangesAsync(cancellationToken);

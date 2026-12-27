@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/locale';
 import { Component, ElementRef, input, output, viewChild } from '@angular/core';
 
 @Component({
@@ -19,8 +20,8 @@ export class ConfirmDialog {
   readonly dialogId = input.required<string>();
   readonly title = input.required<string>();
   readonly description = input.required<string>();
-  readonly cancelLabel = input('Скасувати');
-  readonly confirmLabel = input('Підтвердити');
+  readonly cancelLabel = input(t('Скасувати'));
+  readonly confirmLabel = input(t('Підтвердити'));
   readonly confirmStyle = input<'danger' | 'primary'>('danger');
   readonly confirmed = output<void>();
   readonly closed = output<void>();

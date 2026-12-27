@@ -186,7 +186,7 @@ public sealed class ProfileApiTests
         using var get = await client.GetAsync("/api/profile?userId=" + other.Id);
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
         var json = await get.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(new[] { "name", "phone" }, json.EnumerateObject().Select(p => p.Name).OrderBy(x => x).ToArray());
+        Assert.Equal(new[] { "language", "name", "phone" }, json.EnumerateObject().Select(p => p.Name).OrderBy(x => x).ToArray());
         Assert.Equal("First", json.GetProperty("name").GetString());
         Assert.Equal(own.Phone, json.GetProperty("phone").GetString());
         using var foreignRoute = await client.GetAsync("/api/profile/" + other.Id);

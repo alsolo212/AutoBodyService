@@ -1,8 +1,10 @@
+import { DOCUMENT } from '@angular/common';
+import { Language, language, prepareLanguage, setLanguage } from './i18n/locale';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Subject, catchError, defer, filter, finalize, map, of, switchMap, take, tap, throwError } from 'rxjs';
+import { Subject, catchError, defer, filter, finalize, from, map, of, switchMap, take, tap, throwError } from 'rxjs';
 
-export interface AuthSession { name: string; phone: string; roles: string[]; mustChangePassword: boolean; }
+export interface AuthSession { name: string; phone: string; roles: string[]; mustChangePassword: boolean; language?: Language; }
 export interface Credentials { phone: string; password: string; }
 export interface Registration extends Credentials { name: string; }
 export function destination(session: AuthSession, returnToBooking = false): string {
@@ -14,13 +16,35 @@ export const bookingReturn = (value: string | null): boolean => value === '/acco
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
+  private readonly document = inject(DOCUMENT);
   readonly session = signal<AuthSession | null>(null);
   readonly passwordChanging = signal(false);
   readonly passwordChangeRevision = signal(0);
   readonly passwordChanges = new Subject<'start' | 'end'>();
   private sessionRevision = 0;
+  private languageRevision = 0;
+  languageVersion() { return this.languageRevision; }
   sessionVersion() { return this.sessionRevision; }
-  invalidateSession() { this.sessionRevision++; this.session.set(null); }
+  invalidateSession() { this.sessionRevision++; this.applySession(null); }
+  private applySession(session: AuthSession | null) {
+    setLanguage(session?.language);
+    if (session?.language === 'ru') void prepareLanguage('ru').catch(() => undefined);
+    this.document.documentElement.lang = language();
+    this.session.set(session);
+  }
+
+  acceptSession(session: AuthSession, languageRevision: number) {
+    const newerLanguage = this.session()?.language;
+    this.applySession(languageRevision === this.languageRevision ? session : { ...session, language: newerLanguage });
+  }
+
+  applySavedLanguage(value: Language, revision: number) {
+    const current = this.session();
+    if (!current || revision !== this.sessionRevision) return;
+    this.languageRevision++;
+    this.applySession({ ...current, language: value });
+  }
+
   private token() { return this.http.get<void>('/api/auth/antiforgery'); }
   getSession() {
     return defer(() => this.passwordChanging()
@@ -29,12 +53,20 @@ export class AuthService {
   }
   private readSession() {
     const revision = this.sessionRevision;
+    const languageRevision = this.languageRevision;
     return this.http.get<AuthSession>('/api/auth/session').pipe(
+      switchMap(session => session?.language === 'ru' && revision === this.sessionRevision
+        ? from(prepareLanguage('ru')).pipe(map(() => session), catchError(() => of(session)))
+        : of(session)),
       map(session => revision === this.sessionRevision ? session : null),
-      tap(session => { if (revision === this.sessionRevision) this.session.set(session); }),
+      tap(session => {
+        if (revision !== this.sessionRevision) return;
+        if (session) this.acceptSession(session, languageRevision);
+        else this.applySession(null);
+      }),
       catchError((error: HttpErrorResponse) => {
         if (revision !== this.sessionRevision) return of(null);
-        this.session.set(null);
+        this.applySession(null);
         return error.status === 401 ? of(null) : throwError(() => error);
       }),
     );
@@ -77,7 +109,7 @@ export class AuthService {
   logout() {
     return this.token().pipe(
       switchMap(() => this.http.post<void>('/api/auth/logout', {})),
-      tap(() => { this.sessionRevision++; this.session.set(null); }),
+      tap(() => { this.sessionRevision++; this.applySession(null); }),
     );
   }
 }

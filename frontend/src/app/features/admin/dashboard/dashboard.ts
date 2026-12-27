@@ -1,3 +1,5 @@
+import { displayLocale } from '../../../core/i18n/locale';
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, inject, signal, viewChild, WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,17 +18,18 @@ import { kyivTime } from '../../../shared/time/kyiv-time';
 interface ListState<T> { items: T[]; offset: number; hasMore: boolean; loading: boolean; error: string; retryOffset: number; }
 const pageSize = 3;
 const preview = <T>(items: T[]): ListState<T> => ({ items: items.slice(0, pageSize), offset: 0, hasMore: items.length > pageSize, loading: false, error: '', retryOffset: 0 });
-const shortDate = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit' });
+const shortDate = () => new Intl.DateTimeFormat(displayLocale(), { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit' });
 
 const reasons: Record<ContactReason, string> = {
-  NewAppointment: 'Нова заявка', ScheduleConflictOrReschedule: 'Потребує перенесення',
-  Agreement: 'Узгодження ремонту', ReadyForPayment: 'Автомобіль готовий до оплати',
-  RepairDateConflict: 'Конфлікт дати ремонту', AwaitingAgreement: 'Очікує погодження',
+  get NewAppointment() { return t('Нова заявка'); }, get ScheduleConflictOrReschedule() { return t('Потребує перенесення'); },
+  get Agreement() { return t('Узгодження ремонту'); }, get ReadyForPayment() { return t('Автомобіль готовий до оплати'); },
+  get RepairDateConflict() { return t('Конфлікт дати ремонту'); }, get AwaitingAgreement() { return t('Очікує погодження'); },
 };
 
 @Component({ selector: 'app-admin-dashboard', imports: [RouterLink, ManualContactDialog, RepairAttention, DashboardPager],
   host: { '(window:focus)': 'refreshDayIfNeeded()' }, templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
 export class Dashboard {
+  protected readonly t = t;
   private readonly api = inject(AdminAppointmentApi);
   private readonly capacityApi = inject(RepairCapacityApi);
   private readonly calendarApi = inject(InspectionCalendarApi);
@@ -68,8 +71,8 @@ export class Dashboard {
   readonly format = kyivWithOffset;
   readonly statusLabel = statusLabel;
   readonly formatTime = kyivTime;
-  readonly formatCancellation = (value: string) => `${shortDate.format(new Date(value))} · ${kyivTime(value)}`;
-  reason(reason: ContactReason) { return reasons[reason] ?? 'Ручний контакт'; }
+  readonly formatCancellation = (value: string) => `${shortDate().format(new Date(value))} · ${kyivTime(value)}`;
+  reason(reason: ContactReason) { return reasons[reason] ?? t('Ручний контакт'); }
 
   constructor() { this.reload(); this.loadCapacity(); this.loadToday(); }
   private todayKyiv() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
@@ -82,11 +85,11 @@ export class Dashboard {
     this.slots.set(null); this.slotsError.set(''); this.slotsLoading.set(true);
     this.calendarApi.appointments(date).pipe(finalize(() => this.inspectionsLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: items => this.inspections.set(items.filter(item => item.status === 'AwaitingInspection' && !item.inspectionPerformed)),
-      error: () => this.inspectionsError.set('Не вдалося завантажити огляди на сьогодні.'),
+      error: () => this.inspectionsError.set(t('Не вдалося завантажити огляди на сьогодні.')),
     });
     this.calendarApi.available(date).pipe(finalize(() => this.slotsLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: result => this.slots.set(result.slots),
-      error: () => this.slotsError.set('Не вдалося завантажити вільний час.'),
+      error: () => this.slotsError.set(t('Не вдалося завантажити вільний час.')),
     });
   }
   loadCapacity() {
@@ -95,7 +98,7 @@ export class Dashboard {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     this.capacityApi.overview(today).pipe(finalize(() => this.capacityLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: result => this.capacity.set(result),
-      error: () => { this.capacity.set(null); this.capacityError.set('Не вдалося завантажити.'); },
+      error: () => { this.capacity.set(null); this.capacityError.set(t('Не вдалося завантажити.')); },
     });
   }
   reload() {
@@ -110,8 +113,8 @@ export class Dashboard {
       },
       error: (error: unknown) => {
         this.data.set(null);
-        this.error.set(error instanceof HttpErrorResponse && error.status === 401 ? 'Сесію завершено. Увійдіть знову.' :
-          error instanceof HttpErrorResponse && error.status === 403 ? 'Доступ до панелі заборонено.' : 'Не вдалося завантажити огляд. Спробуйте ще раз.');
+        this.error.set(error instanceof HttpErrorResponse && error.status === 401 ? t('Сесію завершено. Увійдіть знову.') :
+          error instanceof HttpErrorResponse && error.status === 403 ? t('Доступ до панелі заборонено.') : t('Не вдалося завантажити огляд. Спробуйте ще раз.'));
       },
     });
   }
@@ -126,7 +129,7 @@ export class Dashboard {
     state.update(current => ({ ...current, loading: true, error: '', retryOffset: offset }));
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: page => { if (revision === this.revision) state.set({ items: page.items, offset: page.offset, hasMore: page.hasMore, loading: false, error: '', retryOffset: page.offset }); },
-      error: () => { if (revision === this.revision) state.update(current => ({ ...current, loading: false, error: 'Не вдалося завантажити список.' })); },
+      error: () => { if (revision === this.revision) state.update(current => ({ ...current, loading: false, error: t('Не вдалося завантажити список.') })); },
     });
   }
   markContact(task: ContactTask) {
@@ -134,5 +137,5 @@ export class Dashboard {
     this.notice.set('');
     this.contactDialog().open(task.appointmentId, task.reason, task, true);
   }
-  contactRecorded() { this.notice.set('Ручний контакт відмічено.'); this.reload(); }
+  contactRecorded() { this.notice.set(t('Ручний контакт відмічено.')); this.reload(); }
 }

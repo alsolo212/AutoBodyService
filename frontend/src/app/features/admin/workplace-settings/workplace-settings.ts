@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -8,6 +9,7 @@ const currentMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/
 
 @Component({ selector: 'app-workplace-settings', imports: [ReactiveFormsModule], templateUrl: './workplace-settings.html', styleUrl: './workplace-settings.scss' })
 export class WorkplaceSettings {
+  protected readonly t = t;
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly api = inject(RepairCapacityApi);
   private readonly destroyRef = inject(DestroyRef);
@@ -17,7 +19,7 @@ export class WorkplaceSettings {
   readonly displayedMonth = signal('');
   readonly loading = signal(false); readonly saving = signal(false);
   readonly error = signal(''); readonly message = signal('');
-  readonly weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+  readonly weekdays = [t('Пн'), t('Вт'), t('Ср'), t('Чт'), t('Пт'), t('Сб'), t('Нд')];
   private serial = 0;
   constructor() { this.load(); }
   leadingDays(days: RepairCapacityOverview['days']): number[] {
@@ -27,8 +29,8 @@ export class WorkplaceSettings {
   }
   dayLabel(day: RepairCapacityOverview['days'][number], workplaces: number | null): string {
     const [year, month, date] = day.date.split('-');
-    const count = workplaces === null ? 'кількість місць не налаштовано' : `із ${workplaces} місць`;
-    return `${date}.${month}.${year}: заплановано ${day.reserved} ${count}${workplaces !== null && day.reserved > workplaces ? ', перевантаження' : ''}`;
+    const count = workplaces === null ? t('кількість місць не налаштовано') : t('із {0} місць', workplaces);
+    return t('{0}.{1}.{2}: заплановано {3} {4}{5}', date, month, year, day.reserved, count, workplaces !== null && day.reserved > workplaces ? ', перевантаження' : '');
   }
   hasUnsavedChanges() { return this.capacityForm.dirty; }
   load() {
@@ -42,7 +44,7 @@ export class WorkplaceSettings {
         this.capacity.set(result); this.displayedMonth.set(month);
         if (!this.capacityForm.dirty) this.capacityForm.setValue({ workplaces: result.workplaces ?? 1, additionalOrders: result.additionalOrders ?? 3 });
       },
-      error: () => { if (serial === this.serial) { this.capacity.set(null); this.error.set('Не вдалося завантажити зайнятість робочих місць.'); } },
+      error: () => { if (serial === this.serial) { this.capacity.set(null); this.error.set(t('Не вдалося завантажити зайнятість робочих місць.')); } },
     });
   }
   save() {
@@ -51,8 +53,8 @@ export class WorkplaceSettings {
     if (this.saving() || this.loading() || this.capacityForm.invalid || !Number.isSafeInteger(workplaces) || !Number.isSafeInteger(additionalOrders)) return;
     this.saving.set(true); this.error.set(''); this.message.set('');
     this.api.save(workplaces, additionalOrders).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.capacityForm.markAsPristine(); this.message.set('Налаштування робочих місць збережено.'); this.saving.set(false); this.load(); },
-      error: () => this.error.set('Не вдалося зберегти налаштування місць.'),
+      next: () => { this.capacityForm.markAsPristine(); this.message.set(t('Налаштування робочих місць збережено.')); this.saving.set(false); this.load(); },
+      error: () => this.error.set(t('Не вдалося зберегти налаштування місць.')),
     });
   }
 }

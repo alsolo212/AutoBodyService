@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -19,14 +20,15 @@ const shortTime = (value: string) => value.slice(0, 5);
   styleUrl: './schedule-settings.scss',
 })
 export class ScheduleSettings {
+  protected readonly t = t;
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly api = inject(InspectionCalendarApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly confirmDialog = viewChild.required(ConfirmDialog);
   readonly days: { value: Day; label: string }[] = [
-    { value: 'Monday', label: 'Понеділок' }, { value: 'Tuesday', label: 'Вівторок' },
-    { value: 'Wednesday', label: 'Середа' }, { value: 'Thursday', label: 'Четвер' },
-    { value: 'Friday', label: 'П’ятниця' }, { value: 'Saturday', label: 'Субота' }, { value: 'Sunday', label: 'Неділя' },
+    { value: 'Monday', label: t('Понеділок') }, { value: 'Tuesday', label: t('Вівторок') },
+    { value: 'Wednesday', label: t('Середа') }, { value: 'Thursday', label: t('Четвер') },
+    { value: 'Friday', label: t('П’ятниця') }, { value: 'Saturday', label: t('Субота') }, { value: 'Sunday', label: t('Неділя') },
   ];
   readonly loaded = signal(false); readonly displayedDate = signal('');
   readonly loading = signal(false); readonly saving = signal(false); readonly error = signal(''); readonly message = signal('');
@@ -60,7 +62,7 @@ export class ScheduleSettings {
   hasUnsavedChanges() { return this.weeklyForm.dirty || this.exceptionForm.dirty; }
   load(discardConfirmed = false) {
     if (this.dateForm.invalid || this.saving()) return;
-    if (!discardConfirmed && this.hasUnsavedChanges() && !window.confirm('Незбережені зміни графіка буде втрачено. Завантажити дані?')) return;
+    if (!discardConfirmed && this.hasUnsavedChanges() && !window.confirm(t('Незбережені зміни графіка буде втрачено. Завантажити дані?'))) return;
     const date = this.dateForm.getRawValue().date;
     const serial = ++this.requestSerial;
     this.loaded.set(false); this.version = ''; this.preview.set(null);
@@ -68,8 +70,8 @@ export class ScheduleSettings {
     forkJoin({ weekly: this.api.weekly(), date: this.api.date(date) }).pipe(finalize(() => { if (serial === this.requestSerial) this.loading.set(false); }), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: result => {
         if (serial !== this.requestSerial) return;
-        if (this.dateForm.getRawValue().date !== date) { this.error.set('Обрану дату змінено. Завантажте її.'); return; }
-        if (result.weekly.version !== result.date.version) { this.error.set('Графік змінився під час завантаження. Оновіть дані.'); return; }
+        if (this.dateForm.getRawValue().date !== date) { this.error.set(t('Обрану дату змінено. Завантажте її.')); return; }
+        if (result.weekly.version !== result.date.version) { this.error.set(t('Графік змінився під час завантаження. Оновіть дані.')); return; }
         this.version = result.weekly.version; this.loadedDate = date; this.displayedDate.set(date); this.loaded.set(true);
         this.weeklyIntervals.clear(); result.weekly.intervals.forEach(i => this.weeklyIntervals.push(this.weeklyRow(i.dayOfWeek, i.start, i.end)));
         const exception = result.date.exception;
@@ -79,17 +81,17 @@ export class ScheduleSettings {
         this.exceptionForm.patchValue({ mode: exception?.mode ?? 'Weekly', reason: exception?.reason ?? '' });
         this.weeklyForm.markAsPristine(); this.exceptionForm.markAsPristine();
       },
-      error: () => { if (serial === this.requestSerial) this.error.set('Не вдалося завантажити календар. Перевірте з’єднання та спробуйте ще раз.'); },
+      error: () => { if (serial === this.requestSerial) this.error.set(t('Не вдалося завантажити календар. Перевірте з’єднання та спробуйте ще раз.')); },
     });
   }
   requestSave(kind: 'weekly' | 'date' | 'reset') {
     if (this.loading() || this.saving() || !this.version) return;
     this.error.set(''); this.preview.set(null);
-    if (this.dateForm.getRawValue().date !== this.loadedDate) { this.error.set('Спочатку завантажте обрану дату.'); return; }
-    if (kind === 'weekly' && this.weeklyForm.invalid || kind === 'date' && (this.exceptionForm.controls.reason.invalid || (this.exceptionForm.controls.mode.value === 'Replace' && this.dateIntervals.invalid) || (this.exceptionForm.controls.mode.value !== 'Closed' && this.slotRules.invalid))) { this.error.set('Заповніть усі поля інтервалів.'); return; }
-    if (kind === 'date' && this.exceptionForm.controls.mode.value === 'Replace' && this.dateIntervals.length === 0) { this.error.set('Додайте хоча б один інтервал для цієї дати.'); return; }
+    if (this.dateForm.getRawValue().date !== this.loadedDate) { this.error.set(t('Спочатку завантажте обрану дату.')); return; }
+    if (kind === 'weekly' && this.weeklyForm.invalid || kind === 'date' && (this.exceptionForm.controls.reason.invalid || (this.exceptionForm.controls.mode.value === 'Replace' && this.dateIntervals.invalid) || (this.exceptionForm.controls.mode.value !== 'Closed' && this.slotRules.invalid))) { this.error.set(t('Заповніть усі поля інтервалів.')); return; }
+    if (kind === 'date' && this.exceptionForm.controls.mode.value === 'Replace' && this.dateIntervals.length === 0) { this.error.set(t('Додайте хоча б один інтервал для цієї дати.')); return; }
     if ((kind === 'weekly' ? this.exceptionForm.dirty : this.weeklyForm.dirty) &&
-        !window.confirm('Після збереження інші незбережені зміни графіка буде втрачено. Продовжити?')) return;
+        !window.confirm(t('Після збереження інші незбережені зміни графіка буде втрачено. Продовжити?'))) return;
     const date = this.dateForm.getRawValue().date; const value = this.exceptionForm.getRawValue();
     const exception = kind === 'reset' ? null : { mode: value.mode, reason: value.reason.trim() || null, intervals: value.mode === 'Replace' ? value.intervals : [], slots: value.mode === 'Closed' ? [] : value.slots };
     const pending = kind === 'weekly' ? { kind: 'weekly' as const, body: { version: this.version, intervals: this.weeklyForm.getRawValue().intervals } } : { kind: 'date' as const, body: { version: this.version, date, exception } };
@@ -97,7 +99,7 @@ export class ScheduleSettings {
     this.saving.set(true);
     const operation = pending.kind === 'weekly' ? this.api.previewWeekly(pending.body) : this.api.previewDate(pending.body);
     operation.pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({ next: result => {
-      if (before !== JSON.stringify([this.dateForm.getRawValue(), this.weeklyForm.getRawValue(), this.exceptionForm.getRawValue()])) { this.error.set('Дані змінилися. Повторіть перевірку.'); return; }
+      if (before !== JSON.stringify([this.dateForm.getRawValue(), this.weeklyForm.getRawValue(), this.exceptionForm.getRawValue()])) { this.error.set(t('Дані змінилися. Повторіть перевірку.')); return; }
       this.pending = pending; this.preview.set(result); this.confirmDialog().open();
     }, error: (error: unknown) => this.showSaveError(error) });
   }
@@ -107,11 +109,11 @@ export class ScheduleSettings {
     this.pending = null; this.saving.set(true); this.error.set('');
     const operation: Observable<unknown> = pending.kind === 'weekly' ? this.api.saveWeekly({ ...pending.body, confirmationToken: preview.confirmationToken }) : this.api.saveDate({ ...pending.body, confirmationToken: preview.confirmationToken });
     operation.pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.weeklyForm.markAsPristine(); this.exceptionForm.markAsPristine(); this.saving.set(false); this.load(true); this.message.set('Зміни збережено. Наявні записи збережено.'); },
+      next: () => { this.weeklyForm.markAsPristine(); this.exceptionForm.markAsPristine(); this.saving.set(false); this.load(true); this.message.set(t('Зміни збережено. Наявні записи збережено.')); },
       error: (error: unknown) => this.showSaveError(error),
     });
   }
-  private showSaveError(error: unknown) { this.error.set(error instanceof HttpErrorResponse && error.status === 409 ? 'Графік або записи змінилися. Оновіть дані та повторіть перевірку.' : error instanceof HttpErrorResponse && error.status === 400 ? 'Некоректні або перехресні інтервали. Перевірте час і тривалість.' : 'Не вдалося перевірити або зберегти графік. Спробуйте ще раз.'); }
+  private showSaveError(error: unknown) { this.error.set(error instanceof HttpErrorResponse && error.status === 409 ? t('Графік або записи змінилися. Оновіть дані та повторіть перевірку.') : error instanceof HttpErrorResponse && error.status === 400 ? t('Некоректні або перехресні інтервали. Перевірте час і тривалість.') : t('Не вдалося перевірити або зберегти графік. Спробуйте ще раз.')); }
   formatTimeEnd(value: string) { return this.formatTime(new Date(new Date(value).getTime() + 30 * 60_000).toISOString()); }
   formatTime(value: string) { return kyivTime(value); }
 }

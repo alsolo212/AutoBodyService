@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,6 +22,7 @@ function accountKey(session: AuthSession | null): string | null {
   styleUrl: './users.scss',
 })
 export class Users {
+  protected readonly t = t;
   private readonly api = inject(UsersApi);
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -43,19 +45,19 @@ export class Users {
   readonly confirmTitle = computed(() => {
     const pending = this.pending();
     if (!pending) return '';
-    if (pending.action === 'reset') return 'Скинути пароль?';
-    if (pending.action === 'role') return pending.user.isAdmin ? 'Відкликати роль адміністратора?' : 'Призначити адміністратором?';
-    return pending.user.isBlocked ? 'Розблокувати обліковий запис?' : 'Заблокувати обліковий запис?';
+    if (pending.action === 'reset') return t('Скинути пароль?');
+    if (pending.action === 'role') return pending.user.isAdmin ? t('Відкликати роль адміністратора?') : t('Призначити адміністратором?');
+    return pending.user.isBlocked ? t('Розблокувати обліковий запис?') : t('Заблокувати обліковий запис?');
   });
   readonly confirmDescription = computed(() => {
     const pending = this.pending();
     if (!pending) return '';
     const name = pending.user.name;
-    if (pending.action === 'reset') return `Для ${name} буде створено тимчасовий пароль, а попередні сеанси буде завершено. Передайте пароль особисто поза системою.`;
-    if (pending.action === 'role') return `Змінити роль для ${name}? Попередні сеанси користувача буде завершено.`;
+    if (pending.action === 'reset') return t('Для {0} буде створено тимчасовий пароль, а попередні сеанси буде завершено. Передайте пароль особисто поза системою.', name);
+    if (pending.action === 'role') return t('Змінити роль для {0}? Попередні сеанси користувача буде завершено.', name);
     return pending.user.isBlocked
-      ? `Відновити доступ для ${name}? Попередні сеанси залишаться недійсними.`
-      : `Заблокувати ${name}? Доступ до захищених функцій і поточні сеанси буде припинено.`;
+      ? t('Відновити доступ для {0}? Попередні сеанси залишаться недійсними.', name)
+      : t('Заблокувати {0}? Доступ до захищених функцій і поточні сеанси буде припинено.', name);
   });
   constructor() {
     effect(() => {
@@ -87,7 +89,7 @@ export class Users {
       error: (error: unknown) => {
         if (key !== accountKey(this.auth.session())) return;
         this.users.set([]);
-        this.loadError.set(this.message(error, 'Не вдалося завантажити користувачів.'));
+        this.loadError.set(this.message(error, t('Не вдалося завантажити користувачів.')));
         this.checkAuthorization(error);
       },
     });
@@ -112,12 +114,12 @@ export class Users {
         if (pending.action === 'reset' && result && 'temporaryPassword' in result) {
           this.secret.set(result.temporaryPassword);
           this.secretDialog()?.nativeElement.showModal();
-        } else this.notice.set('Зміни збережено.');
+        } else this.notice.set(t('Зміни збережено.'));
         this.load();
       },
       error: (error: unknown) => {
         if (key !== accountKey(this.auth.session())) return;
-        this.actionError.set(this.message(error, 'Не вдалося виконати дію. Її результат може бути невідомим; оновіть список.'));
+        this.actionError.set(this.message(error, t('Не вдалося виконати дію. Її результат може бути невідомим; оновіть список.')));
         this.checkAuthorization(error);
         if (error instanceof HttpErrorResponse && (error.status === 404 || error.status === 409)) this.load();
       },
@@ -138,11 +140,11 @@ export class Users {
   }
   private message(error: unknown, fallback: string): string {
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 401) return 'Сесію завершено. Увійдіть знову.';
-      if (error.status === 403) return 'Недостатньо прав для цієї дії.';
-      if (error.status === 404) return 'Користувача не знайдено або він більше недоступний. Список оновлено.';
-      if (error.status === 409) return 'Дані користувача змінилися. Перевірте оновлений список і повторіть дію.';
-      if (error.status === 429) return 'Забагато спроб. Зачекайте та спробуйте ще раз.';
+      if (error.status === 401) return t('Сесію завершено. Увійдіть знову.');
+      if (error.status === 403) return t('Недостатньо прав для цієї дії.');
+      if (error.status === 404) return t('Користувача не знайдено або він більше недоступний. Список оновлено.');
+      if (error.status === 409) return t('Дані користувача змінилися. Перевірте оновлений список і повторіть дію.');
+      if (error.status === 429) return t('Забагато спроб. Зачекайте та спробуйте ще раз.');
     }
     return fallback;
   }

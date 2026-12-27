@@ -293,11 +293,11 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             if (appointment.UserId is { } owner)
             {
                 var local = TimeZoneInfo.ConvertTime(reschedule.NewStartUtc, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv"));
-                NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "InspectionRescheduled", "Огляд перенесено",
-                    $"Новий час огляду: {local:dd.MM.yyyy HH:mm} (Київ, UTC{local:zzz}).", reschedule.ChangedAtUtc, $"reschedule:{reschedule.Id}:customer:{owner}");
+                NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "InspectionRescheduled", new NotificationText("Огляд перенесено", "Осмотр перенесён"),
+                    new NotificationText($"Новий час огляду: {local:dd.MM.yyyy HH:mm} (Київ, UTC{local:zzz}).", $"Новое время осмотра: {local:dd.MM.yyyy HH:mm} (Киев, UTC{local:zzz})."), reschedule.ChangedAtUtc, $"reschedule:{reschedule.Id}:customer:{owner}");
             }
-            await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminInspectionRescheduled", "Огляд перенесено",
-                "Час огляду змінено. Перегляньте замовлення.", reschedule.ChangedAtUtc, $"reschedule:{reschedule.Id}", cancellationToken);
+            await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminInspectionRescheduled", new NotificationText("Огляд перенесено", "Осмотр перенесён"),
+                new NotificationText("Час огляду змінено. Перегляньте замовлення.", "Время осмотра изменено. Просмотрите заказ."), reschedule.ChangedAtUtc, $"reschedule:{reschedule.Id}", cancellationToken);
         }
         if (mutation.InspectionRecorded)
         {
@@ -309,10 +309,10 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             {
                 var eventId = $"inspection:{id}:{recordedAt.UtcTicks}";
                 if (appointment.UserId is { } owner)
-                    NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "InspectionPerformed", "Огляд проведено",
-                        "Огляд проведено. Ремонт ще не заплановано.", recordedAt, $"{eventId}:customer:{owner}");
-                await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminAwaitingAgreement", "Очікує погодження",
-                    "Огляд проведено. Узгодьте ремонт із клієнтом.", recordedAt, eventId, cancellationToken);
+                    NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "InspectionPerformed", new NotificationText("Огляд проведено", "Осмотр проведён"),
+                        new NotificationText("Огляд проведено. Ремонт ще не заплановано.", "Осмотр проведён. Ремонт ещё не запланирован."), recordedAt, $"{eventId}:customer:{owner}");
+                await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminAwaitingAgreement", new NotificationText("Очікує погодження", "Ожидает согласования"),
+                    new NotificationText("Огляд проведено. Узгодьте ремонт із клієнтом.", "Осмотр проведён. Согласуйте ремонт с клиентом."), recordedAt, eventId, cancellationToken);
             }
         }
         if (mutation.InspectionCleared)
@@ -331,8 +331,8 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
                     EventKey = $"{eventId}:reminder:{type}" });
             }
             if (appointment.UserId is { } owner)
-                NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "InspectionCleared", "Дані огляду уточнено",
-                    "Позначку про проведення огляду скасовано. Перегляньте запис.", now, $"{eventId}:customer:{owner}");
+                NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "InspectionCleared", new NotificationText("Дані огляду уточнено", "Данные осмотра уточнены"),
+                    new NotificationText("Позначку про проведення огляду скасовано. Перегляньте запис.", "Отметка о проведении осмотра снята. Просмотрите запись."), now, $"{eventId}:customer:{owner}");
         }
         if (mutation.DetailsChanged) audit.RecordAppointmentDetailsChange(actorId, id);
         if (oldRegistrationNumber != appointment.RegistrationNumber) audit.RecordRegistrationNumberChange(actorId, id);
@@ -367,46 +367,46 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
                         EventKey = $"status:{statusEvent.Id}:reminder:{type}" });
                 }
             }
-            var (title, message) = statusEvent.IsCorrection ? ("Статус замовлення виправлено", "Перегляньте актуальний стан замовлення.") : statusEvent.ToStatus switch
+            var (title, message) = statusEvent.IsCorrection ? (new NotificationText("Статус замовлення виправлено", "Статус заказа исправлен"), new NotificationText("Перегляньте актуальний стан замовлення.", "Проверьте текущее состояние заказа.")) : statusEvent.ToStatus switch
             {
-                AppointmentStatus.Scheduled => ("Ремонт заплановано", "Умови ремонту погоджено. Перегляньте план замовлення."),
-                AppointmentStatus.InProgress when statusEvent.FromStatus == AppointmentStatus.Paused => ("Роботу відновлено", "Роботу над вашим автомобілем продовжено. Перегляньте актуальний прогноз готовності."),
-                AppointmentStatus.InProgress => ("Ремонт розпочато", "Ваш автомобіль передано в роботу."),
-                AppointmentStatus.Paused => ("Ремонт призупинено", "Ремонт тимчасово призупинено. Зв’яжіться з майстернею для уточнень."),
-                AppointmentStatus.AwaitingPayment when mutation.Terminated => ("Ремонт припинено", "Ремонт припинено за домовленістю. Оплатіть виконані роботи та отримайте автомобіль."),
-                AppointmentStatus.AwaitingPayment => ("Автомобіль готовий", "Ремонт завершено. Зв’яжіться з нами щодо оплати та отримання автомобіля."),
-                AppointmentStatus.Completed => ("Замовлення завершено", "Оплату та видачу автомобіля підтверджено."),
-                AppointmentStatus.Cancelled => ("Запис скасовано", "Ваш запис скасовано оператором."),
+                AppointmentStatus.Scheduled => (new NotificationText("Ремонт заплановано", "Ремонт запланирован"), new NotificationText("Умови ремонту погоджено. Перегляньте план замовлення.", "Условия ремонта согласованы. Просмотрите план заказа.")),
+                AppointmentStatus.InProgress when statusEvent.FromStatus == AppointmentStatus.Paused => (new NotificationText("Роботу відновлено", "Работы возобновлены"), new NotificationText("Роботу над вашим автомобілем продовжено. Перегляньте актуальний прогноз готовності.", "Работы над вашим автомобилем возобновлены. Проверьте актуальный прогноз готовности.")),
+                AppointmentStatus.InProgress => (new NotificationText("Ремонт розпочато", "Ремонт начат"), new NotificationText("Ваш автомобіль передано в роботу.", "Ваш автомобиль передан в работу.")),
+                AppointmentStatus.Paused => (new NotificationText("Ремонт призупинено", "Ремонт приостановлен"), new NotificationText("Ремонт тимчасово призупинено. Зв’яжіться з майстернею для уточнень.", "Ремонт временно приостановлен. Свяжитесь с мастерской, чтобы уточнить детали.")),
+                AppointmentStatus.AwaitingPayment when mutation.Terminated => (new NotificationText("Ремонт припинено", "Ремонт прекращён"), new NotificationText("Ремонт припинено за домовленістю. Оплатіть виконані роботи та отримайте автомобіль.", "Ремонт прекращён по договорённости. Оплатите выполненные работы и заберите автомобиль.")),
+                AppointmentStatus.AwaitingPayment => (new NotificationText("Автомобіль готовий", "Автомобиль готов"), new NotificationText("Ремонт завершено. Зв’яжіться з нами щодо оплати та отримання автомобіля.", "Ремонт завершён. Свяжитесь с нами по поводу оплаты и получения автомобиля.")),
+                AppointmentStatus.Completed => (new NotificationText("Замовлення завершено", "Заказ завершён"), new NotificationText("Оплату та видачу автомобіля підтверджено.", "Оплата и выдача автомобиля подтверждены.")),
+                AppointmentStatus.Cancelled => (new NotificationText("Запис скасовано", "Запись отменена"), new NotificationText("Ваш запис скасовано оператором.", "Ваша запись отменена оператором.")),
                 _ => throw new InvalidOperationException("Unexpected transition.")
             };
             var eventId = $"status:{statusEvent.Id}";
             if (appointment.UserId is { } owner) NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, $"Appointment{statusEvent.ToStatus}", title, message,
                 statusEvent.ChangedAtUtc, $"{eventId}:customer:{appointment.UserId}");
             if (statusEvent.ToStatus == AppointmentStatus.AwaitingPayment)
-                await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminReadyForPayment", "Автомобіль готовий до видачі",
-                    "Ремонт завершено. Потрібно зв’язатися з клієнтом щодо оплати та видачі.", statusEvent.ChangedAtUtc, eventId, cancellationToken);
+                await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminReadyForPayment", new NotificationText("Автомобіль готовий до видачі", "Автомобиль готов к выдаче"),
+                    new NotificationText("Ремонт завершено. Потрібно зв’язатися з клієнтом щодо оплати та видачі.", "Ремонт завершён. Свяжитесь с клиентом по поводу оплаты и выдачи."), statusEvent.ChangedAtUtc, eventId, cancellationToken);
             if (statusEvent.ToStatus == AppointmentStatus.Scheduled)
-                await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactAgreement", "Завдання зв’язатися з клієнтом",
-                    "Умови ремонту погоджено. За потреби зв’яжіться з клієнтом.", statusEvent.ChangedAtUtc, eventId, cancellationToken);
+                await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactAgreement", new NotificationText("Завдання зв’язатися з клієнтом", "Задача связаться с клиентом"),
+                    new NotificationText("Умови ремонту погоджено. За потреби зв’яжіться з клієнтом.", "Условия ремонта согласованы. При необходимости свяжитесь с клиентом."), statusEvent.ChangedAtUtc, eventId, cancellationToken);
             audit.RecordAppointmentStatusChange(actorId, id, statusEvent.FromStatus!.Value, statusEvent.ToStatus, statusEvent.Id);
         }
         if ((mutation.Pause is { IsScheduled: true } || mutation.CancelScheduledPause) && appointment.UserId is { } scheduledOwner)
         {
             var now = clock.GetUtcNow();
-            NotificationEvents.Add(db, scheduledOwner, id, NotificationAudience.Personal, "RepairPauseScheduleChanged", "Прогноз ремонту змінено",
-                "Перегляньте актуальний прогноз готовності замовлення.", now, $"pause-schedule:{id}:{Guid.NewGuid()}:customer:{scheduledOwner}");
+            NotificationEvents.Add(db, scheduledOwner, id, NotificationAudience.Personal, "RepairPauseScheduleChanged", new NotificationText("Прогноз ремонту змінено", "Прогноз ремонта изменён"),
+                new NotificationText("Перегляньте актуальний прогноз готовності замовлення.", "Проверьте актуальный прогноз готовности заказа."), now, $"pause-schedule:{id}:{Guid.NewGuid()}:customer:{scheduledOwner}");
         }
         if (oldReturn is { } previousReturn && newReturn is { } changedReturn && previousReturn != changedReturn && appointment.UserId is { } pauseOwner)
         {
             var eventId = $"pause-return:{id}:{Guid.NewGuid()}";
-            NotificationEvents.Add(db, pauseOwner, id, NotificationAudience.Personal, "RepairPauseReturnChanged", "Дату відновлення змінено",
-                "Орієнтовну дату відновлення та прогноз готовності змінено. Перегляньте замовлення.", clock.GetUtcNow(), $"{eventId}:customer:{pauseOwner}");
+            NotificationEvents.Add(db, pauseOwner, id, NotificationAudience.Personal, "RepairPauseReturnChanged", new NotificationText("Дату відновлення змінено", "Дата возобновления изменена"),
+                new NotificationText("Орієнтовну дату відновлення та прогноз готовності змінено. Перегляньте замовлення.", "Ориентировочная дата возобновления и прогноз готовности изменены. Просмотрите заказ."), clock.GetUtcNow(), $"{eventId}:customer:{pauseOwner}");
         }
         if (appointment.UserId is null && (mutation.Pause is not null || mutation.Resume || oldReturn is not null && oldReturn != newReturn))
         {
             var eventId = $"pause-contact:{id}:{Guid.NewGuid()}";
-            await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", "Завдання зв’язатися з клієнтом",
-                "Стан паузи або дата відновлення змінилися. За потреби зв’яжіться з клієнтом.", clock.GetUtcNow(), eventId, cancellationToken);
+            await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", new NotificationText("Завдання зв’язатися з клієнтом", "Задача связаться с клиентом"),
+                new NotificationText("Стан паузи або дата відновлення змінилися. За потреби зв’яжіться з клієнтом.", "Состояние паузы или дата возобновления изменились. При необходимости свяжитесь с клиентом."), clock.GetUtcNow(), eventId, cancellationToken);
         }
         if (mutation.DatesChanged && oldStart is { } previousStart && oldFinish is { } previousFinish && appointment.RepairPlan is { } changedPlan &&
             (previousStart != changedPlan.PlannedStartUtc || previousFinish != changedPlan.EstimatedFinishUtc))
@@ -419,16 +419,16 @@ public sealed class AdminAppointmentStore(ApplicationDbContext db, IAdminAuditWr
             audit.RecordRepairPlanChange(actorId, id, mutation.PriceChanged, mutation.DatesChanged || mutation.DelayToken is not null);
             var now = clock.GetUtcNow();
             var eventId = $"plan:{id}:{Guid.NewGuid()}";
-            var title = mutation.RepairRescheduleStart is null ? "План ремонту змінено" : "Дату ремонту змінено";
+            var title = mutation.RepairRescheduleStart is null ? new NotificationText("План ремонту змінено", "План ремонта изменён") : new NotificationText("Дату ремонту змінено", "Дата ремонта изменена");
             var message = mutation.RepairRescheduleStart is { } agreedStart
-                ? $"Нову дату початку ремонту погоджено: {agreedStart:dd.MM.yyyy}."
-                : "Вартість або терміни ремонту змінено. Перегляньте актуальний план замовлення.";
+                ? new NotificationText($"Нову дату початку ремонту погоджено: {agreedStart:dd.MM.yyyy}.", $"Новая дата начала ремонта согласована: {agreedStart:dd.MM.yyyy}.")
+                : new NotificationText("Вартість або терміни ремонту змінено. Перегляньте актуальний план замовлення.", "Стоимость или сроки ремонта изменены. Проверьте актуальный план заказа.");
             if (!mutation.Terminated && appointment.UserId is { } owner) NotificationEvents.Add(db, owner, id, NotificationAudience.Personal, "RepairPlanChanged", title,
                 message, now, $"{eventId}:customer:{appointment.UserId}");
             if (mutation.RepairRescheduleStart is null && oldStatus != AppointmentStatus.AwaitingInspection &&
                 (appointment.Status == AppointmentStatus.Scheduled || (appointment.UserId is null && (mutation.DatesChanged || mutation.DelayToken is not null))))
-                await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", "Завдання зв’язатися з клієнтом",
-                    "План ремонту змінено. За потреби зв’яжіться з клієнтом.", now, eventId, cancellationToken);
+                await NotificationEvents.AddForAdministratorsAsync(db, id, "AdminContactPlanChanged", new NotificationText("Завдання зв’язатися з клієнтом", "Задача связаться с клиентом"),
+                    new NotificationText("План ремонту змінено. За потреби зв’яжіться з клієнтом.", "План ремонта изменён. При необходимости свяжитесь с клиентом."), now, eventId, cancellationToken);
         }
         var nextPause = restoredPause ?? mutation.Pause ?? activePause;
         var nowHeld = appointment.Status == AppointmentStatus.InProgress ||

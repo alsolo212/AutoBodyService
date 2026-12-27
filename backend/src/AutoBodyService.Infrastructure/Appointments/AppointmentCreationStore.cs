@@ -48,8 +48,8 @@ public sealed class AppointmentCreationStore(ApplicationDbContext db, IInspectio
                             where !user.IsBlocked && (role.Name == ApplicationRoles.Admin || role.Name == ApplicationRoles.SuperAdmin)
                             select user.Id).Distinct().ToListAsync(cancellationToken);
         var local = TimeZoneInfo.ConvertTime(appointment.InspectionStartUtc, Zone);
-        if (appointment.UserId is { } owner) AddNotification(owner, NotificationAudience.Personal, "AppointmentCreated", "Запис на огляд створено", $"Огляд заплановано на {local:dd.MM.yyyy HH:mm} (Київ, UTC{local:zzz}).");
-        foreach (var admin in admins) AddNotification(admin, NotificationAudience.Administrator, "AdminAppointmentCreated", "Новий запис на огляд", "Створено новий запис на огляд. Перегляньте замовлення та зв’яжіться з клієнтом за потреби.");
+        if (appointment.UserId is { } owner) AddNotification(owner, NotificationAudience.Personal, "AppointmentCreated", new NotificationText("Запис на огляд створено", "Запись на осмотр создана"), new NotificationText($"Огляд заплановано на {local:dd.MM.yyyy HH:mm} (Київ, UTC{local:zzz}).", $"Осмотр запланирован на {local:dd.MM.yyyy HH:mm} (Киев, UTC{local:zzz})."));
+        foreach (var admin in admins) AddNotification(admin, NotificationAudience.Administrator, "AdminAppointmentCreated", new NotificationText("Новий запис на огляд", "Новая запись на осмотр"), new NotificationText("Створено новий запис на огляд. Перегляньте замовлення та зв’яжіться з клієнтом за потреби.", "Создана новая запись на осмотр. Просмотрите заказ и при необходимости свяжитесь с клиентом."));
         foreach (var (type, lead) in new[] { ("Client24Hours", TimeSpan.FromHours(24)), ("Client2Hours", TimeSpan.FromHours(2)), ("Admin30Minutes", TimeSpan.FromMinutes(30)) })
         {
             var due = appointment.InspectionStartUtc - lead;
@@ -67,10 +67,7 @@ public sealed class AppointmentCreationStore(ApplicationDbContext db, IInspectio
         await NotificationDispatch.AfterCommitAsync(publisher, recipients);
         return new(CreateAppointmentStatus.Created, appointment.Id, appointment.InspectionStartUtc);
 
-        void AddNotification(string recipient, NotificationAudience audience, string type, string title, string message) => db.Notifications.Add(new Notification
-        {
-            Id = Guid.NewGuid(), RecipientId = recipient, AppointmentId = appointment.Id, Audience = audience, Type = type, Title = title,
-            Message = message, CreatedAtUtc = now, EventKey = $"appointment:{appointment.Id}:{type}:{recipient}"
-        });
+        void AddNotification(string recipient, NotificationAudience audience, string type, NotificationText title, NotificationText message) =>
+            NotificationEvents.Add(db, recipient, appointment.Id, audience, type, title, message, now, $"appointment:{appointment.Id}:{type}:{recipient}");
     }
 }

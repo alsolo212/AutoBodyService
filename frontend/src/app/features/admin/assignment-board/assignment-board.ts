@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/locale';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
@@ -12,6 +13,7 @@ const filter: AdminBoardFilter = { search: '', from: '', to: '', sort: 'inspecti
 @Component({ selector: 'app-assignment-board', imports: [RouterLink, CdkDropListGroup, CdkDropList, CdkDrag, CdkDragHandle],
   templateUrl: './assignment-board.html', styleUrl: './assignment-board.scss' })
 export class AssignmentBoard {
+  protected readonly t = t;
   private readonly ordersApi = inject(AdminAppointmentApi);
   private readonly employeesApi = inject(EmployeesApi);
   private readonly destroyRef = inject(DestroyRef);
@@ -46,7 +48,7 @@ export class AssignmentBoard {
         this.employees.set(data.employees.filter(employee => employee.isActive || assignedWorkers.has(employee.id)));
         this.assignments.set(data.assignments); this.selections.set({}); this.hasLoaded.set(true);
       },
-      error: (error: unknown) => { this.orders.set([]); this.pausedOrders.set([]); this.employees.set([]); this.assignments.set([]); this.error.set(this.message(error, 'Не вдалося завантажити розподіл робіт.')); },
+      error: (error: unknown) => { this.orders.set([]); this.pausedOrders.set([]); this.employees.set([]); this.assignments.set([]); this.error.set(this.message(error, t('Не вдалося завантажити розподіл робіт.'))); },
     });
   }
   assignmentsFor(employeeId: string) { return this.assignments().filter(a => a.employeeId === employeeId); }
@@ -76,25 +78,25 @@ export class AssignmentBoard {
     if (this.loading() || this.saving() || !this.canAssign(order, employee.id)) return;
     this.saving.set(true); this.actionError.set(''); this.notice.set('');
     this.employeesApi.assign(order.id, employee.id).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.openWorker.set(null); this.notice.set('Працівника призначено.'); this.load(); },
-      error: (error: unknown) => { this.actionError.set(this.message(error, 'Не вдалося призначити працівника.')); this.load(); },
+      next: () => { this.openWorker.set(null); this.notice.set(t('Працівника призначено.')); this.load(); },
+      error: (error: unknown) => { this.actionError.set(this.message(error, t('Не вдалося призначити працівника.'))); this.load(); },
     });
   }
   release(assignment: ActiveAssignment) {
     if (this.loading() || this.saving() || !this.assignments().some(item => item.id === assignment.id)) return;
     this.saving.set(true); this.actionError.set(''); this.notice.set('');
     this.employeesApi.release(assignment.id).pipe(finalize(() => this.saving.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.notice.set('Призначення завершено.'); this.load(); },
-      error: (error: unknown) => { this.actionError.set(this.message(error, 'Не вдалося завершити призначення.')); this.load(); },
+      next: () => { this.notice.set(t('Призначення завершено.')); this.load(); },
+      error: (error: unknown) => { this.actionError.set(this.message(error, t('Не вдалося завершити призначення.'))); this.load(); },
     });
   }
   private message(error: unknown, fallback: string) {
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 401) return 'Сесію завершено. Увійдіть знову.';
-      if (error.status === 403) return 'Доступ до розподілу робіт заборонено.';
-      if (error.status === 409) return 'Дані змінилися або призначення вже існує. Перевірте актуальний список.';
-      if (error.status === 404) return 'Замовлення або працівника не знайдено. Перевірте актуальний список.';
+      if (error.status === 401) return t('Сесію завершено. Увійдіть знову.');
+      if (error.status === 403) return t('Доступ до розподілу робіт заборонено.');
+      if (error.status === 409) return t('Дані змінилися або призначення вже існує. Перевірте актуальний список.');
+      if (error.status === 404) return t('Замовлення або працівника не знайдено. Перевірте актуальний список.');
     }
-    return `${fallback} Перевірте з’єднання та спробуйте ще раз.`;
+    return t('{0} Перевірте з’єднання та спробуйте ще раз.', fallback);
   }
 }

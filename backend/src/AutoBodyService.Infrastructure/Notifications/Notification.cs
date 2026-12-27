@@ -12,6 +12,8 @@ public sealed class Notification
     public required NotificationAudience Audience { get; set; }
     public string Title { get; set; } = null!;
     public string Message { get; set; } = null!;
+    public string? TitleRu { get; set; }
+    public string? MessageRu { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset? ReadAtUtc { get; set; }
     public string EventKey { get; set; } = null!;
