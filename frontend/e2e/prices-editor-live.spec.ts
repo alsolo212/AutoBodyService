@@ -10,7 +10,7 @@ test('admin editor publishes exact prices and leaves the customer agreed price i
     await expect(visitor.locator('#prices')).toContainText('Опублікованих послуг поки немає');
     const contacts = await visitor.evaluate(async () => (await fetch('/api/public/contacts')).json());
     expect(contacts.phone).toBe(process.env['E2E_TEST_CONTACT_PHONE']);
-    await expect(visitor.locator('#contacts')).toContainText(contacts.phone);
+    await expect(visitor.locator('#contacts').getByRole('link', { name: /^\+380 \d{2} \d{3} \d{2} \d{2}$/ })).toHaveAttribute('href', `tel:${contacts.phone}`);
     expect(contacts.address).toBeNull(); expect(contacts.workingHours).toBeNull();
     await expect(visitor.locator('#contacts')).not.toContainText('Години роботи:');
     await expect(visitor.locator('.header-action')).toContainText('Увійти');
@@ -19,15 +19,15 @@ test('admin editor publishes exact prices and leaves the customer agreed price i
     await page.getByLabel('Пароль', { exact: true }).fill(process.env['E2E_ADMIN_PASSWORD']!);
     await page.getByRole('button', { name: 'Увійти' }).click(); await expect(page).toHaveURL(/\/admin$/);
     await page.goto('/admin/prices?tab=prices');
-    await page.getByLabel('Назва послуги').fill('Кузовний ремонт');
-    await page.getByLabel('Короткий опис').fill('Опис ремонту');
+    await page.getByLabel('Назва послуги (українською)', { exact: true }).fill('Кузовний ремонт');
+    await page.getByLabel('Короткий опис (українською)', { exact: true }).fill('Опис ремонту');
     await page.getByLabel('Ціна, грн').fill('12345678901234567890,12345678');
     await page.getByLabel('Порядок').fill('10'); await page.getByLabel('Ціна «від»').check();
     await expect(page.getByText('Нова послуга одразу буде опублікована.')).toBeVisible();
     await expect(page.getByLabel('Опубліковано')).toHaveCount(0); await expect(page.getByLabel('В архіві')).toHaveCount(0);
     await page.getByRole('button', { name: 'Додати послугу' }).click(); await expect(page.getByText('Послугу додано.')).toBeVisible();
     await visitor.reload(); await expect(visitor.locator('#prices')).toContainText('Кузовний ремонт');
-    await page.getByLabel('Назва послуги').fill('Прихована послуга'); await page.getByLabel('Ціна, грн').fill('0');
+    await page.getByLabel('Назва послуги (українською)', { exact: true }).fill('Прихована послуга'); await page.getByLabel('Ціна, грн').fill('0');
     await page.getByLabel('Порядок').fill('0'); await page.getByRole('button', { name: 'Додати послугу' }).click();
     await expect(page.getByRole('button', { name: 'Редагувати: Прихована послуга' })).toBeVisible();
     await page.getByRole('button', { name: 'Редагувати: Прихована послуга' }).click();
@@ -61,7 +61,7 @@ test('admin editor publishes exact prices and leaves the customer agreed price i
     await visitor.reload(); await expect(visitor.locator('#prices')).not.toContainText('Стара послуга');
     await page.getByRole('button', { name: 'Редагувати: Стара послуга' }).click();
     await expect(page.getByLabel('Опубліковано')).not.toBeChecked(); await expect(page.getByLabel('В архіві')).toHaveCount(0);
-    await page.getByLabel('Короткий опис').fill('Оновлений опис'); await page.getByRole('button', { name: 'Зберегти зміни' }).click();
+    await page.getByLabel('Короткий опис (українською)', { exact: true }).fill('Оновлений опис'); await page.getByRole('button', { name: 'Зберегти зміни' }).click();
     await expect(page.getByText('Зміни збережено.')).toBeVisible();
     const hiddenLegacy = await page.evaluate(async id => (await (await fetch(`/api/admin/prices/${id}`)).json()), legacy.id);
     expect(hiddenLegacy.isArchived).toBe(true); expect(hiddenLegacy.isPublished).toBe(false);

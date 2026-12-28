@@ -24,7 +24,7 @@ test.describe('real authentication', () => {
     const phone = process.env['E2E_TEST_CONTACT_PHONE'];
     if (!phone) throw new Error('The synthetic contact fixture is missing.');
     await page.goto('/');
-    await expect(page.locator('#contacts').getByRole('link', { name: phone })).toHaveAttribute('href', `tel:${phone}`);
+    await expect(page.locator('#contacts').getByRole('link', { name: /^\+380 \d{2} \d{3} \d{2} \d{2}$/ })).toHaveAttribute('href', `tel:${phone}`);
     await page.goto('/forgot-password');
     await expect(page.getByRole('link', { name: phone })).toHaveAttribute('href', `tel:${phone}`);
     await expect(page.locator('form')).toHaveCount(0);

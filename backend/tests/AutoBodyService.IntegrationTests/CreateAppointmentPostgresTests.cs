@@ -33,27 +33,28 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
         var user = await CreateUser("User", "+380000000041");
         var admin = await CreateUser("Admin", "+380000000042");
         var super = await CreateUser("SuperAdmin", "+380000000043");
-        await SetWeekly(FirstDate.DayOfWeek);
+        var date = await FindUnoccupiedDate();
+        await SetWeekly(date.DayOfWeek);
         using var anonymous = Client();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync(Url, Payload(Start(FirstDate, 9, 0)))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync(Url, Payload(Start(date, 9, 0)))).StatusCode);
         using var userClient = await Login("+380000000041");
         using var adminClient = await Login("+380000000042");
         using var superClient = await Login("+380000000043");
         userClient.DefaultRequestHeaders.Remove("RequestVerificationToken");
-        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, Payload(Start(FirstDate, 9, 0)))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, Payload(Start(date, 9, 0)))).StatusCode);
         await Token(userClient);
-        var forbiddenOwner = new { inspectionStartUtc = Start(FirstDate, 9, 0), vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "Issue", userId = admin };
+        var forbiddenOwner = new { inspectionStartUtc = Start(date, 9, 0), vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "Issue", userId = admin };
         Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, forbiddenOwner)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(FirstDate, 9, 0), vin = "invalid", make = "Test", model = "Model", problemDescription = "Issue" })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(FirstDate, 9, 0), vin = "1HGCM82633A12345I", make = "Test", model = "Model", problemDescription = "Issue" })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, Payload(Start(FirstDate, 9, 0), "TEST\u0001-42"))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, Payload(Start(FirstDate, 9, 0), new string('X', 33)))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(FirstDate, 9, 0), vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "" })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(FirstDate, 9, 0), vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "  " })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await userClient.PostAsJsonAsync(Url, Payload(Start(FirstDate, 9, 15)))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(date, 9, 0), vin = "invalid", make = "Test", model = "Model", problemDescription = "Issue" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(date, 9, 0), vin = "1HGCM82633A12345I", make = "Test", model = "Model", problemDescription = "Issue" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, Payload(Start(date, 9, 0), "TEST\u0001-42"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, Payload(Start(date, 9, 0), new string('X', 33)))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(date, 9, 0), vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsJsonAsync(Url, new { inspectionStartUtc = Start(date, 9, 0), vin = "1HGCM82633A123456", make = "Test", model = "Model", problemDescription = "  " })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await userClient.PostAsJsonAsync(Url, Payload(Start(date, 9, 15)))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await userClient.PostAsJsonAsync(Url, Payload(new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero)))).StatusCode);
         var created = new List<(Guid Id, string Owner)>();
-        foreach (var (client, owner, time) in new[] { (userClient, user, Start(FirstDate, 9, 0)), (adminClient, admin, Start(FirstDate, 9, 30)), (superClient, super, Start(FirstDate, 10, 0)) })
+        foreach (var (client, owner, time) in new[] { (userClient, user, Start(date, 9, 0)), (adminClient, admin, Start(date, 9, 30)), (superClient, super, Start(date, 10, 0)) })
         {
             using var response = await client.PostAsJsonAsync(Url, Payload(time, owner == user ? $"  {new string('X', 32)}  " : null));
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -64,7 +65,7 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
             Assert.EndsWith("/api/appointments/" + id, response.Headers.Location!.ToString());
             created.Add((id, owner));
         }
-        Assert.Equal(HttpStatusCode.Conflict, (await adminClient.PostAsJsonAsync(Url, Payload(Start(FirstDate, 9, 0)))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await adminClient.PostAsJsonAsync(Url, Payload(Start(date, 9, 0)))).StatusCode);
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         foreach (var (id, owner) in created)
@@ -207,6 +208,23 @@ public sealed class CreateAppointmentPostgresTests(PostgresIdentityFixture fixtu
     }
 
     private sealed class FixedClock : TimeProvider { public required DateTimeOffset Now { get; init; } public override DateTimeOffset GetUtcNow() => Now; }
+
+    private async Task<DateOnly> FindUnoccupiedDate()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        // The other tests here use days 3, 5 and 7, and the fixture is shared across classes.
+        for (var date = FirstDate.AddDays(7); date < FirstDate.AddMonths(1); date = date.AddDays(1))
+        {
+            var start = Start(date, 9, 0);
+            var end = Start(date, 11, 0);
+            if (!await db.InspectionDateOverrides.AnyAsync(entry => entry.Date == date)
+                && !await db.Appointments.AnyAsync(entry => entry.InspectionStartUtc >= start && entry.InspectionStartUtc < end))
+                return date;
+        }
+
+        throw new InvalidOperationException("Expected a free morning in the next month.");
+    }
 
     private async Task SetWeekly(DayOfWeek day)
     {

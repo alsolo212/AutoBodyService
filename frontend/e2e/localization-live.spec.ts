@@ -8,6 +8,8 @@ test('account language controls the interface and translated content on every de
 
   await login(page, phone, password);
   await expect(page).toHaveURL(/\/admin$/);
+  await page.goto('/admin/prices');
+  await expect(page.locator('#workshop-phone-hint')).toHaveText('Український номер: +380 і 9 цифр.');
   await page.goto('/admin/prices?tab=landing');
   const hero = page.locator('details').filter({ has: page.getByRole('heading', { name: 'Перший екран', exact: true }) });
   await hero.locator('summary').click();
@@ -39,6 +41,12 @@ test('account language controls the interface and translated content on every de
   await page.getByRole('button', { name: 'Зберегти мову' }).click();
   await expect(page.getByRole('heading', { name: 'Мой профиль' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await page.goto('/admin/prices');
+  const management = page.getByRole('navigation', { name: 'Навигация по панели управления' });
+  await expect(management.getByText('УПРАВЛЕНИЕ', { exact: true })).toBeVisible();
+  await expect(page.locator('#workshop-phone-hint')).toHaveText('Украинский номер: +380 и 9 цифр.');
+  await page.goto('/admin/prices?tab=prices');
+  await expect(page.getByLabel('Цена, грн', { exact: true })).toBeVisible();
   await page.goto('/admin/prices?tab=landing');
   await expect(page.getByRole('heading', { name: 'Первый экран', exact: true })).toBeVisible();
 
@@ -57,6 +65,10 @@ test('account language controls the interface and translated content on every de
     await expect(mobile.getByText('Покраска бампера', { exact: true })).toBeVisible();
     await expect(mobile.getByText('За результатами огляду', { exact: true })).toBeVisible();
     await expect(mobile.getByText('1250,51 ₴', { exact: true })).toBeVisible();
+    await mobile.locator('.hero').getByRole('link', { name: 'Записаться на осмотр' }).click();
+    await expect(mobile.getByRole('heading', { name: /Запись на осмотр/ })).toBeVisible();
+    await mobile.goto('/account/notifications');
+    await expect(mobile.getByRole('heading', { name: 'Уведомления', exact: true })).toBeVisible();
   } finally {
     await second.close();
   }

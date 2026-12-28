@@ -64,7 +64,7 @@ test('settings keep drafts across contexts and protect navigation and date reloa
   await page.goto('/admin/prices');
   await page.getByLabel('Адреса майстерні').fill('Чернетка контакту');
   await page.getByRole('button', { name: 'Послуги та ціни' }).click();
-  await page.getByLabel('Назва послуги').fill('Чернетка послуги');
+  await page.getByLabel('Назва послуги (українською)', { exact: true }).fill('Чернетка послуги');
   await page.getByRole('button', { name: 'Робочі місця' }).click();
   await page.getByLabel('Кількість робочих місць').fill('5');
   await page.getByText('Показати планову зайнятість за днями').click();
@@ -81,12 +81,12 @@ test('settings keep drafts across contexts and protect navigation and date reloa
   await page.getByRole('button', { name: 'Контакти' }).click();
   await expect(page.getByLabel('Адреса майстерні')).toHaveValue('Чернетка контакту');
   await page.getByRole('button', { name: 'Послуги та ціни' }).click();
-  await expect(page.getByLabel('Назва послуги')).toHaveValue('Чернетка послуги');
+  await expect(page.getByLabel('Назва послуги (українською)', { exact: true })).toHaveValue('Чернетка послуги');
   expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
   page.once('dialog', dialog => dialog.dismiss());
   await page.locator('aside.sidebar').getByRole('link', { name: 'Робочий простір', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/prices$/);
-  await expect(page.getByLabel('Назва послуги')).toHaveValue('Чернетка послуги');
+  await expect(page.getByLabel('Назва послуги (українською)', { exact: true })).toHaveValue('Чернетка послуги');
   page.once('dialog', dialog => dialog.accept());
   await page.locator('aside.sidebar').getByRole('link', { name: 'Робочий простір', exact: true }).click();
   await expect(page).toHaveURL(/\/admin$/);

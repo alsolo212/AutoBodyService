@@ -48,7 +48,7 @@ test('phone form explains validation and server failures', async ({ page }) => {
   await page.route('**/api/auth/change-phone', route => route.fulfill({ status: failure === 'phone-taken' ? 409 : 400, json: { type: failure } }));
   await page.goto('/account/profile');
   await page.getByRole('button', { name: 'Змінити номер' }).click();
-  await expect(page.getByText('Вкажіть номер у форматі +380 або 0XXXXXXXXX.')).toBeVisible();
+  await expect(page.getByText('Введіть номер: +380 і 9 цифр або 0 та ще 9 цифр.')).toBeVisible();
   await page.getByLabel('Новий номер телефону').fill('0000000001');
   await page.getByLabel('Пароль для підтвердження').fill(oldPassword);
   await page.getByRole('button', { name: 'Змінити номер' }).click();

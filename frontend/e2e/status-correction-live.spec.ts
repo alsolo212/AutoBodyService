@@ -50,7 +50,7 @@ test('admin corrects completion and restores an occupied inspection without losi
   }, setup.id);
   await page.goto(`/admin/appointments/${setup.id}`);
   await page.getByRole('button', { name: 'Виправити етап', exact: true }).click();
-  await page.getByLabel('Повернути статус').selectOption('AwaitingPayment');
+  await page.getByLabel('Повернути етап').selectOption('AwaitingPayment');
   await page.getByLabel('Причина виправлення').fill('Помилкове завершення');
   await expect(page.getByText(/не повертає і не отримує кошти/)).toBeVisible();
   await page.getByRole('button', { name: 'Перевірити і продовжити' }).click();

@@ -145,7 +145,7 @@ test('landing drafts survive tab changes and each save publishes only its sectio
   await footer.getByRole('button', { name: 'Зберегти', exact: true }).click();
   await expect(footer.getByRole('status')).toHaveText('Зміни збережено й опубліковано.');
   expect(writes).toEqual([{
-    section: 'footer', data: { description: 'Автомобільний сервіс поруч', version: 1 }, file: null, remove: false,
+    section: 'footer', data: { description: 'Автомобільний сервіс поруч', russian: { description: '' }, version: 1 }, file: null, remove: false,
   }]);
   expect(published.brand.nameWords).toEqual(['Auto', 'Service']);
 

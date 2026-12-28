@@ -11,7 +11,7 @@ test('pause offers, refusal, concurrent acceptance and overdue return remain vis
     await fetch('/api/auth/antiforgery');
     const headers = () => ({ 'Content-Type': 'application/json', RequestVerificationToken: decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]) });
     const check = async (response: Response, expected: number) => { if (response.status !== expected) throw new Error(`${response.url}: ${response.status}`); return response; };
-    await check(await fetch('/api/admin/repair-capacity', { method: 'PUT', headers: headers(), body: JSON.stringify({ workplaces: 1 }) }), 204);
+    await check(await fetch('/api/admin/repair-capacity', { method: 'PUT', headers: headers(), body: JSON.stringify({ workplaces: 1, additionalOrders: 0 }) }), 204);
     const schedule = await (await check(await fetch('/api/admin/inspection-schedule'), 200)).json();
     const intervals = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(dayOfWeek => ({ dayOfWeek, start: '09:00', end: '12:00' }));
     const preview = await (await check(await fetch('/api/admin/inspection-schedule/preview', { method: 'POST', headers: headers(), body: JSON.stringify({ version: schedule.version, intervals }) }), 200)).json();
@@ -20,7 +20,8 @@ test('pause offers, refusal, concurrent acceptance and overdue return remain vis
     const plus = (days: number) => { const value = new Date(`${today}T12:00:00Z`); value.setUTCDate(value.getUTCDate() + days); return value.toISOString().slice(0, 10); };
     const slots = (await (await check(await fetch(`/api/inspection-slots?date=${plus(1)}`), 200)).json()).slots;
     const ids: string[] = [];
-    for (const [index, model, start, durationDays] of [[0, 'Пауза', 0, 3], [1, 'Довгий', 20, 12], [2, 'Перший', 40, 8], [3, 'Другий', 60, 7]] as const) {
+    // The long repair blocks the normal early slot after the pause.
+    for (const [index, model, start, durationDays] of [[0, 'Пауза', 0, 3], [1, 'Довгий', 10, 12], [2, 'Перший', 22, 8], [3, 'Другий', 30, 7]] as const) {
       const guest = model === 'Другий';
       const order = await (await check(await fetch(guest ? '/api/admin/appointments/guest' : '/api/appointments', { method: 'POST', headers: headers(), body: JSON.stringify({ inspectionStartUtc: slots[index].startUtc, make: 'Тест', model, problemDescription: 'Опис', ...(guest ? { customerName: 'Клієнт без акаунта', customerPhone: '+380000000001' } : {}) }) }), 201)).json();
       const details = await (await check(await fetch(`/api/appointments/${order.id}`), 200)).json();
@@ -29,12 +30,13 @@ test('pause offers, refusal, concurrent acceptance and overdue return remain vis
     }
     const source = await (await check(await fetch(`/api/appointments/${ids[0]}`), 200)).json();
     await check(await fetch(`/api/admin/appointments/${ids[0]}/transition`, { method: 'POST', headers: headers(), body: JSON.stringify({ version: source.version, target: 'InProgress', registrationNumber: 'TEST-01' }) }), 204);
-    return { ids, today, returnDate: plus(10), delayEnd: plus(12), firstStart: plus(40) };
+    return { ids, today, returnDate: plus(10), delayEnd: plus(12), firstStart: plus(22) };
   });
   await page.goto(`/admin/appointments/${setup.ids[0]}`);
   await page.getByRole('button', { name: 'Призупинити', exact: true }).click();
   await page.getByLabel('Причина паузи').fill('Очікування деталей');
-  await page.getByLabel('Очікувана дата відновлення').fill(setup.returnDate);
+  await page.getByLabel('Орієнтовна дата відновлення роботи').fill(setup.returnDate);
+  await page.getByLabel('Днів роботи після відновлення').fill('3');
   await page.locator('section[aria-labelledby="pause-heading"]').getByLabel('Автомобіль прибрано з робочого місця').check();
   await page.getByRole('button', { name: 'Підтвердити паузу' }).click();
   await expect(page.getByText('Призупинено', { exact: true }).first()).toBeVisible();

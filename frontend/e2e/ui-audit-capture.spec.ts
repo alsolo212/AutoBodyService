@@ -17,8 +17,15 @@ test('capture real route states at desktop, tablet and mobile widths', async ({ 
       return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
     };
     const a = luminance(getComputedStyle(document.querySelector(foreground)!).color);
-    const b = luminance(getComputedStyle(document.querySelector(background)!).backgroundColor);
-    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const backgroundStyle = getComputedStyle(document.querySelector(background)!);
+    const colors = backgroundStyle.backgroundImage.startsWith('linear-gradient(')
+      ? backgroundStyle.backgroundImage.match(/rgb\([^)]+\)/g) ?? []
+      : [backgroundStyle.backgroundColor];
+    if (!colors.length) throw new Error(`Could not read background colors for ${background}`);
+    return Math.min(...colors.map(color => {
+      const b = luminance(color);
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }));
   }, { foreground, background });
   const capture = async (p: Page, name: string) => {
     for (const width of [1440, 768, 320]) {
@@ -163,8 +170,8 @@ test('capture real route states at desktop, tablet and mobile widths', async ({ 
   await visit(customer.page, detail, 'account-detail-populated');
   await expect(customer.page.getByText(/1\s?234,56\s?₴/)).toBeVisible();
   await page.goto('/admin/prices?tab=prices');
-  await page.getByLabel('Назва послуги').fill('Тестовий кузовний ремонт');
-  await page.getByLabel('Короткий опис').fill('Орієнтовна вартість робіт');
+  await page.getByLabel('Назва послуги (українською)', { exact: true }).fill('Тестовий кузовний ремонт');
+  await page.getByLabel('Короткий опис (українською)', { exact: true }).fill('Орієнтовна вартість робіт');
   await page.getByLabel('Ціна, грн').fill('1250,35');
   await page.getByLabel('Ціна «від»').check();
   await expect(page.getByText('Нова послуга одразу буде опублікована.')).toBeVisible();

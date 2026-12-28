@@ -50,7 +50,7 @@ test('combined working column keeps pagination, exact filters and safe pause act
   await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
   const column = page.locator('section').filter({ has: page.locator('#column-InProgress') });
   await expect(page.locator('#column-Paused')).toHaveCount(0);
-  await expect(column.locator('.column-header span')).toHaveText('8');
+  await expect(column.locator('.column-header span')).toHaveText('8 / 20');
   await expect(column.locator('.card')).toHaveCount(5);
   const first = await column.locator('.card').evaluateAll(cards => cards.map(card => card.getAttribute('data-card-id')));
   const paused = column.locator(`[data-card-id="${ids[1]}"]`);
@@ -82,16 +82,16 @@ test('combined working column keeps pagination, exact filters and safe pause act
   await expect(page.locator('section').filter({ has: page.locator('#column-InProgress') }).getByText('Стор. 2 / 2')).toBeVisible();
   await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
   await page.getByLabel('Статус', { exact: true }).selectOption('Paused'); await page.getByRole('button', { name: 'Застосувати' }).click();
-  await expect(column.locator('.column-header span')).toHaveText('4'); await expect(column.locator('.card')).toHaveCount(4);
+  await expect(column.locator('.column-header span')).toHaveText('4 / 20'); await expect(column.locator('.card')).toHaveCount(4);
   await page.locator(`[data-card-id="${ids[1]}"]`).getByRole('button', { name: 'Відновити роботу' }).focus(); await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/admin/appointments/${ids[1]}[?]action=resume`));
   await page.goBack(); await expect(page.getByLabel('Статус', { exact: true })).toHaveValue('Paused');
   await page.getByLabel('Статус', { exact: true }).selectOption('InProgress'); await page.getByRole('button', { name: 'Застосувати' }).click();
-  await expect(column.locator('.column-header span')).toHaveText('4');
+  await expect(column.locator('.column-header span')).toHaveText('4 / 20');
   await expect(column.locator('.paused-label')).toHaveCount(0);
   await page.getByLabel('Статус', { exact: true }).selectOption(''); await page.getByRole('button', { name: 'Застосувати' }).click();
   await page.getByRole('button', { name: 'Додаткові фільтри' }).click();
-  await expect(column.locator('.column-header span')).toHaveText('8');
+  await expect(column.locator('.column-header span')).toHaveText('8 / 20');
   await expect(column.locator('.card')).toHaveCount(5);
   await page.screenshot({ path: '/tmp/autobody-working-board-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 320, height: 800 });

@@ -154,8 +154,9 @@ test('board copies an order to two workers, releases one and preserves customer 
     await page.goto('/admin/employees');
     const employeeOne = page.locator('.employee-card').filter({ hasText: 'Майстер А' });
     const employeeTwo = page.locator('.employee-card').filter({ hasText: 'Майстер Б' });
-    await expect(employeeOne.getByRole('link', { name: new RegExp(orders[0]) })).toBeVisible();
-    await expect(employeeTwo.getByRole('link', { name: new RegExp(orders[0]) })).toBeVisible();
+    for (const employee of [employeeOne, employeeTwo]) {
+      await expect(employee.getByRole('link', { name: 'Тест У роботі' })).toHaveAttribute('href', `/admin/appointments/${orders[0]}`);
+    }
     await page.goto('/admin/assignments');
     const secondRelease = page.waitForResponse(r => r.url().includes('/release') && r.request().method() === 'PATCH');
     await workerOne.getByRole('button', { name: /Зняти призначення/ }).click();
@@ -184,10 +185,10 @@ test('board copies an order to two workers, releases one and preserves customer 
     await expect(customer.locator('.status')).toContainText('У роботі');
     const repairPlan = customer.locator('section').filter({ has: customer.getByRole('heading', { name: 'Терміни та вартість' }) });
     const repairStart = new Date(`${setup.today}T12:00:00Z`);
-    const repairFinish = new Date(repairStart); repairFinish.setUTCDate(repairFinish.getUTCDate() + 3);
     const date = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric' });
     await expect(repairPlan.locator('dt').filter({ hasText: 'Плановий початок' }).locator('..').locator('dd')).toHaveText(date.format(repairStart));
-    await expect(repairPlan.locator('dt').filter({ hasText: 'Орієнтовне завершення' }).locator('..').locator('dd')).toHaveText(date.format(repairFinish));
+    // One remaining workday ends on the day the repair is resumed.
+    await expect(repairPlan.locator('dt').filter({ hasText: 'Орієнтовне завершення' }).locator('..').locator('dd')).toHaveText(date.format(repairStart));
     await expect(repairPlan.locator('dt').filter({ hasText: 'Узгоджена вартість' }).locator('..').locator('dd')).toHaveText('100,00 ₴');
     await expect(repairPlan).not.toContainText('поки недоступні');
     const statusHistory = customer.locator('section').filter({ has: customer.getByRole('heading', { name: 'Історія статусів' }) });

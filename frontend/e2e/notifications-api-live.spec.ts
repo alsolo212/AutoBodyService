@@ -38,10 +38,17 @@ test('notification history is durable and scoped for customer and administrator'
     expect(result.status).toBe(201);
     expect(result.history).toHaveLength(1);
     expect(result.history[0].type).toBe('AppointmentCreated');
+    expect(result.history[0]).toMatchObject({
+      title: 'Запис на огляд створено',
+      titleRu: 'Запись на осмотр создана',
+      message: expect.stringContaining('Київ'),
+      messageRu: expect.stringContaining('Киев'),
+    });
     expect(result.history[0].link).toBe(`/account/appointments/${result.appointment.id}`);
     const adminHistory = await page.evaluate(async () => await (await fetch('/api/notifications')).json());
     expect(adminHistory).toHaveLength(1);
     expect(adminHistory[0].type).toBe('AdminAppointmentCreated');
+    expect(adminHistory[0]).toMatchObject({ title: 'Новий запис на огляд', titleRu: 'Новая запись на осмотр' });
     expect(adminHistory[0].link).toBe(`/admin/appointments/${result.appointment.id}`);
     const forbidden = await page.evaluate(async (foreignId) => {
       await fetch('/api/auth/antiforgery');

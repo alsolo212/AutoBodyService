@@ -6,19 +6,19 @@ Commands below assume a Unix-like host, a bash or zsh shell and the repository r
 
 ## Prerequisites
 
-- .NET SDK **10.0.403 or a later stable patch in the 10.0.4xx feature band**, plus .NET and ASP.NET Core runtimes **10.0.14 or later within 10.0**. `global.json` selects the SDK. The repository's activation script requires the SDK and runtimes in the ignored `.dotnet` directory. Install them locally with the [official .NET install script](https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script), without changing the system installation.
+- .NET SDK **10.0.405 or a later stable patch in the 10.0.4xx feature band**, plus .NET and ASP.NET Core runtimes **10.0.16 or later within 10.0**. `global.json` selects the SDK. The repository's activation script requires the SDK and runtimes in the ignored `.dotnet` directory. Install them locally with the [official .NET install script](https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script), without changing the system installation.
 - Node.js **24.21.0** as pinned in `.nvmrc`, npm, and the lockfile-installed Angular 22 dependencies. The installed Angular build package accepts Node `^22.22.3`, `^24.15.0` or `>=26.0.0`; the pinned Node version is the tested choice.
 - Docker Engine with Compose, PostgreSQL image **18.6**, OpenSSL with `-addext`, curl, Python 3 and a Playwright Chromium installation for the live browser tests. Docker must be running.
-- `dotnet-ef` 10.0.x on `PATH`, preferably the patch matching the EF Core packages (10.0.14). For an isolated local tool installation, from the repository root:
+- `dotnet-ef` 10.0.x on `PATH`, preferably the patch matching the EF Core packages (10.0.16). For an isolated local tool installation, from the repository root:
 
 ```sh
 source scripts/activate-dotnet.sh
-dotnet tool install --tool-path .dotnet/tools dotnet-ef --version 10.0.14
-export PATH="$PWD/.dotnet/tools:$PATH"
+dotnet tool install --tool-path .dotnet/tools dotnet-ef --version 10.0.16
+source scripts/activate-dotnet.sh
 dotnet ef --version
 ```
 
-Activate the SDK and add the tool directory to `PATH` in each new shell. The local tool installation is ignored by Git. Existing `dotnet-ef` 10.0.0 also runs the migrations but emits a version warning against the 10.0.14 runtime.
+Activate the SDK in each new shell. The activation script adds an existing local tool directory to `PATH`. Use `dotnet tool update --tool-path .dotnet/tools dotnet-ef --version 10.0.16` if the local tool is already installed.
 
 ## Prepare the development database
 
@@ -38,7 +38,6 @@ Before any migration, verify the host, port, database and user point to the **de
 
 ```sh
 source scripts/activate-dotnet.sh
-export PATH="$PWD/.dotnet/tools:$PATH"
 printf 'Development database password: '
 read -r -s DEV_DB_PASSWORD
 printf '\n'
@@ -57,7 +56,7 @@ dotnet ef migrations list --project backend/src/AutoBodyService.Infrastructure -
 dotnet ef database update --project backend/src/AutoBodyService.Infrastructure --startup-project backend/src/AutoBodyService.Api
 ```
 
-The latest checked-in migration is `20261223130344_LandingPageSettings`; check the repository again when upgrading. Back up an existing database and verify the target and migration plan before updating it. Do not create a new initial migration or run an automatic migration against an unknown database.
+The latest checked-in migration is `20261227173829_AddAccountLocalization`; check the repository again when upgrading. Back up an existing database and verify the target and migration plan before updating it. Do not create a new initial migration or run an automatic migration against an unknown database.
 
 Only on a newly migrated database with an empty users table, initialize the first SuperAdmin once. The command takes a database lock and creates the account and role in one transaction; it refuses to run if any user exists. Supply a name, a phone in `+380` plus nine digits and a unique password of at least 12 characters with upper- and lowercase letters, a digit and a non-alphanumeric character. Enter the password without echo and never place it in Git or an argument:
 

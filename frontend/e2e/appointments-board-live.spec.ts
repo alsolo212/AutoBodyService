@@ -124,7 +124,7 @@ test('board uses real guarded transitions, server pages and confirmation forms',
     await drag(ids[1], 'InProgress');
     await page.getByRole('dialog').getByRole('button', { name: 'Змінити етап' }).click();
     expect((await conflict).status()).toBe(409);
-    await expect(page.getByRole('alert').filter({ hasText: 'Замовлення змінилося' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Дошку оновлено' })).toBeVisible();
     await expect(scheduled.locator(`[data-card-id="${ids[1]}"]`)).toContainText('1 700');
     await expect(page.locator('[data-status="InProgress"]').locator(`[data-card-id="${ids[1]}"]`)).toHaveCount(0);
     expect((await other.evaluate(async id => (await (await fetch(`/api/appointments/${id}`)).json()).status, ids[1]))).toBe('Scheduled');

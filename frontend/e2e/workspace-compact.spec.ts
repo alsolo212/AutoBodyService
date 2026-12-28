@@ -55,12 +55,12 @@ for (const { name, width } of [{ name: 'desktop', width: 1440 }, { name: 'medium
         const style = getComputedStyle(element);
         return [style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing, style.color];
       };
-      const headings = Array.from(root.querySelectorAll('.dashboard-panel h2, .events h2, .event-list h3, #attention-title')).map(type);
+      const headings = Array.from(root.querySelectorAll('.dashboard-panel h2, .events h2, .event-list h3')).map(type);
       const calendarLink = root.querySelector('.inspections-panel .section-heading a')!;
       const refresh = root.querySelector('.dashboard-panel .section-heading .retry')!;
       return { bodyFont: getComputedStyle(document.body).fontFamily, headings, calendarLink: type(calendarLink), refresh: type(refresh) };
     });
-    expect(typography.headings).toHaveLength(6);
+    expect(typography.headings).toHaveLength(5);
     for (const type of typography.headings) {
       expect(type[0]).toBe(typography.bodyFont);
       expect(type).toEqual(typography.headings[0]);

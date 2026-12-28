@@ -37,15 +37,15 @@ test('live assignment lifecycle is reflected in employee directory and repair hi
   await page.goto('/admin/employees');
   const directory = await (await directoryResponse).json();
   const employeeRow = directory.find((row: { id: string }) => row.id === data.employee);
-  expect(employeeRow.currentAssignments).toEqual([{ id: data.assignment, appointmentId: data.order }]);
-  console.log('Employee API sample:', JSON.stringify(employeeRow));
+  expect(employeeRow.currentAssignments).toEqual([{ id: data.assignment, appointmentId: data.order, make: 'Test', model: 'Car' }]);
   const card = page.locator('.employee-card').filter({ hasText: 'Тестовий майстер' });
-  await expect(card.getByRole('link', { name: new RegExp(data.order) })).toHaveAttribute('href', `/admin/appointments/${data.order}`);
+  const orderLink = card.getByRole('link', { name: 'Test Car' });
+  await expect(orderLink).toHaveAttribute('href', `/admin/appointments/${data.order}`);
   expect(redundant).toHaveLength(0);
   await card.getByRole('button', { name: /Деактивувати/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Деактивувати' }).click();
   await expect(card).toContainText('Неактивний');
-  await expect(card.getByRole('link', { name: new RegExp(data.order) })).toBeVisible();
+  await expect(orderLink).toBeVisible();
   const result = await page.evaluate(async ({ order, assignment }) => {
     await fetch('/api/auth/antiforgery');
     const token = decodeURIComponent(document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))!.split('=')[1]);
@@ -59,5 +59,5 @@ test('live assignment lifecycle is reflected in employee directory and repair hi
   expect(result.history.name).toBe('Тестовий майстер');
   await page.reload();
   await expect(card).toContainText('Активних призначень немає.');
-  await expect(card.getByRole('link', { name: new RegExp(data.order) })).toHaveCount(0);
+  await expect(orderLink).toHaveCount(0);
 });
