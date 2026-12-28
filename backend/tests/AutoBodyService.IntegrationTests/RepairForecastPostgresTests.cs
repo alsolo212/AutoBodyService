@@ -52,6 +52,37 @@ public sealed class RepairForecastPostgresTests(PostgresIdentityFixture fixture)
     }
 
     [PostgresFact]
+    public async Task NavigationCountsEachOverdueRepairUntilItIsNoLongerInProgress()
+    {
+        var clock = new FakeTimeProvider(December18);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var planning = new RepairPlanning(db, scope.ServiceProvider.GetRequiredService<IAdminAuditWriter>(), clock);
+        var overview = new AdminOverviewQueries(db, scope.ServiceProvider.GetRequiredService<IInspectionCalendarService>(), clock, planning);
+        var before = await overview.GetNavigationCountsAsync(default);
+        var first = await CreateAsync(Date(14));
+        var second = await CreateAsync(Date(16));
+        var ids = new[] { first.Id, second.Id };
+        try
+        {
+            var twoOverdue = await overview.GetNavigationCountsAsync(default);
+            Assert.Equal(before.Orders + 2, twoOverdue.Orders);
+            await db.Appointments.Where(a => a.Id == first.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(a => a.Status, AppointmentStatus.AwaitingPayment));
+            var oneOverdue = await overview.GetNavigationCountsAsync(default);
+            Assert.Equal(before.Orders + 1, oneOverdue.Orders);
+            await db.Appointments.Where(a => a.Id == second.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(a => a.Status, AppointmentStatus.AwaitingPayment));
+            Assert.Equal(before.Orders, (await overview.GetNavigationCountsAsync(default)).Orders);
+        }
+        finally
+        {
+            await db.Appointments.Where(a => ids.Contains(a.Id))
+                .ExecuteUpdateAsync(update => update.SetProperty(a => a.Status, AppointmentStatus.AwaitingPayment));
+        }
+    }
+
+    [PostgresFact]
     public async Task HeldPauseIsNotDisplacedButReleasedPauseReportsItsConflictingDate()
     {
         var clock = new FakeTimeProvider(December18);

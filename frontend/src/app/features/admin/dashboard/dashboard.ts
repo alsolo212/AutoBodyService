@@ -135,7 +135,7 @@ export class Dashboard {
   markContact(task: ContactTask) {
     if (this.loading()) return;
     this.notice.set('');
-    this.contactDialog().open(task.appointmentId, task.reason, task, true);
+    this.contactDialog().open(task.appointmentId, task.reason, { expected: task, fromTask: true });
   }
   contactRecorded() { this.notice.set(t('Ручний контакт відмічено.')); this.reload(); }
 }

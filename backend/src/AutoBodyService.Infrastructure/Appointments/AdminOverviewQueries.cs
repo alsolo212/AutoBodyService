@@ -113,7 +113,26 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
             Local(x.InspectionStartUtc), list == DashboardList.Upcoming ? x.InspectionStartUtc : x.CreatedAtUtc)).ToArray(), offset, items.Count > limit);
     }
 
+    public async Task<AdminNavigationCounts> GetNavigationCountsAsync(CancellationToken cancellationToken)
+    {
+        var overview = await planning.OverviewAsync(cancellationToken);
+        var inspectionConflicts = await calendar.GetCurrentConflictsAsync(cancellationToken);
+        var (_, contactCount) = await ContactTasksAsync(0, 1, overview, inspectionConflicts, true, cancellationToken);
+        var attentionCount = overview.Overdue.Count + overview.EarlyOpportunities.Count + overview.PauseOffers.Count(o => o.Candidate is not null);
+        var ordersCount = overview.Conflicts.Select(c => c.Id)
+            .Union(inspectionConflicts.Select(c => c.Id))
+            .Union(overview.Overdue.Select(c => c.Id)).Count();
+        return new(contactCount + attentionCount, ordersCount);
+    }
+
     public async Task<DashboardPage<AdminContactTask>> GetContactTasksAsync(int offset, int limit, CancellationToken cancellationToken)
+    {
+        var (page, _) = await ContactTasksAsync(offset, limit, null, null, false, cancellationToken);
+        return page!;
+    }
+
+    private async Task<(DashboardPage<AdminContactTask>? Page, int Count)> ContactTasksAsync(int offset, int limit,
+        RepairPlanningOverview? overview, IReadOnlyList<CalendarAppointment>? inspectionConflicts, bool countOnly, CancellationToken cancellationToken)
     {
         var rows = from a in db.Appointments.AsNoTracking()
                    join u in db.Users.AsNoTracking() on a.UserId equals u.Id into users
@@ -144,6 +163,14 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
             select new { x.Appointment.Id, x.Customer, x.Appointment.Make, x.Appointment.Model, Trigger = trigger };
         var guestIds = guestChanges.Select(g => g.Id);
         var guestAgreements = candidates.Where(t => t.Reason == ManualContactReason.Agreement && guestIds.Contains(t.Id));
+        if (countOnly)
+        {
+            var ordinary = await candidates.CountAsync(cancellationToken);
+            var additional = await guestChanges.CountAsync(g => !guestAgreements.Select(t => t.Id).Contains(g.Id), cancellationToken);
+            var schedule = inspectionConflicts ?? await calendar.GetCurrentConflictsAsync(cancellationToken);
+            var repairs = overview ?? await planning.OverviewAsync(cancellationToken);
+            return (null, ordinary + additional + schedule.Count + repairs.Conflicts.Count(c => c.Status == AppointmentStatus.Scheduled));
+        }
         var tasks = new List<AdminContactTask>();
         var guestChangeIds = new HashSet<Guid>();
         // Each queue needs at most this many candidates to produce the requested
@@ -169,13 +196,13 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
             tasks.Add(new AdminContactTask(guest.Id, guest.Customer, guest.Make, guest.Model, ManualContactReason.Agreement, guest.Trigger));
         }
         // Contact is recorded separately; a schedule conflict remains open until resolved.
-        var conflicts = await calendar.GetCurrentConflictsAsync(cancellationToken);
+        var conflicts = inspectionConflicts ?? await calendar.GetCurrentConflictsAsync(cancellationToken);
         var now = clock.GetUtcNow();
         foreach (var conflict in conflicts.OrderBy(c => c.InspectionStartUtc < now)
                      .ThenBy(c => c.InspectionStartUtc >= now ? c.InspectionStartUtc : DateTimeOffset.MaxValue)
                      .ThenByDescending(c => c.InspectionStartUtc))
             tasks.Add(new AdminContactTask(conflict.Id, conflict.CustomerName, conflict.Make, conflict.Model, ManualContactReason.ScheduleConflictOrReschedule, null));
-        var repairConflicts = (await planning.OverviewAsync(cancellationToken)).Conflicts;
+        var repairConflicts = (overview ?? await planning.OverviewAsync(cancellationToken)).Conflicts;
         foreach (var conflict in repairConflicts.Where(c => c.Status == AppointmentStatus.Scheduled).OrderBy(c => c.Start).ThenBy(c => c.Id))
             tasks.Add(new AdminContactTask(conflict.Id, conflict.CustomerName, conflict.Make, conflict.Model, ManualContactReason.RepairDateConflict, null));
         // Round-robin keeps each reason visible when another reason has a large backlog.
@@ -190,6 +217,6 @@ public sealed class AdminOverviewQueries(ApplicationDbContext db, IInspectionCal
                 var item = queue.Dequeue();
                 if (skipped < offset) skipped++; else selected.Add(item);
             }
-        return new DashboardPage<AdminContactTask>(selected.Take(limit).ToArray(), offset, selected.Count > limit);
+        return (new DashboardPage<AdminContactTask>(selected.Take(limit).ToArray(), offset, selected.Count > limit), 0);
     }
 }

@@ -16,8 +16,12 @@ public sealed record AdminDashboard(AdminWorkingCounts Counts, IReadOnlyList<Adm
 public enum DashboardList { Upcoming, New, Cancellations }
 public sealed record DashboardPage<T>(IReadOnlyList<T> Items, int Offset, bool HasMore);
 
+/// <summary>Counts of unresolved items shown in administrative navigation.</summary>
+public sealed record AdminNavigationCounts(int Workspace, int Orders);
+
 public interface IAdminOverviewQueries
 {
+    Task<AdminNavigationCounts> GetNavigationCountsAsync(CancellationToken cancellationToken);
     Task<AdminAppointmentPage> GetAppointmentsAsync(AdminAppointmentFilter filter, CancellationToken cancellationToken);
     Task<AdminDashboard> GetDashboardAsync(CancellationToken cancellationToken);
     Task<DashboardPage<AdminDashboardItem>> GetDashboardItemsAsync(DashboardList list, int offset, int limit, CancellationToken cancellationToken);

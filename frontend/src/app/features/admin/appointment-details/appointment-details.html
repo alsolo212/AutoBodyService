@@ -45,7 +45,7 @@
       <section class="profile-panel workspace-first-section" aria-labelledby="customer-heading"><h2 id="customer-heading">{{ t('Огляд і клієнт') }}</h2>
         <dl class="detail-grid">
           <div><dt>{{ t('Клієнт') }}</dt><dd>{{ item.customerName }}</dd></div>
-          <div><dt>{{ t('Телефон') }}</dt><dd><a class="phone" [href]="'tel:' + item.customerPhone">{{ item.customerPhone }}</a> <button class="inline-button" type="button" (click)="copy(item.customerPhone, 'phone')">{{ t('Копіювати телефон') }}</button>@if (copyMessage() && copyLocation() === 'phone') { <span role="status">{{ copyMessage() }}</span> }</dd></div>
+          <div><dt>{{ t('Телефон') }}</dt><dd><a class="phone" [href]="'tel:' + item.customerPhone">{{ item.customerPhone }}</a> <button class="inline-button" type="button" (click)="copyPhone(item.customerPhone)">{{ t('Копіювати телефон') }}</button>@if (copyMessage()) { <span role="status">{{ copyMessage() }}</span> }</dd></div>
           <div><dt>{{ t('Автомобіль') }}</dt><dd>{{ item.make }} {{ item.model }}</dd></div>
           @if (item.vin) { <div><dt>VIN</dt><dd>{{ item.vin }}</dd></div> }
           @if (item.registrationNumber) { <div><dt>{{ t('Номер автомобіля') }}</dt><dd><span class="vehicle-plate"><span class="vehicle-plate__number">{{ item.registrationNumber }}</span></span></dd></div> }
@@ -187,9 +187,8 @@
       <div id="detail-panel-contact" role="tabpanel" aria-labelledby="detail-tab-contact" [hidden]="activeTab() !== 'contact'">
       <section class="profile-panel" aria-labelledby="contact-heading"><h2 id="contact-heading">{{ t('Ручний зв’язок') }}</h2><p>{{ t('Позначка фіксує дію співробітника. Вона не підтверджує доставку повідомлення чи прочитання сповіщення.') }}</p>
         @if (!terminal()) { <form class="profile-form" [formGroup]="contactForm" (ngSubmit)="markContact()"><div class="field"><label class="field__label" for="contact-reason">{{ t('Привід зв’язку') }}</label><select class="field__input" id="contact-reason" formControlName="reason">@for (reason of reasons; track reason) { <option [value]="reason">{{ contactLabels[reason] }}</option> }</select><p class="field__hint">{{ t('Підказка за статусом: {0}.', contactLabels[suggestedReason()]) }}</p></div>
-          <div class="copy-text"><p>{{ contactText() }}</p><button class="button button--secondary" type="button" (click)="copy(contactText(), 'text')">{{ t('Копіювати текст') }}</button></div>
+          <app-contact-message-preview [message]="contactText()" [(language)]="messageLanguage" />
           <button class="button button--primary" type="submit" [disabled]="saving()">{{ t('Зв’язатися з клієнтом') }}</button></form> }
-        @if (copyMessage() && copyLocation() === 'text') { <p role="status">{{ copyMessage() }}</p> }
         <h3>{{ t('Історія зв’язку') }}</h3>
         @if (item.manualContacts.length) { <ol class="history">@for (event of item.manualContacts; track $index) { <li><strong>{{ contactLabels[event.reason] }}</strong><span>{{ event.actorName }}</span><time [attr.datetime]="event.recordedAtUtc">{{ format(event.recordedAtUtc) }}</time></li> }</ol> } @else { <p>{{ t('Відміток про зв’язок ще немає.') }}</p> }
       </section>
@@ -233,5 +232,5 @@
         <div class="field"><label class="field__label" for="cancel-reason">{{ t('Причина (внутрішній коментар)') }}</label><textarea class="field__input" id="cancel-reason" formControlName="reason" maxlength="500" rows="3"></textarea></div>@if (cancelError()) { <p class="field__error" role="alert">{{ cancelError() }}</p> }<div class="dialog-actions"><button class="button button--secondary" type="button" (click)="closeCancel()">{{ t('Назад') }}</button><button class="button button--danger" type="submit" [disabled]="saving()">{{ t('Підтвердити') }}</button></div></form></dialog> }
     }
   </div>
-  <app-manual-contact-dialog (recorded)="contactRecorded()" (repairDateRequested)="openRepairReschedule()" />
+  <app-manual-contact-dialog (recorded)="contactRecorded()" (repairDateRequested)="openRepairReschedule()" (languageChanged)="messageLanguage.set($event)" />
 </app-admin-shell>

@@ -32,7 +32,10 @@ export class RepairOffer implements OnChanges {
       error: () => { this.candidate.set(null); this.error.set(t('Не вдалося перевірити пропозиції.')); },
     });
   }
-  call() { const item = this.candidate(); if (item) this.contact().open(item.id, 'Agreement', item); }
+  call() {
+    const candidate = this.candidate();
+    if (candidate) this.contact().open(candidate.id, 'Agreement', { expected: candidate, offer: { candidate, pauseId: this.pauseId } });
+  }
   decline() {
     const item = this.candidate(); if (!item || this.saving()) return;
     if (!this.pauseId) {

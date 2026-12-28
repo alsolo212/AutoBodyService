@@ -9,6 +9,8 @@
 .mobile-book .mobile-book__active { outline: 2px solid #527247; outline-offset: -2px; }
 .workspace-main { min-width: 0; }
 .workspace-main__inner--wide { max-width: 1500px; }
+.admin-nav .sidebar__item { display: flex; align-items: center; gap: .75rem; }
+.sidebar__badge { margin-left: auto; flex: none; min-width: 1.2rem; height: 1.2rem; padding: 0 .3rem; display: inline-flex; justify-content: center; align-items: center; border-radius: 999px; background: #dce9d4; color: #203b29; font-size: .7rem; font-weight: 800; line-height: 1; }
 .admin-nav ul { padding: 0; margin: 0; list-style: none; }
 .admin-nav .sidebar__label { margin: 0 0 .5rem; padding: 0 .8rem; color: #aec3ae; font-size: .68rem; font-weight: 800; letter-spacing: .1em; }
 .admin-nav ul + .sidebar__label { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid #465c4f; }

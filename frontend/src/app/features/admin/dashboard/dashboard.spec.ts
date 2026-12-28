@@ -268,6 +268,7 @@ describe('Dashboard', () => {
     dialog.confirm(); http.expectOne('/api/auth/antiforgery').flush(null);
     http.expectOne('/api/admin/appointments/one/manual-contact').flush(null, { status: 409, statusText: 'Conflict' });
     expect(dialog.error()).toContain('змінилися');
+    expect(dialog.message()).toBe('');
     expect(component.notice()).toBe('');
     expect(component.data()?.contactTasks).toEqual([task]);
     http.expectNone('/api/admin/appointments/one/manual-contact');
@@ -290,6 +291,15 @@ describe('Dashboard', () => {
     http.expectOne('/api/appointments/one').flush({ ...details, customerName: 'Інший клієнт' });
     expect(dialog.error()).toContain('Дані клієнта');
     dialog.confirm(); http.expectNone('/api/auth/antiforgery');
+  });
+  it('opens an existing guest plan-change task for a paused repair', () => {
+    const fixture = create();
+    fixture.componentInstance.markContact(task);
+    http.expectOne('/api/appointments/one').flush({ ...details, status: 'Paused', isGuest: true });
+    const dialog = fixture.debugElement.queryAll(By.directive(ManualContactDialog)).at(-1)!.componentInstance as ManualContactDialog;
+    expect(dialog.canRecord()).toBe(true);
+    expect(dialog.message()).toContain('Пропонуємо обговорити подальші роботи');
+    http.expectNone('/api/auth/antiforgery');
   });
   it('does not offer a contact confirmation without a customer phone', () => {
     const fixture = create(); fixture.componentInstance.markContact(task);

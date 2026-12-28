@@ -298,7 +298,21 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
             var sameAppointment = events.Where(x => x.GetProperty("id").GetGuid() == cancelled).ToArray();
             Assert.Equal(15, sameAppointment.Length);
             Assert.Equal(15, sameAppointment.Select(x => x.GetProperty("eventId").GetGuid()).Distinct().Count());
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/admin/dashboard/navigation-counts")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await customer.GetAsync("/api/admin/dashboard/navigation-counts")).StatusCode);
             var tasks = await AllPages(actor, "/api/admin/dashboard/contacts");
+            var navigation = await Read(await actor.GetAsync("/api/admin/dashboard/navigation-counts"));
+            var planning = await Read(await actor.GetAsync("/api/admin/repair-planning"));
+            var attention = planning.GetProperty("overdue").GetArrayLength() + planning.GetProperty("earlyOpportunities").GetArrayLength()
+                + planning.GetProperty("pauseOffers").EnumerateArray().Count(o => o.GetProperty("candidate").ValueKind != JsonValueKind.Null);
+            Assert.Equal(tasks.Count + attention, navigation.GetProperty("workspace").GetInt32());
+            await using (var countScope = factory.Services.CreateAsyncScope())
+            {
+                var schedule = await countScope.ServiceProvider.GetRequiredService<IInspectionCalendarService>().GetCurrentConflictsAsync(default);
+                var repairIds = planning.GetProperty("conflicts").EnumerateArray().Select(c => c.GetProperty("id").GetGuid());
+                var overdueIds = planning.GetProperty("overdue").EnumerateArray().Select(c => c.GetProperty("id").GetGuid());
+                Assert.Equal(repairIds.Union(schedule.Select(c => c.Id)).Union(overdueIds).Count(), navigation.GetProperty("orders").GetInt32());
+            }
             var keys = tasks.Select(x => (x.GetProperty("appointmentId").GetGuid(), x.GetProperty("reason").GetString())).ToArray();
             Assert.Equal(keys.Length, keys.Distinct().Count());
             Assert.All(awaiting, id => Assert.Contains((id, "NewAppointment"), keys));
@@ -308,6 +322,8 @@ public sealed class AdminOverviewPostgresTests(PostgresIdentityFixture fixture) 
             Assert.Empty(beyond.GetProperty("items").EnumerateArray()); Assert.False(beyond.GetProperty("hasMore").GetBoolean());
             Assert.Equal(HttpStatusCode.NoContent, (await Contact(actor, awaiting[^1], "NewAppointment")).StatusCode);
             var after = await AllPages(actor, "/api/admin/dashboard/contacts");
+            var updatedNavigation = await Read(await actor.GetAsync("/api/admin/dashboard/navigation-counts"));
+            Assert.Equal(navigation.GetProperty("workspace").GetInt32() - 1, updatedNavigation.GetProperty("workspace").GetInt32());
             Assert.DoesNotContain(after, x => x.GetProperty("appointmentId").GetGuid() == awaiting[^1] && x.GetProperty("reason").GetString() == "NewAppointment");
         }
         finally

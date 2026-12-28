@@ -4,14 +4,14 @@ const keyFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'n
 const offsetFormatter = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' });
 
 /** Calendar-only repair plans have no agreed time of day. */
-export function kyivDate(value: string): string {
-  return new Intl.DateTimeFormat(displayLocale(), { timeZone: zone, day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value));
+export function kyivDate(value: string, locale = displayLocale()): string {
+  return new Intl.DateTimeFormat(locale, { timeZone: zone, day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value));
 }
 
 /** Add the offset when Kyiv's local time occurs twice during the autumn transition. */
-export function kyivTime(value: string, withDate = false): string {
+export function kyivTime(value: string, withDate = false, locale = displayLocale()): string {
   const instant = new Date(value);
-  const formatted = new Intl.DateTimeFormat(displayLocale(), {
+  const formatted = new Intl.DateTimeFormat(locale, {
     timeZone: zone, ...(withDate ? { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' }),
   }).format(instant);
   const time = instant.getTime();

@@ -5,17 +5,25 @@
   @if (error()) { <p role="alert" class="field__error">{{ error() }}</p> }
   @if (item(); as customer) {
     <dl><div><dt>{{ t('Клієнт') }}</dt><dd>{{ customer.customerName }}</dd></div><div><dt>{{ t('Автомобіль') }}</dt><dd>{{ customer.make }} {{ customer.model }}</dd></div>
-      <div><dt>{{ t('Привід') }}</dt><dd>{{ labels[reason()] }}</dd></div><div><dt>{{ t('Телефон') }}</dt><dd><a [href]="'tel:' + customer.customerPhone">{{ customer.customerPhone }}</a> <button type="button" class="text-link" (click)="copy(customer.customerPhone)">{{ t('Копіювати телефон') }}</button></dd></div></dl>
+      <div><dt>{{ t('Привід') }}</dt><dd>{{ labels[reason()] }}</dd></div>
+      <div><dt>{{ t('Телефон') }}</dt><dd class="phone-actions">
+        <a [href]="'tel:' + customer.customerPhone">{{ customer.customerPhone }}</a>
+        <button type="button" class="text-link" (click)="copy(customer.customerPhone)">{{ t('Копіювати телефон') }}</button>
+      </dd>@if (copied()) { <dd role="status" class="phone-status">{{ copied() }}</dd> }</div>
+    </dl>
     @if (reason() === 'AwaitingAgreement') { <p>{{ t('Дата огляду: {0}.', customer.inspectionPerformedOn || t('невідома')) }}</p><a [routerLink]="['/admin/appointments', customer.id]">{{ t('Перейти до планування замовлення') }}</a> }
-    @if (reason() === 'ScheduleConflictOrReschedule') { <p>{{ t('Поточний час огляду: {0}', kyivWithOffset(customer.inspectionStartUtc)) }}</p>@if (customer.status === 'AwaitingInspection' && !customer.inspectionPerformed) { <a [routerLink]="['/admin/appointments', customer.id]" [queryParams]="{ action: 'reschedule', version: customer.version }">{{ t('Перенести огляд') }}</a> } }
-    <p>{{ message(customer) }}</p><button type="button" class="button button--secondary" (click)="copy(message(customer))">{{ t('Копіювати текст') }}</button>
-    @if (reason() === 'RepairDateConflict' && customer.repairPlan; as plan) {
-      <p>{{ t('Погоджений початок: {0}. Тривалість: {1} календарних днів.', (plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : kyivWithOffset(plan.plannedStartUtc)), duration(customer)) }}</p>
+    @if (canReschedule()) {
+      @if (inspectionTime(); as time) { <p>{{ t('Поточний час огляду: {0}', time) }}</p> }
+      <a [routerLink]="['/admin/appointments', customer.id]" [queryParams]="{ action: 'reschedule', version: customer.version }">{{ t('Перенести огляд') }}</a>
+    }
+    @if (reason() === 'RepairDateConflict' && customer.dateConflict && customer.repairPlan; as plan) {
+      @if (duration(plan); as days) { <p>{{ t('Погоджений початок: {0}. Тривалість: {1} календарних днів.', (plan.calendarDatesOnly ? kyivDate(plan.plannedStartUtc) : kyivWithOffset(plan.plannedStartUtc)), days) }}</p> }
       @if (customer.alternativeStart) { <p>{{ t('Найближчий варіант: {0}.', calendarDate(customer.alternativeStart)) }}</p> } @else { <p>{{ t('Вільного періоду поки не знайдено.') }}</p> }
       @if (lastConflictContact(customer); as contact) { <p>{{ t('Зв’язок відмічено: {0} · {1}. Питання залишається відкритим.', contact.actorName, kyivWithOffset(contact.recordedAtUtc)) }}</p> }
       <a [routerLink]="['/admin/appointments', customer.id]" [queryParams]="{ action: 'repair-reschedule', version: customer.version }" (click)="chooseRepairDate()">{{ t('Обрати дату ремонту') }}</a>
     }
-    @if (copied()) { <p role="status">{{ copied() }}</p> }
+    <app-contact-message-preview [message]="message()" [language]="language()" (languageChange)="selectLanguage($event)" />
+    @if (!canRecord()) { <p class="field__hint">{{ t('Для позначки про зв’язок оберіть привід, що відповідає стану замовлення.') }}</p> }
   }
-  <div class="dialog-actions"><button type="button" class="button button--secondary" [disabled]="saving()" (click)="close()">{{ t('Закрити') }}</button><button type="button" class="button button--primary" [disabled]="!item() || loading() || saving() || !!error()" (click)="confirm()">{{ t('Позначити, що зв’язалися') }}</button></div>
+  <div class="dialog-actions"><button type="button" class="button button--secondary" [disabled]="saving()" (click)="close()">{{ t('Закрити') }}</button><button type="button" class="button button--primary" [disabled]="!canRecord() || loading() || saving() || !!error()" (click)="confirm()">{{ t('Позначити, що зв’язалися') }}</button></div>
 </dialog>

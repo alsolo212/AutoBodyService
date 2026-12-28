@@ -41,7 +41,10 @@ describe('administrative appointment details', () => {
     TestBed.configureTestingModule({ imports: [AppointmentDetailsAdmin], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: ActivatedRoute, useValue: { paramMap: params, snapshot } }] });
     http = TestBed.inject(HttpTestingController);
   });
-  afterEach(() => { http.verify(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+  afterEach(() => {
+    http.match('/api/admin/dashboard/navigation-counts').forEach(request => request.flush({ workspace: 0, orders: 0 }));
+    http.verify(); vi.unstubAllGlobals(); vi.useRealTimers();
+  });
   function create(item: AdminAppointment = base) {
     const fixture = TestBed.createComponent(AppointmentDetailsAdmin); fixture.detectChanges();
     http.expectOne('/api/appointments/order-1').flush(item); fixture.detectChanges();
@@ -650,13 +653,24 @@ describe('administrative appointment details', () => {
     const fixture = create(); const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const component = fixture.componentInstance;
-    await component.copy(base.customerPhone, 'phone'); expect(writeText).toHaveBeenCalledWith(base.customerPhone);
+    await component.copyPhone(base.customerPhone); expect(writeText).toHaveBeenCalledWith(base.customerPhone);
     component.contactForm.controls.reason.setValue('ScheduleConflictOrReschedule');
-    await component.copy(component.contactText(), 'text'); expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('узгодження часу огляду'));
+    component.activeTab.set('contact'); fixture.detectChanges();
+    const preview = fixture.nativeElement.querySelector('#detail-panel-contact app-contact-message-preview') as HTMLElement;
+    const language = preview.querySelector('select')!;
+    expect(language.value).toBe('uk');
+    language.value = 'ru'; language.dispatchEvent(new Event('change')); fixture.detectChanges();
+    preview.querySelector('button')!.click();
+    expect(writeText).toHaveBeenLastCalledWith(preview.querySelector('.message')!.textContent);
+    expect(writeText.mock.lastCall?.[0]).toContain('Здравствуйте!');
+    http.expectNone('/api/auth/antiforgery');
     (fixture.nativeElement.querySelector('dialog[aria-labelledby="manual-contact-title"]') as HTMLDialogElement).showModal = vi.fn();
     (fixture.nativeElement.querySelector('dialog[aria-labelledby="manual-contact-title"]') as HTMLDialogElement).close = vi.fn();
     component.markContact(); http.expectOne('/api/appointments/order-1').flush(base);
-    (fixture.debugElement.query(By.directive(ManualContactDialog)).componentInstance as ManualContactDialog).confirm();
+    const dialog = fixture.debugElement.query(By.directive(ManualContactDialog)).componentInstance as ManualContactDialog;
+    expect(dialog.message()).toBe(component.contactText());
+    expect(dialog.language()).toBe('ru');
+    dialog.confirm();
     token(); const request = http.expectOne('/api/admin/appointments/order-1/manual-contact');
     expect(request.request.body).toEqual({ reason: 'ScheduleConflictOrReschedule', version: 41, customerPhone: base.customerPhone, customerName: base.customerName }); request.flush(null);
     http.expectOne('/api/appointments/order-1').flush({ ...base, manualContacts: [{ reason: 'ScheduleConflictOrReschedule', actorName: 'Оператор', recordedAtUtc: '2026-01-01T10:00:00Z' }] });
@@ -665,7 +679,7 @@ describe('administrative appointment details', () => {
   it('suggests a relevant contact reason and text for an order in progress', () => {
     const fixture = create({ ...base, status: 'InProgress', repairPlan: plan });
     expect(fixture.componentInstance.contactForm.controls.reason.value).toBe('Agreement');
-    expect(fixture.componentInstance.contactText()).toContain('узгодження ремонту автомобіля Тест Авто');
+    expect(fixture.componentInstance.contactText()).toContain('Повідомляємо актуальні умови ремонту автомобіля Тест Авто');
   });
 
   it('handles 403, 404 and an unexpected customer projection safely', () => {

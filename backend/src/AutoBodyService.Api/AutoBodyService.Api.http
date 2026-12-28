@@ -434,3 +434,6 @@ Content-Type: application/json
 RequestVerificationToken: {{xsrfToken}}
 
 { "version": {{appointmentVersion}}, "price": 3000, "reason": "Customer request", "workplaceReleased": true }
+
+### Administrative navigation counts (requires an administrator session)
+GET {{baseUrl}}/api/admin/dashboard/navigation-counts

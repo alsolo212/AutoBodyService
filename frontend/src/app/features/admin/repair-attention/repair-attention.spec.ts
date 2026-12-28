@@ -62,14 +62,27 @@ describe('RepairAttention', () => {
     expect(select.value).toBe('2'); expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Не вдалося зберегти запас');
   });
   it('opens the existing contact dialog without recording contact', () => {
-    const fixture = create(); fixture.componentInstance.call(pausedCandidate);
+    const fixture = create(); fixture.componentInstance.call(pausedCandidate, pause);
+    http.expectOne('/api/admin/repair-planning/pause/pause-1/offer').flush(pause);
     http.expectOne('/api/appointments/pause-order').flush({ ...pausedCandidate, status: 'Scheduled', manualContacts: [], history: [], repairPlan: null, assignments: null, participants: null });
     const dialog = fixture.debugElement.query(By.directive(ManualContactDialog)).componentInstance as ManualContactDialog;
-    expect(dialog.item()?.id).toBe('pause-order'); http.expectNone('/api/auth/antiforgery');
+    expect(dialog.item()?.id).toBe('pause-order');
+    expect(dialog.message()).toContain('Можемо розпочати ремонт');
+    expect(dialog.message()).toContain('1 січня 2027');
+    http.expectNone('/api/auth/antiforgery');
     const recorded = vi.fn(); fixture.componentInstance.contactRecorded.subscribe(recorded);
     dialog.confirm(); http.expectOne('/api/auth/antiforgery').flush(null);
     http.expectOne('/api/admin/appointments/pause-order/manual-contact').flush(null);
     expect(recorded).toHaveBeenCalledOnce();
+  });
+  it('does not show dates for an early offer that became unavailable', () => {
+    const fixture = create(); fixture.componentInstance.call(order);
+    http.expectOne('/api/admin/repair-planning').flush(empty);
+    http.expectOne('/api/appointments/early').flush({ ...order, status: 'Scheduled', manualContacts: [], history: [], repairPlan: null });
+    const dialog = fixture.debugElement.query(By.directive(ManualContactDialog)).componentInstance as ManualContactDialog;
+    expect(dialog.message()).toBe('');
+    expect(dialog.error()).toBe('Пропозиція змінилася. Оновіть дані.');
+    expect(dialog.canRecord()).toBe(false);
   });
   it('confirms the displayed pause snapshot and discards stale offers on conflict', () => {
     const fixture = create(); fixture.componentInstance.requestAccept(pausedCandidate, pause);

@@ -14,6 +14,11 @@ public sealed class AdminDashboardController(IAdminOverviewQueries overview) : C
     public async Task<ActionResult<AdminDashboard>> Get(CancellationToken cancellationToken) =>
         Ok(await overview.GetDashboardAsync(cancellationToken));
 
+    /// <summary>Returns current administrative navigation attention counts.</summary>
+    [HttpGet("navigation-counts")]
+    public async Task<ActionResult<AdminNavigationCounts>> NavigationCounts(CancellationToken cancellationToken) =>
+        Ok(await overview.GetNavigationCountsAsync(cancellationToken));
+
     [HttpGet("items/{category}")]
     public async Task<IActionResult> Items(string category, [FromQuery] int offset = 0, [FromQuery] int limit = 3, CancellationToken cancellationToken = default)
     {

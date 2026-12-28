@@ -1,4 +1,4 @@
-import { t } from '../../../core/i18n/locale';
+import { t, type Language } from '../../../core/i18n/locale';
 import { AdminShell } from '../../../layout/admin-shell/admin-shell';
 import { DOCUMENT, Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -14,20 +14,16 @@ import { kyivInput, kyivLocalToUtc, kyivOffsets } from './kyiv-date';
 import { ConfirmDialog } from '../../../shared/confirm-dialog/confirm-dialog';
 import { RepairCapacityApi, RepairPreview } from '../repair-capacity-api';
 import { addCalendarDays, calendarDate, kyivDateKey, kyivNumeric } from '../../../shared/time/kyiv-time';
-import { ManualContactDialog } from '../manual-contact-dialog/manual-contact-dialog';
+import { ManualContactDialog, contactLabels } from '../manual-contact-dialog/manual-contact-dialog';
+import { ContactMessagePreview } from '../manual-contact-dialog/contact-message-preview';
+import { contactMessage, defaultContactReason } from '../manual-contact-dialog/contact-message';
 import { RepairOffer } from '../repair-offer/repair-offer';
 import { DelayPreview, RepairPlanningApi, ReschedulePreview } from '../repair-planning-api';
 import { InspectionCalendarApi } from '../inspection-calendar/inspection-calendar-api';
 
 const exactPrice: ValidatorFn = control => decimalLiteral(String(control.value ?? '')) === null ? { invalidAmount: true } : null;
 
-const contactLabels: Record<ContactReason, string> = {
-  get NewAppointment() { return t('Новий запис'); }, get ScheduleConflictOrReschedule() { return t('Конфлікт або перенесення огляду'); },
-  get Agreement() { return t('Узгодження ремонту'); }, get ReadyForPayment() { return t('Готовність до оплати та видачі'); },
-  get RepairDateConflict() { return t('Конфлікт дати ремонту'); }, get AwaitingAgreement() { return t('Очікує погодження'); },
-};
-
-@Component({ selector: 'app-admin-appointment-details', imports: [RouterLink, ReactiveFormsModule, AdminShell, ConfirmDialog, ManualContactDialog, RepairOffer], templateUrl: './appointment-details.html', styleUrl: './appointment-details.scss' })
+@Component({ selector: 'app-admin-appointment-details', imports: [RouterLink, ReactiveFormsModule, AdminShell, ConfirmDialog, ManualContactDialog, ContactMessagePreview, RepairOffer], templateUrl: './appointment-details.html', styleUrl: './appointment-details.scss' })
 export class AppointmentDetailsAdmin {
   protected readonly t = t;
   private readonly api = inject(AdminAppointmentApi);
@@ -80,7 +76,7 @@ export class AppointmentDetailsAdmin {
     customerName: ['', Validators.maxLength(200)], customerPhone: ['', Validators.maxLength(32)],
   });
   readonly copyMessage = signal('');
-  readonly copyLocation = signal<'phone' | 'text'>('phone');
+  readonly messageLanguage = signal<Language>('uk');
   readonly planForm = this.fb.group({
     price: ['', exactPrice],
     start: ['', Validators.required], startOffset: [''],
@@ -178,26 +174,12 @@ export class AppointmentDetailsAdmin {
   readonly contactLabels = contactLabels;
   readonly reasons = Object.keys(contactLabels) as ContactReason[];
   readonly suggestedReason = computed<ContactReason>(() => {
-    if (this.item()?.status === 'AwaitingInspection' && this.item()?.inspectionPerformed) return 'AwaitingAgreement';
-    switch (this.item()?.status) {
-      case 'Scheduled': case 'InProgress': case 'Paused': return 'Agreement';
-      case 'AwaitingPayment': return 'ReadyForPayment';
-      default: return 'NewAppointment';
-    }
+    const item = this.item();
+    return item ? defaultContactReason(item) : 'NewAppointment';
   });
   contactText() {
     const item = this.item();
-    const car = item ? ` ${item.make} ${item.model}` : '';
-    const message: Record<ContactReason, string> = {
-      NewAppointment: t('щодо запису на огляд автомобіля{0}', car),
-      ScheduleConflictOrReschedule: t('щодо узгодження часу огляду автомобіля{0}', car),
-      Agreement: t('щодо узгодження ремонту автомобіля{0}', car),
-      ReadyForPayment: t('щодо оплати та видачі автомобіля{0}', car),
-      RepairDateConflict: t('щодо перенесення ремонту автомобіля{0}', car),
-      AwaitingAgreement: t('щодо погодження ремонту автомобіля{0}', car),
-    };
-    const reason = this.contactForm.controls.reason.value;
-    return t('Вітаємо! Будь ласка, зв’яжіться з автосервісом {0}.', message[reason]);
+    return item ? contactMessage(item, this.contactForm.controls.reason.value, this.messageLanguage()) : '';
   }
 
   constructor() {
@@ -239,6 +221,7 @@ export class AppointmentDetailsAdmin {
       this.notice.set(''); this.conflict.set(false); this.actionError.set(''); this.editingPause.set(false); this.editingPauseReturn.set(false); this.editingRepairConflict.set(false); this.repairMovePreview.set(null); this.editingPlan.set(false); this.editingDetails.set(false); this.activeTab.set('actions'); this.saving.set(false);
       this.correcting.set(false); this.correctionSlots.set([]); this.slotMessage.set(''); this.correctionForm.reset();
       this.rescheduling.set(false); this.rescheduleSlots.set([]); this.rescheduleMessage.set('');
+      this.messageLanguage.set('uk'); this.copyMessage.set('');
       this.load();
     });
   }
@@ -579,12 +562,12 @@ export class AppointmentDetailsAdmin {
     this.closeCancel(); this.run(this.api.cancel(this.id, item.version, reason, active && value.workplaceReleased), t('Замовлення скасовано.'));
   }
   markContact() {
-    if (!this.item() || this.terminal() || this.saving()) return;
-    this.contactDialog().open(this.id, this.contactForm.getRawValue().reason, this.item()!);
+    const item = this.item();
+    if (!item || this.terminal() || this.saving()) return;
+    this.contactDialog().open(this.id, this.contactForm.controls.reason.value, { expected: item, language: this.messageLanguage() });
   }
   contactRecorded() { this.notice.set(t('Ручний контакт зафіксовано.')); this.load(true); }
-  async copy(value: string, location: 'phone' | 'text') {
-    this.copyLocation.set(location);
+  async copyPhone(value: string) {
     try { await navigator.clipboard.writeText(value); this.copyMessage.set(t('Скопійовано.')); }
     catch { this.copyMessage.set(t('Не вдалося скопіювати. Виділіть текст і скопіюйте вручну.')); }
   }
@@ -665,8 +648,7 @@ export class AppointmentDetailsAdmin {
   }
   private resetForms(item: AdminAppointment) {
     this.fillPlan(item); this.transitionForm.reset(); this.resumeFinish.reset(); this.cancelForm.reset(); this.editingRegistration.set(false); this.planError.set(''); this.cancelError.set('');
-    const reason: ContactReason = item.status === 'Scheduled' || item.status === 'InProgress' || item.status === 'Paused' ? 'Agreement' : item.status === 'AwaitingPayment' ? 'ReadyForPayment' : 'NewAppointment';
-    this.contactForm.setValue({ reason });
+    this.contactForm.setValue({ reason: defaultContactReason(item) });
   }
   private fillPlan(item: AdminAppointment) {
     const start = item.repairPlan ? kyivInput(item.repairPlan.plannedStartUtc) : { local: '', offset: '' };

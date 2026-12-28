@@ -3,5 +3,9 @@ dl { display: grid; gap: .8rem; }
 dt { font-weight: 700; }
 dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
 a { text-decoration: underline; }
+.phone-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+.phone-actions button { min-height: 2.5rem; text-align: start; }
+.phone-status { margin: .25rem 0 0; }
+app-contact-message-preview { margin-top: 1rem; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
 @media (max-width: 600px) { .dialog-actions .button { width: 100%; } }

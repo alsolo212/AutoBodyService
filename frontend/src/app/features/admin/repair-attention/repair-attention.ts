@@ -71,7 +71,10 @@ export class RepairAttention {
     });
   }
 
-  call(candidate: PlanningOrder) { if (!this.saving() && !this.loading()) this.contact().open(candidate.id, 'Agreement', candidate, true); }
+  call(candidate: PlanningOrder, pause: PauseOffer | null = null) {
+    if (this.saving() || this.loading()) return;
+    this.contact().open(candidate.id, 'Agreement', { expected: candidate, offer: { candidate, pauseId: pause?.pauseId ?? null } });
+  }
   keep(candidate: PlanningOrder, pause: PauseOffer | null) {
     if (this.saving() || this.loading()) return;
     this.saving.set(true); this.error.set(''); this.notice.set('');
