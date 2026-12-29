@@ -124,11 +124,20 @@ describe('NotificationRealtime', () => {
     http.expectOne('/api/auth/session').flush(null, { status: 401, statusText: 'Unauthorized' }); TestBed.tick();
     expect(auth.session()).toBeNull(); expect(hub.stop).toHaveBeenCalledOnce(); expect(service.history()).toEqual([]);
   });
-  it('starts a fresh connection after a clean close when the cookie remains valid', async () => {
-    await signIn(); const hub = mock.connections[0]; hub.state = 'Disconnected'; hub.handlers['closed']();
-    http.expectOne('/api/auth/session').flush(user); expect(mock.connections).toHaveLength(2);
-    await Promise.resolve(); http.expectOne('/api/notifications').flush([item('restored', '2030-01-01T00:00:00Z')]);
-    expect(service.history()[0].id).toBe('restored');
+  it('revalidates immediately and delays the new connection after a clean close', async () => {
+    await signIn();
+    vi.useFakeTimers();
+    try {
+      const hub = mock.connections[0]; hub.state = 'Disconnected'; hub.handlers['closed']();
+      http.expectOne('/api/auth/session').flush(user);
+      expect(mock.connections).toHaveLength(2);
+      expect(mock.connections[1].start).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(4000);
+      http.expectOne('/api/notifications').flush([item('restored', '2030-01-01T00:00:00Z')]);
+      expect(service.history()[0].id).toBe('restored');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('preserves the session during a network failure and accepts a later valid cookie', async () => {
     await signIn(); const hub = mock.connections[0];

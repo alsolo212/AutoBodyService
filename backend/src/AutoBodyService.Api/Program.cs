@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Security.Claims;
 using AutoBodyService.Infrastructure;
 using AutoBodyService.Api.Security;
 using AutoBodyService.Api.Localization;
@@ -10,12 +11,18 @@ using AutoBodyService.Application.Notifications;
 using Microsoft.AspNetCore.Http.Connections;
 
 var builder = WebApplication.CreateBuilder(args);
+SecureHosting.ConfigureServer(builder);
+SecureHosting.ConfigureDataProtection(builder);
 
 // Add services to the container.
 
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("AutoBodyService"));
 builder.Services.AddApiSecurity();
-builder.Services.AddSignalR();
+builder.Services.AddSignalR(options =>
+{
+    options.HandshakeTimeout = TimeSpan.FromSeconds(10);
+    options.MaximumReceiveMessageSize = 8 * 1024;
+});
 builder.Services.AddSingleton<NotificationConnections>();
 builder.Services.AddScoped<INotificationRealtimePublisher, NotificationRealtimePublisher>();
 builder.Services.Configure<PublicContactsOptions>(builder.Configuration.GetSection("PublicContacts"));
@@ -45,7 +52,13 @@ if (args.Contains("--initialize-superadmin", StringComparer.Ordinal))
 }
 
 // Configure the HTTP request pipeline.
-app.UseExceptionHandler();
+SecureHosting.UseTrustedReverseProxy(app);
+SecureHosting.UseResponseSecurity(app);
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = error => error is BadHttpRequestException invalidRequest
+        ? invalidRequest.StatusCode : StatusCodes.Status500InternalServerError
+});
 app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
@@ -56,7 +69,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 // HttpsRedirection can continue when no HTTPS port is configured. Never run
-// endpoints over plaintext in that case; forwarded headers are not trusted by default.
+// endpoints over plaintext in that case.
 app.Use(async (context, next) =>
 {
     if (!context.Request.IsHttps)
@@ -67,34 +80,37 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.UseCors();
+app.UseRouting();
 app.UseRateLimiter();
+app.UseCors();
+app.Use(SecureHosting.EnforceBodyLimit);
 // WebSocket requests are not protected by CORS. Require browser Origins to match
 // the public HTTPS host, preserved by the trusted reverse proxy.
-app.Use(async (context, next) =>
+app.Use(async (HttpContext context, RequestDelegate next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/hubs/notifications") && !context.Request.IsHttps)
+    if (!context.Request.Path.StartsWithSegments(ApiSecurity.NotificationsPath))
     {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await next(context);
         return;
     }
-    if (context.Request.Path.StartsWithSegments("/hubs/notifications") &&
-        (context.Request.Path != "/hubs/notifications" || context.Request.QueryString.HasValue))
+    if (context.Request.Path != ApiSecurity.NotificationsPath || context.Request.QueryString.HasValue)
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return;
     }
-    if (context.Request.Path.StartsWithSegments("/hubs/notifications") && context.Request.Headers.TryGetValue("Origin", out var origin))
+    if (context.Request.Headers.TryGetValue("Origin", out var origin))
     {
+        var host = context.Request.Host;
         if (origin.Count != 1 || !Uri.TryCreate(origin.ToString(), UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps || !string.Equals(uri.Authority, context.Request.Host.Value, StringComparison.OrdinalIgnoreCase) ||
+            uri.Scheme != Uri.UriSchemeHttps || !string.Equals(uri.IdnHost, host.Host, StringComparison.OrdinalIgnoreCase) ||
+            uri.Port != (host.Port ?? 443) || !string.IsNullOrEmpty(uri.UserInfo) ||
             uri.AbsolutePath != "/" || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
     }
-    await next();
+    await next(context);
 });
 app.UseAuthentication();
 app.Use(async (context, next) =>
@@ -119,12 +135,31 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path != ApiSecurity.NotificationsPath ||
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } userId)
+    {
+        await next();
+        return;
+    }
+    // Hold the seat from before the WebSocket upgrade until the request terminates.
+    using var lease = context.RequestServices.GetRequiredService<NotificationConnections>().Reserve(userId);
+    if (!lease.IsAcquired)
+    {
+        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.Response.Headers.RetryAfter = "5";
+        return;
+    }
+    await next();
+});
 
-app.MapControllers();
-app.MapHub<NotificationsHub>("/hubs/notifications", options =>
+app.MapControllers().RequireAuthorization();
+app.MapHub<NotificationsHub>(ApiSecurity.NotificationsPath, options =>
 {
     options.CloseOnAuthenticationExpiration = true;
     options.Transports = HttpTransportType.WebSockets;
+    options.TransportSendTimeout = TimeSpan.FromSeconds(5);
 });
 
 app.Run();

@@ -11,6 +11,10 @@ function accountKey(session: AuthSession | null): string | null {
   return session && !session.mustChangePassword ? `${session.phone}|${[...session.roles].sort().join(',')}` : null;
 }
 
+function reconnectDelay(attempt: number): number {
+  return Math.min(30_000, 2000 * 2 ** Math.min(attempt, 4)) + Math.random() * 2000;
+}
+
 export interface NotificationItem {
   id: string;
   type: string;
@@ -32,7 +36,7 @@ export const NOTIFICATION_HUB_FACTORY = new InjectionToken<() => HubConnection>(
   providedIn: 'root',
   factory: () => () => new HubConnectionBuilder()
     .withUrl('/hubs/notifications', { transport: HttpTransportType.WebSockets, skipNegotiation: true })
-    .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => 5000 })
+    .withAutomaticReconnect({ nextRetryDelayInMilliseconds: ({ previousRetryCount }) => reconnectDelay(previousRetryCount) })
     .configureLogging(LogLevel.None)
     .build(),
 });
@@ -181,7 +185,7 @@ export class NotificationRealtime {
     return throwError(() => error);
   }
 
-  private revalidate(generation: number, sync = false, resume = false): void {
+  private revalidate(generation: number, sync = false, resume = false, resumeDelay = 0): void {
     if (this.auth.passwordChanging()) return;
     const passwordRevision = this.auth.passwordChangeRevision();
     const sessionRevision = this.auth.sessionVersion();
@@ -192,7 +196,7 @@ export class NotificationRealtime {
         if (generation !== this.generation || passwordRevision !== this.auth.passwordChangeRevision() || sessionRevision !== this.auth.sessionVersion()) return;
         this.auth.acceptSession(session, languageRevision);
         if (accountKey(session) !== this.account) return;
-        if (resume && (!this.connection || this.connection.state === HubConnectionState.Disconnected)) { void this.connect(generation); return; }
+        if (resume && (!this.connection || this.connection.state === HubConnectionState.Disconnected)) { void this.connect(generation, resumeDelay); return; }
         if (sync) this.refresh();
       },
       error: (error: HttpErrorResponse) => {
@@ -201,7 +205,7 @@ export class NotificationRealtime {
     });
   }
 
-  private async connect(generation: number): Promise<void> {
+  private async connect(generation: number, initialDelay = 0): Promise<void> {
     const connection = this.createConnection();
     this.connection = connection;
     connection.on('NotificationsChanged', () => { if (generation === this.generation) this.refresh(); });
@@ -209,17 +213,20 @@ export class NotificationRealtime {
     connection.onreconnected(() => { if (generation === this.generation) this.revalidate(generation, true); });
     // SignalR can close cleanly without entering automatic reconnect (for example,
     // a server-side session revocation). Verify the cookie before starting again.
-    connection.onclose(() => { if (generation === this.generation) this.revalidate(generation, false, true); });
-    let checkedFailure = false;
-    while (generation === this.generation) {
+    connection.onclose(() => {
+      if (generation === this.generation && this.connection === connection) this.revalidate(generation, false, true, reconnectDelay(0));
+    });
+    if (initialDelay > 0) await new Promise(resolve => setTimeout(resolve, initialDelay));
+    let failedAttempts = 0;
+    while (generation === this.generation && this.connection === connection) {
       try {
         await connection.start();
-        if (generation !== this.generation) { await connection.stop(); return; }
+        if (generation !== this.generation || this.connection !== connection) { await connection.stop(); return; }
         this.refresh();
         return;
       } catch {
-        if (!checkedFailure && generation === this.generation) { checkedFailure = true; this.revalidate(generation); }
-        await new Promise(resolve => setTimeout(resolve, 5000));
+        if (failedAttempts === 0 && generation === this.generation) this.revalidate(generation);
+        await new Promise(resolve => setTimeout(resolve, reconnectDelay(failedAttempts++)));
       }
     }
   }
